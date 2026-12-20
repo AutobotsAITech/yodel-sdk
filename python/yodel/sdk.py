@@ -211,8 +211,13 @@ class Fixture:
     seed: int = 1729
 
     def run(self) -> Data:
+        from . import inquiry, vectors
         from .simulation import simulate
 
+        if self.case == "inquiry":
+            return inquiry.run(self.variant or "approved")
+        if self.case in vectors.catalog():
+            return vectors.run(self.case, self.variant)
         return simulate(self.case, self.variant, self.seed)
 
     def explain(self) -> list[Data]:
@@ -220,9 +225,11 @@ class Fixture:
 
     @staticmethod
     def replay(record: Data) -> Data:
-        from .replay import replay
+        from .replay import replay, seal
 
-        return replay(record)
+        return replay(
+            seal(record) if "events" in record and "record" not in record else record
+        )
 
 
 def pin(ex: Data) -> Data:

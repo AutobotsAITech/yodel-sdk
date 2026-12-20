@@ -121,14 +121,21 @@ def execute(args: argparse.Namespace) -> Data:
         return summary(record, args.run)
     cases = registry()
     if args.list:
-        return {
-            k: list(v["variants"])
-            for k, v in cases.items()
-            if not args.package or args.package == v["name"]
-        } | (
-            {}
-            if args.package
-            else {n: list(range(6 if n == "RacingChannels" else 1)) for n in CONTRACTS}
+        return (
+            {"profile": "Simulation"}
+            | {
+                k: list(v["variants"])
+                for k, v in cases.items()
+                if not args.package or args.package == v["name"]
+            }
+            | (
+                {}
+                if args.package
+                else {
+                    n: list(range(6 if n == "RacingChannels" else 1)) for n in CONTRACTS
+                }
+                | {k: list(v["variants"]) for k, v in vectors.catalog().items()}
+            )
         )
     case = args.case or DEFAULTS.get(args.package)
     if cmd == "test" and not case:

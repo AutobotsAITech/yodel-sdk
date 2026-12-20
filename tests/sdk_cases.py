@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from time import perf_counter_ns
 import unittest
+from unittest.mock import patch
+from host.gateway import Gateway
 import yodel as y
 from yodel.world import reference, instant
 from yodel.simulation import Controller
@@ -22,6 +24,10 @@ from gateway_cases import LabCase
 
 class Author(unittest.TestCase):
     def test_S01_rebuild(self):
+        for case in ["DIN06", "BUY03", "RET01", "inquiry"]:
+            fixture = y.Fixture(case)
+            run = fixture.run()
+            self.assertEqual(fixture.replay(run), run)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
 
@@ -186,13 +192,51 @@ class Operations(LabCase):
             def minimal():
                 return protect(self.g, self.token, self.gateway, key, c.now)
 
-            if i % 2 == 0:
-                minimal()
-            c.run()
-            minimal()
+            # Each entry point wins once at each losing reservation barrier.
+            _, loser = self.prepare(key + "rival", business=key, seed=False)
+            barrier = ["reserved", "AfterAdmissionCommit", "AfterProviderAcceptance"][
+                i // 2
+            ]
+            observed = []
+            original = Gateway.dispatch
+
+            def compete(event):
+                if event == barrier:
+                    refusal = self.g.enforce(self.token, loser, c.now)
+                    self.assertEqual(refusal.get("refused"), "CLAIM_CONFLICT", refusal)
+                    observed.append(event)
+
+            def dispatch(gateway, *args):
+                compete("reserved")
+                with patch.object(gateway, "hook", compete):
+                    return original(gateway, *args)
+
+            first, second = (minimal, c.run) if i % 2 == 0 else (c.run, minimal)
+            with patch.object(Gateway, "dispatch", dispatch):
+                first()
+            self.assertEqual(observed, [barrier])
+            second()
+            with self.assertRaisesRegex(Refused, "ID_REUSE"):
+                self.g.submit(
+                    self.token,
+                    dict(
+                        id=y.digest([key, "start"]),
+                        expected=0,
+                        objective=key,
+                        subject="changed",
+                    ),
+                    c.now,
+                )
             self.assertEqual(c.objective, "ACHIEVED")
             self.assertEqual(len(self.lab.history()["effects"]), i + 1)
-        for table in ("plans", "attempts", "receipts", "grants"):
+            self.stages.append(
+                dict(
+                    winner=first.__name__,
+                    barrier=barrier,
+                    operation=c.adapter.operation,
+                )
+            )
+        for table in ("attempts", "receipts", "grants"):
             self.assertEqual(
                 store.one(self.db, f"SELECT count(*) n FROM {table}")["n"], 6
             )
@@ -246,6 +290,20 @@ class Operations(LabCase):
         self.assertEqual(len(self.lab.history()["effects"]), 2)
 
     def test_J01_integrity(self):
+        from host.runtime import Runtime
+        from host.temporal import Relay
+
+        runtime = Runtime(self.lab)
+        old = runtime.start("halt", "DIN01", "base")
+        runtime.control("halt", self.token, "terminate", 0)
+        self.assertEqual(runtime.advance(old), "TERMINATED")
+        terminal = store.one(
+            self.db, "SELECT ref FROM intents WHERE id='halt' AND seq=1 AND kind='step'"
+        )["ref"]
+        self.assertTrue(
+            Relay(self.lab, None).process(terminal, y.digest([self.dep.tenant, "halt"]))
+        )
+        self.assertFalse(self.lab.history()["calls"])
         claim, op = self.reserve("inspect", "dinner", 2501)
         self.fault(claim, "drop")
         self.g.dispatch(self.gateway, op, 3)

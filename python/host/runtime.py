@@ -477,7 +477,14 @@ class Runtime:
             )
             if action == "terminate":
                 require(
-                    not row["state"]["controller"]["counts"]["activeHolds"],
+                    not row["state"]["controller"]["counts"]["activeHolds"]
+                    and not db.execute(
+                        """SELECT 1 FROM plans p JOIN operations o
+                    ON (p.tenant,p.operation)=(o.tenant,o.id)
+                    WHERE p.tenant=current_user AND p.objective=%s
+                    AND o.accounting IN ('HELD','PARTIAL')""",
+                        (key,),
+                    ).fetchone(),
                     "RECONCILE_REQUIRED",
                 )
             status = {"pause": "PAUSED", "terminate": "TERMINATED", "resume": "ACTIVE"}[
@@ -497,7 +504,7 @@ class Runtime:
                     Jsonb(dict(actor=actor["actor"])),
                 ),
             )
-            if action == "resume":
+            if action in {"resume", "terminate"}:
                 self.enqueue(db, key, expected + 1, row["fence"] + 1, "step")
 
     def migrate(
