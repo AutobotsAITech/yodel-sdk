@@ -1,0 +1,46 @@
+name: Performance tasks
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Choose a real-time diagnostic on an isolated runner
+        type: choice
+        required: true
+        default: load-smoke
+        options:
+          - load-smoke
+          - load-test
+          - soak-test
+          - host
+          - sdk
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Run requested task
+        env:
+          TASK: ${{ inputs.task }}
+        run: |
+          case "$TASK" in
+            load-smoke|load-test|soak-test) make "$TASK" ;;
+            host) make verify M=0.7 LOAD=1 ;;
+            sdk) make verify M=0.8.2 LOAD=1 ;;
+            *) exit 2 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-${{ inputs.task }}
+          path: |
+            artifacts/diagnostic
+            artifacts/0.3
+            artifacts/0.7
+            artifacts/0.8.2

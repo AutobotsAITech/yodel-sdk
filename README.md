@@ -13,6 +13,14 @@ and an offline playground. A separate sandbox uses PostgreSQL and Temporal to
 test workflows across restarts. **All examples use synthetic data and providers.**
 They cannot place real orders, book tables, or move money.
 
+Start with [restaurant reservations](examples/dinner), [online shopping](examples/shopping)
+and [purchase returns](examples/returns). The [v1.0 release guide](ops/RELEASE.md)
+covers the checksummed Linux archive, offline install, PostgreSQL and Temporal
+profile, release decisions, security reporting and rollback. Run
+`make time-travel` after setup for the fast outage and hold drill.
+[Performance tasks](ops/RELEASE.md#regular-ci-and-manual-performance-tasks)
+are manual.
+
 ## Why use a DSL to manage agents?
 
 “Spend up to $300 and ask me first above $250” sounds simple. What happens
@@ -253,8 +261,8 @@ The v0.5 verification target includes the earlier
 offline checks, both host suites, three submission and race trials and three
 five-minute, five-tenant cohorts at 20 reservations per second each. For a
 quick integration check, run `make verify M=0.5 LOAD=0`, which skips the load
-gate. CI uses this mode on every run. To run the full gate in CI, start the
-workflow by hand with `load_gate` enabled.
+gate. CI uses this mode on every run. Use the manual **Performance tasks**
+workflow for the host and SDK gates, load trials or soak.
 Filtered and functional-only results go to `artifacts/diagnostic`. The full
 gate saves the index, counters, audit histories, provider logs, measurement
 samples and status under `artifacts/0.4` or `artifacts/0.5`.

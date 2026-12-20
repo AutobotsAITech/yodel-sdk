@@ -135,6 +135,34 @@ def transition(
     return result
 
 
+def admission_generation(db: store.DB, objective: str, item: Data) -> int:
+    # Use a separate statement after lock acquisition so a waiter observes the
+    # committed stop under READ COMMITTED, even if it began before the operator.
+    db.execute("SELECT pg_advisory_xact_lock_shared(713005)")
+    row = store.one(
+        db,
+        """SELECT coalesce(max(generation),0) generation, bool_or(stopped) stopped FROM (
+             SELECT DISTINCT ON (tenant,scope,target) generation,stopped
+             FROM yodel.admission_controls WHERE (tenant,scope,target) IN (
+               ('','global',''),(current_user::text,'tenant',''),
+               (current_user::text,'objective',%s),(current_user::text,'provider',%s),
+               (current_user::text,'skill',%s),(current_user::text,'withdrawal',%s))
+             ORDER BY tenant,scope,target,generation DESC
+           ) active""",
+        (objective, identifier(item["kind"]), identifier(item["skill"]), item["kind"]),
+    )
+    require(not row["stopped"], "STOPPED")
+    return int(row["generation"])
+
+
+def check_generation(db: store.DB, doc: Data) -> None:
+    require(
+        admission_generation(db, doc["objective"], doc["material"])
+        == doc.get("admissionGeneration", 0),
+        "FENCED",
+    )
+
+
 def valid(
     dep: Deployment, db: store.DB, row: Data, policy: Data, now: int, *, used: bool
 ) -> None:
@@ -151,6 +179,7 @@ def valid(
         ),
         "REVIEW_MISMATCH",
     )
+    check_generation(db, doc)
     require(doc["policy"] == digest(policy), "POLICY_CHANGED")
     require(not policy["stops"] and now < policy["leaseUntil"], "STOPPED")
     require(doc["start"] <= now < doc["deadline"], "EXPIRED")
@@ -240,19 +269,30 @@ class Host:
     def activate(self, token: Data, kind: str, now: int) -> Data:
         self.identity(token, "inspect", now)
         with store.transaction(self.db):
-            policy = store.policy(self.db)
+            policy = store.policy(self.db, exclusive=True)
             compose(policy).check("inspect")
             require(
                 identifier(kind) in self.dep.contracts and kind in self.dep.installed,
                 "UNREGISTERED",
             )
-            return guarantee(
+            report = guarantee(
                 self.dep.contracts[kind],
                 self.dep.installed[kind],
                 self.dep.tenant,
                 now,
                 policy["attestedUntil"],
             )
+            # A negative activation observation invalidates the old grants
+            # even if the same proof bytes are restored on a different worker.
+            if not report["eligible"]:
+                self.db.execute("SELECT pg_advisory_xact_lock_shared(713005)")
+                self.db.execute(
+                    """INSERT INTO yodel.admission_controls
+                    (tenant,scope,target,stopped,operator_name,evidence)
+                    VALUES(current_user,'withdrawal',%s,false,current_user,%s)""",
+                    (kind, digest(report)),
+                )
+            return report
 
     def inspect(self, token: Data, operation: str, now: int) -> Data:
         actor = self.identity(token, "inspect", now)
@@ -385,6 +425,7 @@ class Host:
                                 and command["review"] == fingerprint(doc),
                                 "APPROVAL_MISMATCH",
                             )
+                            check_generation(db, doc)
                             require(not control["stops"], "STOPPED")
                             require(
                                 now < doc["deadline"]
@@ -435,6 +476,8 @@ class Host:
                     dict(reason=str(e).split()[0], command=digest(cmd)),
                     now,
                 )
+                if str(e) == "FENCED" and right != "submit":
+                    self.release_fenced(actor, command["operation"], now)
             db.execute(
                 "INSERT INTO commands(actor,command_id,fingerprint,result) VALUES(%s,%s,%s,%s)",
                 (auth, cmd, signature, Jsonb(result)),
@@ -442,6 +485,80 @@ class Host:
             self.hook("BeforeControllerCommit")
         self.hook("AfterControllerCommit")
         return result
+
+    def revision(self, actor: Data, objective: str, expected: int) -> int:
+        """Return the plan revision a submit may open for this objective.
+
+        A new objective starts at revision 1. An existing objective may open the
+        next revision only at its current sequence and only after its latest
+        plan closed with no effect, for example after a stop fenced its review.
+        """
+        db = self.db
+        created = db.execute(
+            "INSERT INTO objectives(id,principal,agent) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
+            (objective, actor["principal"], actor["agent"]),
+        )
+        if created.rowcount == 1:
+            require(expected == 0, "VERSION_CONFLICT")
+            return 1
+        row = store.one(
+            db,
+            """SELECT a.principal,a.agent,a.seq,a.revision,o.phase
+            FROM objectives a JOIN plans p ON (p.tenant,p.objective,p.revision)=(a.tenant,a.id,a.revision)
+            JOIN operations o ON (o.tenant,o.id)=(p.tenant,p.operation)
+            WHERE a.tenant=current_user AND a.id=%s FOR UPDATE OF a,o""",
+            (objective,),
+        )
+        require(
+            (row["principal"], row["agent"]) == (actor["principal"], actor["agent"])
+            and expected == row["seq"]
+            and row["phase"] == "RELEASED",
+            "VERSION_CONFLICT",
+        )
+        revision = row["revision"] + 1
+        db.execute(
+            "UPDATE objectives SET revision=%s WHERE tenant=current_user AND id=%s",
+            (revision, objective),
+        )
+        return revision
+
+    def release_fenced(self, actor: Data, op: str, now: int) -> None:
+        """Close a reviewed operation that a stop or withdrawal fenced.
+
+        Its review can never be approved or reserved again. Releasing it lets
+        the owner submit a fresh plan for the objective once admission resumes.
+        """
+        db = self.db
+        try:
+            with db.transaction():
+                row = plan(db, op)
+                self.owner(actor, row)
+                require(row["phase"] == "REVIEWED", "STATE_CONFLICT")
+                try:
+                    check_generation(db, row["document"])
+                except Refused as e:
+                    if str(e) != "FENCED":
+                        raise
+                else:
+                    return
+                db.execute(
+                    "UPDATE operations SET fence=fence+1 WHERE tenant=current_user AND id=%s",
+                    (op,),
+                )
+                transition(
+                    db,
+                    op,
+                    "FENCED",
+                    "RELEASED",
+                    "EXCLUDED",
+                    "SETTLED",
+                    "CLOSED",
+                    actor,
+                    self.dep.audit,
+                    now,
+                )
+        except Refused:
+            return
 
     @traced("plan")
     def create(self, actor: Data, command: Data, policy: Data, now: int) -> Data:
@@ -458,13 +575,9 @@ class Host:
             not policy["stops"] and now < min(item["deadline"], policy["leaseUntil"]),
             "STOPPED",
         )
-        require(command["expected"] == 0, "VERSION_CONFLICT")
-        created = db.execute(
-            "INSERT INTO objectives(id,principal,agent) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
-            (objective, actor["principal"], actor["agent"]),
-        )
-        require(created.rowcount == 1, "VERSION_CONFLICT")
-        op = digest([self.dep.tenant, objective, 1, subject, current["version"]])
+        generation = admission_generation(db, objective, item)
+        revision = self.revision(actor, objective, command["expected"])
+        op = digest([self.dep.tenant, objective, revision, subject, current["version"]])
         roles = sorted(set(item["roles"]) | compose(policy).roles)
         kind = item["kind"]
         require(
@@ -547,13 +660,14 @@ class Host:
             tenant=self.dep.tenant,
             objective=objective,
             operation=op,
-            revision=1,
+            revision=revision,
             plan=1,
             node="submit",
             material=item,
             subject=subject,
             version=current["version"],
             roles=roles,
+            admissionGeneration=generation,
             policy=digest(policy),
             binding=digest(report),
             start=now,
@@ -567,8 +681,8 @@ class Host:
             payloadDigest=digest(item["payload"]),
         )
         db.execute(
-            "INSERT INTO plans(objective,revision,operation,document,review) VALUES(%s,1,%s,%s,%s)",
-            (objective, op, Jsonb(doc), sign(self.dep.review, doc)),
+            "INSERT INTO plans(objective,revision,operation,document,review) VALUES(%s,%s,%s,%s,%s)",
+            (objective, revision, op, Jsonb(doc), sign(self.dep.review, doc)),
         )
         db.execute("INSERT INTO operations(id,phase) VALUES(%s,'REVIEWED')", (op,))
         db.execute("INSERT INTO outbox(operation,kind) VALUES(%s,'accepted')", (op,))

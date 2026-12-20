@@ -116,3 +116,35 @@ uncertain claim or reconstruct a sender from a backup. Use the original
 operation for authorized reconciliation. The additive migration can be
 reapplied. The v0.3 offline reader has no dependency on it. Rebuild df4b08e
 to return to offline-only execution.
+
+## v1.0 release review
+
+Review against the [operator runbook](ops/RELEASE.md).
+
+* **Admission race.** The v0.9 stop list was tenant-wide. It could not target
+  one binding or objective, and restoring the original policy bytes could
+  leave an unused grant valid. Migration 005 orders scoped decisions with
+  admission and handoff using transaction locks. The reviewed document pins
+  the latest relevant generation, including cleared stops. An incompatible
+  worker must be isolated before it can reach the ledger.
+* **Evidence withdrawal.** In the minimal counterexample a worker reserved,
+  inspected a binding with its proof removed, restored the same proof and
+  dispatched the old grant. It reached VERIFIED. A negative activation now
+  advances the binding generation. The regression requires RELEASED, no call,
+  and a separate successful operation with fresh authority. Use the provider
+  stop before changing a deployment. An unobserved change in an external
+  registry cannot be inferred from identical final bytes.
+* **Artifact drift.** Rebuilding a wheel in the authoring tree alone missed
+  changes to host tools and dependency archives. The v1.0 runner extracts into
+  an empty checkout, verifies the file inventory, installs offline, compiles
+  the core independently and reproduces the archive. It binds the reviewed
+  456 rows to those digests. Recheck the detached signature and referenced
+  evidence before a distribution decision.
+* **Operator evidence.** AP12 captures the inspector timeline during the
+  nonfinal miss, before reconciliation. The rollback drill retains the
+  uncertain exposure through escalation. The stop drill also exercises an
+  admission that wins the lock first and loses handoff to the stop.
+* **Scope.** The isolated development server has no production persistence
+  or external provider guarantees. The private license notice grants no
+  redistribution rights. Independent review, signed evidence, full load and
+  real sandbox qualification remain release-lab responsibilities.

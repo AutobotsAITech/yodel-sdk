@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from importlib.metadata import version
+import os
 import platform
 from pathlib import Path
 import subprocess
@@ -118,7 +119,7 @@ def identity(wheel, seed):
     def tree(*prefixes):
         return y.digest({p: h for p, h in tracked.items() if p.startswith(prefixes)})
 
-    return dict(
+    binding = dict(
         commit=git("rev-parse", "HEAD"),
         dirty=bool(git("status", "--porcelain")),
         source=y.digest(tracked),
@@ -139,6 +140,28 @@ def identity(wheel, seed):
         thresholds=tracked["ops/targets.json"],
         prior=PRIOR,
     )
+    if "YODEL_ARCHIVE_SHA256" in os.environ:
+        release = y.decode(y.read(y.ROOT, "artifacts/release.json"))
+        vendors = y.decode(y.read(y.ROOT, "ops/linux-x86_64.lock"))
+        require(
+            release["version"] == y.__version__ == "1.0.0"
+            and release["commit"] == binding["commit"]
+            and release["files"]
+            == {
+                **tracked,
+                **{"artifacts/vendor/" + name: pin for name, pin in vendors.items()},
+                release["wheel"]: binding["build"],
+                "target/release/yodel-core": binding["core"],
+            },
+            "STALE_RELEASE",
+        )
+        binding.update(
+            archive=os.environ["YODEL_ARCHIVE_SHA256"],
+            prior=release["prior"],
+            release=y.digest(release),
+            bundles=release["bundles"],
+        )
+    return binding
 
 
 def declare(root, wheel, seed):

@@ -82,7 +82,7 @@ def timed(fn):
     return perf_counter_ns() - start
 
 
-def check_compiler(root, report):
+def check_compiler(root, report, functional):
     report["packages"] = {}
     for name in ("dinner", "shopping", "returns", "inquiry"):
         bundle = y.compile(name)
@@ -105,14 +105,19 @@ def check_compiler(root, report):
             ],
         }.items():
             write(root / name / k, v)
-        trials = benchmark(dict(data, op="compile"))
-        write(root / name / "compile.json", trials)
         report["packages"][name] = dict(
             program=bundle["semanticDigest"],
             lock=bundle["lockDigest"],
-            p95Us=[t["p95Us"] for t in trials],
-            coldCliUs=timed(lambda: output("./yodel", "check", name)) // 1000,
         )
+        if functional:
+            output("./yodel", "check", name)
+        else:
+            trials = benchmark(dict(data, op="compile"))
+            write(root / name / "compile.json", trials)
+            report["packages"][name].update(
+                p95Us=[t["p95Us"] for t in trials],
+                coldCliUs=timed(lambda: output("./yodel", "check", name)) // 1000,
+            )
     require(
         len({x["program"] for x in report["packages"].values()}) == 4,
         "duplicate package",
@@ -139,7 +144,7 @@ def archive(root, record, seed):
     )
 
 
-def parity(root, report, seed):
+def parity(root, report, seed, functional):
     matrix = {}
     for case, variants in [(k, v["variants"]) for k, v in registry().items()] + [
         ("inquiry", ["search", "ambiguous", "resolved", "approved", "verified"])
@@ -215,6 +220,8 @@ def parity(root, report, seed):
     )
     snap["evidence"] = [y.digest(cell) for cell in facts]
     require(c.evaluate()["decision"]["verdict"] == "ALLOW", "benchmark fixture")
+    if functional:
+        return
     write(root / "benchmark-snapshot.json", snap)
     req = dict(op="authorize", **trusted_parameters(c.bundle, c.ex, c.snap))
     trials = benchmark(req)
@@ -223,7 +230,7 @@ def parity(root, report, seed):
     write(root / "python-boundary.json", stats([timed(c.evaluate) for _ in range(100)]))
 
 
-def playground(root, report, seed):
+def playground(root, report, seed, functional):
     for n in faults.CONTRACTS:
         for i in range(6 if n == "RacingChannels" else 1):
             r = faults.run_contract(n, i)
@@ -311,6 +318,8 @@ def playground(root, report, seed):
             == y.digest([schedules, [faults.project(c) for c in schedules]]),
             "seed mismatch",
         )
+    if functional:
+        return
     trace = seal(faults.run_contract("LostReply"))
     generate = [timed(lambda: faults.generate(graph, seed)) for _ in range(3)]
     replay_ns = [timed(lambda: [replay(trace) for _ in range(100)]) for _ in range(3)]
@@ -325,6 +334,7 @@ def main():
     p.add_argument("--milestone", choices=["0.1", "0.2", "0.3"], required=True)
     p.add_argument("--seed", type=int, default=1729)
     p.add_argument("--case")
+    p.add_argument("--functional", action="store_true")
     args = p.parse_args()
     if args.case:
         subprocess.run(
@@ -333,7 +343,11 @@ def main():
         )
         return
     require(platform.python_version() == "3.12.8", "Python pin")
-    root = y.ROOT / "artifacts" / args.milestone
+    root = (
+        y.ROOT
+        / "artifacts"
+        / ("diagnostic/offline" if args.functional else args.milestone)
+    )
     revision = output("git", "rev-parse", "HEAD")
     report = dict(
         commit=revision,
@@ -392,11 +406,11 @@ def main():
     )
     report["testIds"] = tests
     report["tests"] = result.testsRun
-    check_compiler(root, report)
+    check_compiler(root, report, args.functional)
     if args.milestone >= "0.2":
-        parity(root, report, args.seed)
+        parity(root, report, args.seed, args.functional)
     if args.milestone == "0.3":
-        playground(root, report, args.seed)
+        playground(root, report, args.seed, args.functional)
     require(not forbidden, "unexpected external access")
     write(
         root / "io.json",
@@ -410,7 +424,7 @@ def main():
     )
     for path in root.rglob("*.json"):
         require(b"YODEL_SEEDED_SECRET" not in path.read_bytes(), "secret")
-    report["status"] = "passed"
+    report["status"] = "diagnostic" if args.functional else "passed"
     write(root / "manifest.json", report)
     print(f"Offline checks passed. Evidence in {root}")
 

@@ -376,8 +376,12 @@ def recovery(root, cfg):
             require(stats["p95Us"] <= cfg["p95Seconds"] * 10**6, "RECOVERY_TARGET")
 
 
-def run(root, targets, quick):
-    trials = 1 if quick else targets["trials"]
+TASKS = ("load-smoke", "load-test", "soak-test")
+
+
+def run(root, targets, task="release"):
+    require(task in (*TASKS, "release"), "LOAD_TASK")
+    quick = task == "load-smoke"
     outcomes = {}
 
     def measure(name, fn, *args):
@@ -390,41 +394,49 @@ def run(root, targets, quick):
 
             traceback.print_exc()
             outcomes[name] = type(exc).__name__
-        write(root / "measurements.json", dict(diagnostic=quick, outcomes=outcomes))
-
-    measure(
-        "outage",
-        outage,
-        root,
-        dict(targets["outage"], seconds=1, wakes=30, burst=10, cancel=5)
-        if quick
-        else targets["outage"],
-    )
-    measure(
-        "recovery",
-        recovery,
-        root,
-        dict(targets["recovery"], repetitions=1) if quick else targets["recovery"],
-    )
-    for i in range(trials):
-        name = f"trial-{i}"
-        measure(
-            name,
-            mixed,
-            root / name,
-            targets["mixed"],
-            4 if quick else targets["mixed"]["seconds"],
+        write(
+            root / "measurements.json",
+            dict(task=task, diagnostic=task != "release", outcomes=outcomes),
         )
-    if not quick:
+
+    if task != "soak-test":
+        measure(
+            "outage",
+            outage,
+            root,
+            dict(targets["outage"], seconds=1, wakes=30, burst=10, cancel=5)
+            if quick
+            else targets["outage"],
+        )
+        measure(
+            "recovery",
+            recovery,
+            root,
+            dict(targets["recovery"], repetitions=1) if quick else targets["recovery"],
+        )
+        for i in range(1 if quick else targets["trials"]):
+            name = f"trial-{i}"
+            measure(
+                name,
+                mixed,
+                root / name,
+                targets["mixed"],
+                4 if quick else targets["mixed"]["seconds"],
+            )
+    if task in {"soak-test", "release"}:
         measure("soak", mixed, root / "soak", targets["mixed"], targets["soakSeconds"])
     require(all(v == "passed" for v in outcomes.values()), "LOAD")
 
 
 if __name__ == "__main__":
+    import argparse
     import yodel as y
 
+    parser = argparse.ArgumentParser()
+    parser.add_argument("task", choices=TASKS)
+    task = parser.parse_args().task
     run(
-        y.ROOT / "artifacts/diagnostic/load09",
+        y.ROOT / "artifacts/diagnostic" / task,
         y.decode(y.read(y.ROOT / "ops", "targets.json")),
-        True,
+        task,
     )

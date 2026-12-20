@@ -52,5 +52,14 @@
         "digest": "e5e186c57813212dca2e980c8d6f1c44245cf232e7df441cf4808937b185d4dc"
       }
     }
+  },
+  "X05": {
+    "package": "refund",
+    "variants": {
+      "approval": {
+        "path": "X05.json",
+        "digest": "cfdc5eabafe104222c81b6507c904535e0ebddc8b86d80008040e72fb8bb6366"
+      }
+    }
   }
 }

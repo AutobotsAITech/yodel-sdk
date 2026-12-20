@@ -5,6 +5,7 @@ import candidate
 import asyncio
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ import tempfile
 import unittest
 import yodel as y
 from yodel.replay import write
-from host.policy import require
+from host.policy import PRIVATE_KEY, require
 
 WALK = [
     ("dinner", "DIN01"),
@@ -26,6 +27,11 @@ DURABLE = "playground-durable"
 
 
 def artifact():
+    if "YODEL_ARCHIVE_SHA256" in os.environ:
+        release = y.decode(y.read(y.ROOT, "artifacts/release.json"))
+        path = y.ROOT / release["wheel"]
+        require(sha(path) == release["files"][release["wheel"]], "WHEEL_DRIFT")
+        return path
     path = subprocess.check_output(
         [sys.executable, "tools/wheel.py"], text=True
     ).strip()
@@ -155,6 +161,22 @@ def clean(root, wheel, seed, *, matrix=False):
                     and "original" in run["message"],
                     "POSTED",
                 )
+        if "YODEL_ARCHIVE_SHA256" in os.environ:
+            release = y.decode(y.read(y.ROOT, "artifacts/release.json"))
+            for name, pins in release["bundles"].items():
+                installed = cli("check", name)[name]
+                require(
+                    all(installed[k] == v for k, v in pins.items()),
+                    "LOCK_DRIFT " + name,
+                )
+            for case in ("inquiry", "AP03", "AP05", "AP12", "X05"):
+                record = cli("simulate", "--case", case)
+                require(
+                    record["profile"] == "Simulation"
+                    and not record["adapter"]
+                    and cli("replay", "--run", record["run"]) == record,
+                    "REFERENCE " + case,
+                )
         write(root / "SIM01" / "transcript.json", transcript)
         if matrix:
             shutil.copyfile(y.ROOT / "tests/packaged.py", cwd / "suite.py")
@@ -173,14 +195,23 @@ def main():
         "--profile", choices=[OFFLINE, DURABLE, candidate.PROVIDER], required=True
     )
     parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--milestone", choices=["0.8.2", "0.9"], required=True)
+    parser.add_argument("--milestone", choices=["0.8.2", "0.9", "1.0"], required=True)
+    # Diagnostic runs never write over, or reuse, release evidence.
+    parser.add_argument("--diagnostic", action="store_true")
     args = parser.parse_args()
-    output = y.ROOT / "artifacts" / args.milestone
+    output = (
+        y.ROOT
+        / "artifacts"
+        / ("diagnostic" if args.diagnostic else "")
+        / args.milestone
+    )
     root = output / args.profile
     write(root / "manifest.json", dict(status="incomplete", profile=args.profile))
     wheel = artifact()
     plan = None
-    if args.milestone == "0.9":
+    if args.milestone == "1.0":
+        require("YODEL_ARCHIVE_SHA256" in os.environ, "RELEASE_REQUIRED")
+    if args.milestone in {"0.9", "1.0"}:
         plan = candidate.declare(root, wheel, args.seed)
         if args.profile == candidate.PROVIDER:
             from provider_sandbox import qualify
@@ -290,15 +321,16 @@ def main():
         require(set(records) == set(baseline["records"]) - {"SIM01"}, "VARIANTS")
     require({k.split(".")[0] for k in records} == expected, "COVERAGE")
     for path in root.rglob("*.json"):
+        data = path.read_bytes()
         require(
             not any(
-                marker in path.read_bytes()
+                marker in data
                 for marker in [
                     b"YODEL_SEEDED_SECRET",
                     b"password=",
-                    b"BEGIN PRIVATE KEY",
                 ]
-            ),
+            )
+            and not PRIVATE_KEY.search(data),
             str(path),
         )
     if plan:

@@ -11,7 +11,7 @@ import time
 import unittest
 import yodel as y
 from yodel.replay import write
-from host.policy import require
+from host.policy import PRIVATE_KEY, require
 from candidate import OFFLINE, DURABLE, PROVIDER, declare, identity, sha, check_profile
 import gateway_cases
 import qualify
@@ -33,8 +33,12 @@ def inherited(name, version, seed, quick):
     script = {"offline": "verify", "host": "verify_host", "sdk": "verify_sdk"}[name]
     args = ["--milestone", version, "--seed", str(seed)]
     folder = ARTIFACTS / version
-    if quick and name != "offline":
-        folder = ARTIFACTS / ("diagnostic/sdk" if name == "sdk" else "diagnostic")
+    if quick:
+        folder = (
+            ARTIFACTS
+            / "diagnostic"
+            / {"offline": "offline", "host": "", "sdk": "sdk"}[name]
+        )
         args.append("--functional")
     execute(script, *args)
     manifest = read(folder / "manifest.json")
@@ -104,10 +108,15 @@ def operational(root, case):
     return ids
 
 
-def playground(name, plan):
+def playground(name, plan, version, diagnostic):
     seed = plan["candidate"]["seed"]
-    execute("qualify", "--milestone", "0.9", "--profile", name, "--seed", str(seed))
-    path = ARTIFACTS / "0.9" / name / "manifest.json"
+    args = ["--milestone", version, "--profile", name, "--seed", str(seed)]
+    folder = ARTIFACTS / version
+    if diagnostic:
+        args.append("--diagnostic")
+        folder = ARTIFACTS / "diagnostic" / version
+    execute("qualify", *args)
+    path = folder / name / "manifest.json"
     report = read(path)
     require(
         report["status"] == "passed" and report["candidate"] == plan["candidate"],
@@ -123,7 +132,7 @@ def external(root, plan, checks):
     from reviews import review, REQUIRED
 
     binding = plan["candidate"]
-    lab = ARTIFACTS / "0.9" / PROVIDER
+    lab = ARTIFACTS / ("1.0" if "archive" in binding else "0.9") / PROVIDER
     try:
         report = read(lab / "manifest.json")
         require(
@@ -198,12 +207,15 @@ def findings(plan, checks):
 
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument("--milestone", choices=["0.9", "1.0"], default="0.9")
     p.add_argument("--case")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--functional", action="store_true")
     args = p.parse_args()
     diagnostic = args.functional or args.case
-    root = ARTIFACTS / ("diagnostic/0.9" if diagnostic else "0.9")
+    release = args.milestone == "1.0"
+    require(not release or "YODEL_ARCHIVE_SHA256" in os.environ, "RELEASE_REQUIRED")
+    root = ARTIFACTS / ("diagnostic" if diagnostic else "") / args.milestone
     manifest = root / "manifest.json"
     write(manifest, dict(status="incomplete", liveEffects=False))
     wheel = qualify.artifact()
@@ -287,7 +299,7 @@ def main():
 
     def replay():
         folder = Path(tempfile.mkdtemp(dir=root, prefix="compat-"))
-        compatibility(folder, args.seed)
+        compatibility(folder, args.seed, binding["prior"])
         report["compatibility"] = folder.name
 
     run(
@@ -306,19 +318,32 @@ def main():
             check=True,
         ),
     )
+    if release:
+        import delivery
+
+        run("installation", lambda: delivery.installed(root, binding))
+        run("stop-rollback", lambda: delivery.drills(root))
     run("operations", operations)
     run("compatibility", replay)
     for name, version in [("offline", "0.3"), ("host", "0.7"), ("sdk", "0.8.2")]:
         run(name, lambda: suite(name, version))
     for profile in [OFFLINE, DURABLE]:
-        run(profile, lambda: playground(profile, plan))
+        run(profile, lambda: playground(profile, plan, args.milestone, diagnostic))
+    if release:
+        run("references", lambda: delivery.references(root, args.functional))
     if args.functional:
-        checks["load"] = "diagnostic"
+        checks["load"] = "skipped"
     else:
         import load_release
 
-        run("load", lambda: load_release.run(root / "load", plan["targets"], False))
+        run("load", lambda: load_release.run(root / "load", plan["targets"]))
     run("external-inputs", lambda: external(root, plan, checks))
+
+    if release:
+        import performance
+
+        delivery.signoff(root, binding, checks)
+        performance.baseline(root, plan, checks)
 
     def scan():
         for path in root.rglob("*.json"):
@@ -329,10 +354,10 @@ def main():
                     for s in (
                         b"YODEL_SEEDED_SECRET",
                         b"password=",
-                        b"BEGIN PRIVATE KEY",
                         b"Authorization: Bearer",
                     )
-                ),
+                )
+                and not PRIVATE_KEY.search(raw),
                 "SECRET",
             )
 
@@ -359,8 +384,12 @@ def main():
         if report["blockers"]
         else "review-required"
     )
+    if release:
+        report.update(delivery.summary(root, report, diagnostic))
     write(manifest, report)
-    print("v0.9", report["status"], manifest, "blockers", report["blockers"])
+    print(
+        "v" + args.milestone, report["status"], manifest, "blockers", report["blockers"]
+    )
     if "failed" in checks.values() or (not diagnostic and report["blockers"]):
         raise SystemExit(1)
 

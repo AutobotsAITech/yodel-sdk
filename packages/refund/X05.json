@@ -1,0 +1,87 @@
+{
+  "decision": {
+    "approvals": [
+      "refund.IssueRefund.approval.1"
+    ],
+    "claims": [
+      "f892fd34c489e35506bba6902102a1af6fb080f33f9dfabe62e86ec4ecf4b979"
+    ],
+    "costs": {
+      "contacts": "1",
+      "disclosures": "1",
+      "steps": "1",
+      "writes": "1"
+    },
+    "proofs": [
+      "0116e1c189ca5f06ccb48bdc3e6c9c31df943cca26acb036e583f29f8f435c60",
+      "05ee58a27eaec7f187f4f03d8d9badcdb89887b7019a0688e68a22bd678d1605",
+      "2566259522c776ee18b18bcd3b05bf1b3dabde2b0fc0780e162f4980caed15bb",
+      "63a08cbd96e9d46ca96803755b57917888dcc15e16b686836c56afe1eb953dba",
+      "7ad655644774cca5381be3b4ce545e6f03e437237f43ec6d39522230e5ff5dce",
+      "cfbdc3ddc122d1b19f6fd4fec90508cf8fca8498a420e8cbfc1e0962092687a2"
+    ],
+    "reasons": [
+      [
+        "refund.IssueRefund.approval.1",
+        "APPROVAL_REQUIRED"
+      ]
+    ],
+    "verdict": "NEEDS_APPROVAL"
+  },
+  "message": "A USD 80 refund on line L1 requires the principal's approval. No refund has been issued.",
+  "program": "574ac1cc8487fb739b219ba454c7e22c3d7155df47fea09a1c341d26ab2cf062",
+  "snapshot": {
+    "candidates": [
+      {
+        "amount": "80",
+        "line": {
+          "catalog": "synthetic",
+          "id": "L1",
+          "tenant": "lab_0",
+          "type": "Line"
+        },
+        "operation": "one"
+      }
+    ],
+    "current": [
+      {
+        "amount": "80",
+        "line": {
+          "catalog": "synthetic",
+          "id": "L1",
+          "tenant": "lab_0",
+          "type": "Line"
+        },
+        "operation": "one"
+      }
+    ],
+    "cutoff": "2027-01-04T18:00:00.000Z",
+    "deadline": "2027-01-04T19:00:00.000Z",
+    "epoch": "1",
+    "evidence": [],
+    "history": {
+      "clear": true,
+      "complete": true,
+      "verified": false
+    },
+    "instant": "2027-01-04T18:00:00.000Z",
+    "observed": "2027-01-04T18:00:00.000Z",
+    "principal": "guest",
+    "request": {
+      "subject": {
+        "catalog": "synthetic",
+        "id": "L1",
+        "tenant": "lab_0",
+        "type": "Line"
+      }
+    },
+    "subject": {
+      "catalog": "synthetic",
+      "id": "L1",
+      "tenant": "lab_0",
+      "type": "Line"
+    },
+    "tenant": "lab_0",
+    "trusted": true
+  }
+}

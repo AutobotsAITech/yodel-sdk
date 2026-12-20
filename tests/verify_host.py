@@ -14,7 +14,7 @@ import gateway_cases
 import checkout_cases
 import load_gateway
 from host.sandbox import pg_bin
-from host.policy import require
+from host.policy import PRIVATE_KEY, require
 from yodel import ROOT, decode
 from yodel.registry import fixture
 from yodel.simulation import registry, simulate
@@ -135,9 +135,9 @@ def main():
                 for marker in (
                     b"password=",
                     b"YODEL_SEEDED_SECRET",
-                    b"BEGIN PRIVATE KEY",
                 )
-            ),
+            )
+            and not PRIVATE_KEY.search(data),
             "secret in artifact",
         )
     report.update(status="diagnostic" if diagnostic else "passed", cases=len(index))

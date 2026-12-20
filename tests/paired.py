@@ -21,9 +21,9 @@ from yodel.simulation import simulate, registry
 from packaged import normalize
 
 
-def run_worker(lab, target, ready, stop):
+def run_worker(lab, target, namespace, ready, stop):
     async def serve():
-        client = await Client.connect(target)
+        client = await Client.connect(target, namespace=namespace)
         async with Relay(lab, client).worker():
             ready.set()
             await asyncio.to_thread(stop.wait)
@@ -38,7 +38,13 @@ async def peer(lab, client):
     ready, stop = ctx.Event(), ctx.Event()
     process = ctx.Process(
         target=run_worker,
-        args=(lab, client.service_client.config.target_host, ready, stop),
+        args=(
+            lab,
+            client.service_client.config.target_host,
+            client.namespace,
+            ready,
+            stop,
+        ),
     )
     process.start()
     try:
