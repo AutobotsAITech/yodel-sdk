@@ -154,7 +154,20 @@ def attest(expected: Data, tenant: str) -> Data:
 
 
 def credential(dep: Deployment, **changes: Any) -> Data:
-    rights = ["submit", "approve", "reserve", "dispatch", "recover", "inspect"]
+    rights = [
+        "submit",
+        "approve",
+        "reserve",
+        "dispatch",
+        "recover",
+        "inspect",
+        "pause",
+        "resume",
+        "terminate",
+        "reconcile",
+        "replay",
+        "invoke",
+    ]
     body = dict(
         issuer="sandbox",
         audience="yodel",

@@ -1,0 +1,37 @@
+import refund.core
+policy Protection scope objective {
+    invariant history.clear
+    invariant history.complete
+    budget { elapsedSeconds: 3600 steps: 16 reads: 8 writes: 1 interruptions: 1 }
+}
+goal RefundLine for t: RefundRequest {
+    subject t.subject
+    apply Protection
+    allow Search
+    allow Lookup
+    allow IssueRefund as p { require p.line == t.subject require p.amount == $80 }
+    confirm history.verified
+}
+strategy Direct for RefundLine { graph Workflow }
+claim Once(line: EntityRef<Line>) {
+    scope tenant identity canonical conflicts overlap suppress 48h onUnknown retain
+}
+fact Current for line: EntityRef<Line> returns Credit from Catalog
+evidence Proof for p: Credit observes e: Posting {
+    issuer Ledger
+    require e.line == p.line
+    require e.amount == p.amount
+    confirm e.posted
+}
+action IssueRefund for p: Credit observes e: Posting {
+    effect { disclose external irreversible write }
+    authority Submit
+    require fresh(Current(p.line), 60s)
+    approval Principal { bind p.line bind p.amount expires 30m uses 1 }
+    acquire Once(p.line)
+    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
+    confirm Proof(p, e)
+}
+connector Provider { manifest Contract }
+binding IssueRefund { connector Provider implementation SyntheticRefund }

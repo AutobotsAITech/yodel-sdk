@@ -4,12 +4,14 @@ import hashlib
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+
 from pathlib import Path
 from typing import Any
-from .builder import Declaration as Declaration, Descriptor
+from .builder import Declaration as Declaration
 
-ROOT = Path(__file__).resolve().parents[2]
+__version__ = "0.8.0"
+ASSETS = Path(__file__).resolve().parent / "_assets"
+ROOT = ASSETS if ASSETS.is_dir() else Path(__file__).resolve().parents[2]
 CORE = ROOT / "target/release/yodel-core"
 Data = dict[str, Any]
 
@@ -73,23 +75,10 @@ def call(op: str, *, timeout: float = 15, **params: Any) -> Data:
     return result
 
 
-@dataclass(frozen=True)
-class Package:
-    name: str
-    dependency: str
-    declarations: tuple[Descriptor, ...]
-
-    def source(self) -> str:
-        return "\n".join(
-            [f"import {self.dependency}", *(d.render() for d in self.declarations)]
-        )
-
-    def build(self) -> Data:
-        return compile(self.name, self.source(), file="builder.generated.yodel")
-
-
 def directory(name: str) -> Path:
-    if not re.fullmatch("[A-Za-z_][A-Za-z_0-9]*", name):
+    if not all(
+        re.fullmatch("[A-Za-z_][A-Za-z_0-9]*", part) for part in name.split(".")
+    ):
         raise ValueError("PATH_ESCAPE")
     return ROOT / ("fixtures" if name == "inquiry" else "packages") / name
 
@@ -146,9 +135,20 @@ def closure(base: Path) -> tuple[Data, Data]:
 def inputs(name: str, source: str | None = None, file: str = "module.yodel") -> Data:
     base = directory(name)
     exports, lock = closure(base)
+    if source is None:
+        source = read(base, "module.yodel").decode()
+        for outcome in exports["outcomes"].values():
+            if "sourceDigest" in outcome and outcome["sourceDigest"] != digest(source):
+                raise ValueError("SOURCE_LOCK")
+            for filename, pin in outcome.get("assets", {}).items():
+                if (
+                    "/" in filename
+                    and hashlib.sha256(read(base, filename)).hexdigest() != pin
+                ):
+                    raise ValueError("ASSET_LOCK")
     return dict(
         module=name,
-        source=read(base, "module.yodel").decode() if source is None else source,
+        source=source,
         file=file,
         exports=exports,
         lock=lock,
@@ -156,8 +156,12 @@ def inputs(name: str, source: str | None = None, file: str = "module.yodel") -> 
 
 
 def compile(
-    name: str, source: str | None = None, *, file: str = "module.yodel"
+    name: str | Data, source: str | Data | None = None, *, file: str = "module.yodel"
 ) -> Data:
+    if isinstance(name, dict) and isinstance(source, dict):
+        return compile_sealed(name, source)
+    if not isinstance(name, str) or isinstance(source, dict):
+        raise ValueError("SOURCE")
     return call("compile", **inputs(name, source, file))
 
 
@@ -208,4 +212,24 @@ from .snapshot import (  # noqa: E402
     verify as verify,
     resolve as resolve,
     intake as intake,
+)
+
+from .sdk import (  # noqa: E402
+    AgentSpec as AgentSpec,
+    Expr as Expr,
+    Fixture as Fixture,
+    Graph as Graph,
+    Harness as Harness,
+    Limits as Limits,
+    Package as Package,
+    Ref as Ref,
+    USD as USD,
+    compile_sealed as compile_sealed,
+)
+from .deployment import (  # noqa: E402
+    Registry as Registry,
+    Finish as Finish,
+    Clarify as Clarify,
+    ProposedCall as ProposedCall,
+    Abstain as Abstain,
 )

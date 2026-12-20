@@ -289,6 +289,8 @@ class Runtime:
             stage = c.stage
             if stage in {"choose", "answer"}:
                 self.owner(db, row, token or credential(self.dep), "approve")
+            if stage == "recover":
+                self.owner(db, row, token or credential(self.dep), "reconcile")
             if stage == "send":
                 for right in ("reserve", "dispatch"):
                     self.owner(db, row, token or credential(self.dep), right)
@@ -426,7 +428,16 @@ class Runtime:
             row = store.one(
                 db, "SELECT * FROM runs WHERE tenant=current_user AND id=%s", (key,)
             )
-            self.owner(db, row, token, "inspect")
+            actor = self.owner(db, row, token, "inspect")
+            store.audit(
+                db,
+                self.dep.audit,
+                actor,
+                "access:" + key,
+                "INSPECT",
+                {},
+                row["state"]["controller"]["now"],
+            )
             s = row["state"]
             c = s["controller"]
             last = c["events"][-1] if c["events"] else {}
@@ -450,21 +461,28 @@ class Runtime:
             )
 
     def control(self, key: str, token: Data, action: str, expected: int) -> None:
-        require(action in {"pause", "resume"}, "CONTROL")
+        require(action in {"pause", "resume", "terminate"}, "CONTROL")
         with store.connect(self.dep.url) as db, store.transaction(db):
             row = store.one(
                 db,
                 "SELECT * FROM runs WHERE tenant=current_user AND id=%s FOR UPDATE",
                 (key,),
             )
-            actor = self.owner(db, row, token, "submit")
+            actor = self.owner(db, row, token, action)
             require(
                 actor["role"] == "Principal"
                 and row["seq"] == expected
-                and row["status"] == ("ACTIVE" if action == "pause" else "PAUSED"),
+                and row["status"] == ("PAUSED" if action == "resume" else "ACTIVE"),
                 "STALE",
             )
-            status = "PAUSED" if action == "pause" else "ACTIVE"
+            if action == "terminate":
+                require(
+                    not row["state"]["controller"]["counts"]["activeHolds"],
+                    "RECONCILE_REQUIRED",
+                )
+            status = {"pause": "PAUSED", "terminate": "TERMINATED", "resume": "ACTIVE"}[
+                action
+            ]
             db.execute(
                 "UPDATE runs SET status=%s,fence=fence+1,seq=seq+1 WHERE tenant=current_user AND id=%s",
                 (status, key),

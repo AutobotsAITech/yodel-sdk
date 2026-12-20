@@ -9,7 +9,9 @@ from .faults import CONTRACTS, contract, validate
 from .world import registry
 from .snapshot import evaluate, verify
 
-RUNS = ROOT / "artifacts" / "runs"
+RUNS = (
+    Path.cwd() / ".yodel" if ROOT.name == "_assets" else ROOT / "artifacts"
+) / "runs"
 
 
 def write(path: Path, value: object) -> None:
@@ -52,6 +54,12 @@ def replay(value: Data) -> Data:
     case = record["case"]
     if record["profile"] != "Simulation":
         raise ValueError("PROFILE")
+    if "vector" in record:
+        from .vectors import run
+
+        if record != run(case, record["variant"]):
+            raise ValueError("INCOMPLETE_REPLAY vector")
+        return record
     if case not in CONTRACTS and case != "inquiry" and case not in registry():
         raise ValueError("CASE")
     if case in CONTRACTS:

@@ -1,0 +1,372 @@
+{
+  "module": "refund.core",
+  "version": "1.0",
+  "dependencies": {},
+  "entities": [
+    "Line"
+  ],
+  "aliases": {},
+  "nominalIds": [],
+  "records": {
+    "RefundRequest": {
+      "subject": "EntityRef<Line>"
+    },
+    "Credit": {
+      "line": "EntityRef<Line>",
+      "amount": "USD",
+      "operation": "Text"
+    },
+    "Posting": {
+      "line": "EntityRef<Line>",
+      "amount": "USD",
+      "operation": "Text",
+      "posted": "Bool"
+    },
+    "History": {
+      "verified": "Bool",
+      "clear": "Bool",
+      "complete": "Bool"
+    },
+    "State": {
+      "selection": "Optional<Credit>",
+      "review": "Optional<Text>",
+      "approval": "Optional<Text>",
+      "observations": "List<Posting>"
+    },
+    "SearchResult": {
+      "tag": "SearchResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "SearchResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "SearchResultPatch": {
+      "selection": "Optional<Credit>"
+    },
+    "ReviewResult": {
+      "tag": "ReviewResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "ReviewResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "ReviewResultPatch": {
+      "review": "Optional<Text>"
+    },
+    "ApprovalResult": {
+      "tag": "ApprovalResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "ApprovalResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "ApprovalResultPatch": {
+      "approval": "Optional<Text>"
+    },
+    "SubmitResult": {
+      "tag": "SubmitResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "SubmitResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "SubmitResultPatch": {
+      "observations": "Optional<List<Posting>>"
+    },
+    "VerifyResult": {
+      "tag": "VerifyResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "VerifyResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "VerifyResultPatch": {
+      "observations": "Optional<List<Posting>>"
+    },
+    "Meter": {
+      "dimension": "Text",
+      "value": "Text"
+    }
+  },
+  "enums": {
+    "SearchResultTag": [
+      "blocked",
+      "empty",
+      "expired",
+      "invalid",
+      "selected"
+    ],
+    "ReviewResultTag": [
+      "blocked",
+      "expired",
+      "invalid",
+      "revise",
+      "verified"
+    ],
+    "ApprovalResultTag": [
+      "approved",
+      "blocked",
+      "declined",
+      "expired",
+      "invalid",
+      "pending"
+    ],
+    "SubmitResultTag": [
+      "blocked",
+      "expired",
+      "invalid",
+      "no_effect",
+      "sent",
+      "uncertain"
+    ],
+    "VerifyResultTag": [
+      "blocked",
+      "confirmed",
+      "expired",
+      "invalid",
+      "pending",
+      "unresolved"
+    ]
+  },
+  "constants": {},
+  "roles": [
+    "Principal"
+  ],
+  "authorities": [
+    "Submit",
+    "Inspect"
+  ],
+  "excluded": [],
+  "readActions": {
+    "Search": {
+      "input": "EntityRef<Line>",
+      "observes": "List<Credit>",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Inspect",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "confirm": "Current authorized observation"
+    },
+    "Lookup": {
+      "input": "EntityRef<Line>",
+      "observes": "Posting",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Inspect",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "confirm": "Current authorized observation"
+    }
+  },
+  "functions": {},
+  "issuers": {
+    "Catalog": "Credit",
+    "Ledger": "Posting"
+  },
+  "graphs": {
+    "Workflow": {
+      "entry": "search",
+      "nodes": {
+        "search": {
+          "harness": "search",
+          "tools": [
+            "Search"
+          ],
+          "input": "State",
+          "output": "SearchResult",
+          "agent": null,
+          "edges": {
+            "selected": "review",
+            "empty": "stop",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "review": {
+          "harness": "review",
+          "tools": [],
+          "input": "State",
+          "output": "ReviewResult",
+          "agent": null,
+          "edges": {
+            "verified": "approval",
+            "revise": "search",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "approval": {
+          "harness": "approval",
+          "tools": [],
+          "input": "State",
+          "output": "ApprovalResult",
+          "agent": null,
+          "edges": {
+            "approved": "submit",
+            "declined": "stop",
+            "pending": "wait",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "submit": {
+          "harness": "submit",
+          "tools": [
+            "IssueRefund"
+          ],
+          "input": "State",
+          "output": "SubmitResult",
+          "agent": null,
+          "edges": {
+            "sent": "verify",
+            "uncertain": "verify",
+            "no_effect": "report",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "verify": {
+          "harness": "verify",
+          "tools": [
+            "Lookup"
+          ],
+          "input": "State",
+          "output": "VerifyResult",
+          "agent": null,
+          "edges": {
+            "confirmed": "report",
+            "pending": "wait",
+            "unresolved": "reconcile",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        }
+      },
+      "bounds": {
+        "reviewToSearch": "1",
+        "deadlineSource": "objective",
+        "verificationReads": "3"
+      }
+    }
+  },
+  "harnesses": {
+    "search": {
+      "input": "State",
+      "result": "SearchResult",
+      "tools": [
+        "Search"
+      ],
+      "writes": [
+        "selection"
+      ],
+      "agent": null
+    },
+    "review": {
+      "input": "State",
+      "result": "ReviewResult",
+      "tools": [],
+      "writes": [
+        "review"
+      ],
+      "agent": null
+    },
+    "approval": {
+      "input": "State",
+      "result": "ApprovalResult",
+      "tools": [],
+      "writes": [
+        "approval"
+      ],
+      "agent": null
+    },
+    "submit": {
+      "input": "State",
+      "result": "SubmitResult",
+      "tools": [
+        "IssueRefund"
+      ],
+      "writes": [
+        "observations"
+      ],
+      "agent": null
+    },
+    "verify": {
+      "input": "State",
+      "result": "VerifyResult",
+      "tools": [
+        "Lookup"
+      ],
+      "writes": [
+        "observations"
+      ],
+      "agent": null
+    }
+  },
+  "connectors": {
+    "Contract": {
+      "profile": "SingleAttempt",
+      "effect": [
+        "disclose",
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "refund.core.AtomicGuard",
+        "refund.core.AuthoritativeProof",
+        "refund.core.IntentCoverage",
+        "refund.core.OperationLookup"
+      ],
+      "implementation": "SyntheticRefund",
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "reference"
+      ],
+      "externalSupport": "UNVERIFIED",
+      "costs": {
+        "steps": "1",
+        "writes": "1",
+        "disclosures": "1",
+        "contacts": "1"
+      },
+      "verificationReads": "3"
+    }
+  },
+  "outcomes": {
+    "RefundLine": {
+      "order": []
+    }
+  }
+}

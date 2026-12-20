@@ -269,6 +269,15 @@ class Host:
                 "SELECT * FROM audit WHERE tenant=current_user AND aggregate=%s ORDER BY seq",
                 (operation,),
             ).fetchall()
+            store.audit(
+                self.db,
+                self.dep.audit,
+                actor,
+                "access:" + operation,
+                "INSPECT",
+                {},
+                now,
+            )
             view = store.rebuild(self.dep.audit, history)
             require(view["sequence"] == row["seq"], "AUDIT_GAP")
             return dict(
@@ -360,6 +369,18 @@ class Host:
                         if right == "approve":
                             require(
                                 actor["role"] in doc["roles"]
+                                and (
+                                    actor["role"]
+                                    not in self.dep.contracts[
+                                        doc["material"]["kind"]
+                                    ].get("distinctRoles", [])
+                                    or actor["actor"]
+                                    not in {
+                                        doc["authority"]["actor"],
+                                        actor["principal"],
+                                        actor["agent"],
+                                    }
+                                )
                                 and command["review"] == fingerprint(doc),
                                 "APPROVAL_MISMATCH",
                             )
@@ -377,7 +398,13 @@ class Host:
                                     actor["role"],
                                     digest([auth, cmd]),
                                     command["review"],
-                                    min(doc["deadline"], now + 1800),
+                                    min(
+                                        doc["deadline"],
+                                        now
+                                        + self.dep.contracts[
+                                            doc["material"]["kind"]
+                                        ].get("approvalSeconds", 1800),
+                                    ),
                                 ),
                             )
                             require(added.rowcount == 1, "APPROVAL_EXISTS")

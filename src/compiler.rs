@@ -133,7 +133,11 @@ impl Env<'_> {
             (src, mode)
         };
         let mode = if mode == "field" { "current" } else { mode };
-        let owner = id.split('.').take(2).collect::<Vec<_>>().join(".");
+        let owner = id
+            .split('.')
+            .take(self.module.split('.').count() + 1)
+            .collect::<Vec<_>>()
+            .join(".");
         let id = if mode == "current" && self.decls[&owner]["kind"] == "evidence" {
             &owner
         } else {
@@ -628,9 +632,17 @@ pub fn compile(r: &V) -> Res {
         .find(|v| v["kind"] == "goal")
         .ok_or("GOAL")?;
     for (name, f) in obj(&ex["functions"]) {
+        ensure(
+            !matches!(
+                name.as_str(),
+                "verified" | "value" | "known" | "present" | "fresh" | "complete"
+            ),
+            "SHADOW",
+        )?;
         let hash = digest(&json!([name, f["args"], f["behavior"]]));
         ensure(
-            f["implementationDigest"] == hash && PRIMITIVES.get(&hash).is_some(),
+            f["implementationDigest"] == hash
+                && (PRIMITIVES.get(&hash).is_some() || valid_expression(&env, f)?),
             "PRIMITIVE_DIGEST",
         )?;
     }
@@ -698,7 +710,11 @@ pub fn compile(r: &V) -> Res {
                     && manifest["profile"] == v["execution"]["profile"]
                     && manifest["effect"] == v["effect"]
                     && manifest["requires"] == v["requires"]
-                    && env.foreign(s(&manifest["implementation"])) == binding["implementation"],
+                    && (if let Some(map) = manifest.get("implementations") {
+                        map.get(env.short(s(&binding["implementation"]))) == Some(&json!(id))
+                    } else {
+                        env.foreign(s(&manifest["implementation"])) == binding["implementation"]
+                    }),
                 "CAPABILITY",
             )?;
         }
@@ -712,4 +728,39 @@ pub fn compile(r: &V) -> Res {
     Ok(
         json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks}),
     )
+}
+
+/// Data-only predicates. Each operand is a typed path rooted at arg0, arg1, ...
+/// or a Boolean literal. Evaluation has no ambient snapshot access.
+fn valid_expression(env: &Env, f: &V) -> Result<bool, String> {
+    let tests = arr(&f["behavior"]["all"]);
+    if tests.is_empty()
+        || tests.len() > 64
+        || obj(&f["behavior"]).len() != 1
+        || f["returns"] != "Bool"
+        || !f["dependencies"].is_array()
+    {
+        return Ok(false);
+    }
+    let mut scope = Scope::new();
+    scope.insert("history".into(), "History".into());
+    for (i, t) in arr(&f["args"]).iter().enumerate() {
+        scope.insert(format!("arg{i}"), env.typ(s(t), 0)?);
+    }
+    let mut dependencies = BTreeSet::new();
+    for t in tests {
+        for path in arr(t).iter().map(s).filter(|p| p.starts_with("history.")) {
+            dependencies.insert(path);
+        }
+        ensure(arr(t).len() == 2, "EXPRESSION")?;
+        let a = env.path(&scope, s(&t[0]))?;
+        let b = if t[1].is_boolean() {
+            "Bool".into()
+        } else {
+            env.path(&scope, s(&t[1]))?
+        };
+        ensure(a == b, "EXPRESSION_TYPE")?;
+    }
+    ensure(json!(dependencies) == f["dependencies"], "DEP_UNTRACKABLE")?;
+    Ok(true)
 }

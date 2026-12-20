@@ -1,0 +1,494 @@
+"""Trusted authoring step. Sealed packages contain only data."""
+
+from __future__ import annotations
+from dataclasses import dataclass, fields, asdict, is_dataclass, MISSING
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from enum import Enum
+from pathlib import Path
+from typing import (
+    Any,
+    Generic,
+    TypeVar,
+    get_origin,
+    get_args,
+    get_type_hints,
+    ForwardRef,
+    Union,
+)
+from types import UnionType
+import hashlib
+import re
+from . import EXPORTS, Data, canonical, digest, read, decode, call, closure
+from .builder import Descriptor, identifier
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class Ref(Generic[T]):
+    tenant: str
+    catalog: str
+    id: str
+
+
+class USD(str):
+    def __new__(cls, value: str | int | Decimal) -> USD:
+        if type(value) not in (str, int, Decimal) or not re.fullmatch(
+            r"-?(0|[1-9][0-9]{0,16})(\.[0-9]{1,2})?", str(value)
+        ):
+            raise ValueError("USD cents")
+        number = Decimal(value)
+        wire = format(number, "f")
+        return str.__new__(
+            cls,
+            (wire.rstrip("0").rstrip(".") if "." in wire else wire) if number else "0",
+        )
+
+
+def schema(t: Any) -> str:
+    simple = {
+        bool: "Bool",
+        str: "Text",
+        int: "Int64",
+        USD: "USD",
+        Decimal: "Decimal",
+        date: "Date",
+        datetime: "Instant",
+        timedelta: "Duration",
+    }
+    if t in simple:
+        return simple[t]
+    origin, args = get_origin(t), get_args(t)
+    if origin is Ref:
+        target = args[0]
+        name = (
+            target.__forward_arg__
+            if isinstance(target, ForwardRef)
+            else target.__name__
+        )
+        return f"EntityRef<{identifier(name)}>"
+    if origin is list and args:
+        return f"List<{schema(args[0])}>"
+    if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
+        return "Optional<" + schema(next(a for a in args if a is not type(None))) + ">"
+    if isinstance(t, type) and (issubclass(t, Enum) or is_dataclass(t)):
+        return identifier(t.__name__)
+    raise ValueError(f"TYPE {t}")
+
+
+@dataclass(frozen=True)
+class Expr:
+    """Conjunction of typed equality tests on positional argument paths."""
+
+    args: tuple[str, ...]
+    tests: tuple[tuple[str, str | bool], ...]
+
+    def export(self, name: str) -> Data:
+        if not self.tests or not self.args:
+            raise ValueError("EXPRESSION")
+        behavior = {"all": [list(t) for t in self.tests]}
+        return dict(
+            args=list(self.args),
+            returns="Bool",
+            dependencies=sorted(
+                {
+                    path
+                    for pair in self.tests
+                    for path in pair
+                    if isinstance(path, str) and path.startswith("history.")
+                }
+            ),
+            behavior=behavior,
+            implementationDigest=digest([name, self.args, behavior]),
+        )
+
+
+@dataclass(frozen=True)
+class Limits:
+    turns: int
+    tokens: int
+    seconds: int
+
+    def __post_init__(self) -> None:
+        if any(type(v) is not int or not 0 < v < 2**63 for v in asdict(self).values()):
+            raise ValueError("LIMIT")
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    id: str
+    version: str
+    runner: str
+    model: str
+    prompt: str
+    parameters: dict[str, str]
+    input: str
+    output: str
+    projection: tuple[str, ...]
+    limits: Limits
+    tools: tuple[str, ...] = ()
+    retrieval: tuple[str, ...] = ()
+    memory: str = "none"
+    fallback: tuple[str, ...] = ()
+    on_invalid: str = "abstain"
+    on_timeout: str = "blocked"
+
+    def __post_init__(self) -> None:
+        if (
+            self.memory != "none"
+            or self.retrieval
+            or self.fallback
+            or not self.projection
+            or not self.model
+            or not self.version
+        ):
+            raise ValueError("UNSUPPORTED_DEPLOYMENT")
+
+
+@dataclass(frozen=True)
+class Harness:
+    id: str
+    checks: tuple[str, ...]
+    patches: tuple[str, ...]
+    tags: tuple[str, ...]
+    agent: str | None = None
+    handler: str | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            bool(self.agent) == bool(self.handler)
+            or not self.checks
+            or not self.tags
+            or len(set(self.tags)) != len(self.tags)
+        ):
+            raise ValueError("HARNESS")
+
+
+class Graph:
+    def __init__(self, id: str, entry: str):
+        self.id = identifier(id)
+        self.data: Data = dict(entry=identifier(entry), nodes={}, bounds={})
+
+    def node(
+        self,
+        name: str,
+        *,
+        harness: str,
+        input: str,
+        output: str,
+        tools: tuple[str, ...] = (),
+        agent: str | None = None,
+    ) -> None:
+        nodes = self.data["nodes"]
+        if name in nodes:
+            raise ValueError("DUPLICATE_NODE")
+        nodes[identifier(name)] = dict(
+            harness=harness,
+            input=input,
+            output=output,
+            tools=sorted(tools),
+            agent=agent,
+            edges={},
+        )
+
+    def route(self, name: str, **edges: str) -> None:
+        node = self.data["nodes"][name]
+        if node["edges"]:
+            raise ValueError("DUPLICATE_ROUTE")
+        node["edges"] = edges
+
+    def bound(self, key: str, n: int) -> None:
+        if type(n) is not int or not 0 < n < 2**63 or key in self.data["bounds"]:
+            raise ValueError("GRAPH_BOUND")
+        self.data["bounds"][identifier(key)] = str(n)
+
+
+@dataclass(frozen=True)
+class Fixture:
+    case: str
+    variant: str | None = None
+    seed: int = 1729
+
+    def run(self) -> Data:
+        from .simulation import simulate
+
+        return simulate(self.case, self.variant, self.seed)
+
+    def explain(self) -> list[Data]:
+        return [e["decision"] for e in self.run()["events"]]
+
+    @staticmethod
+    def replay(record: Data) -> Data:
+        from .replay import replay
+
+        return replay(record)
+
+
+def pin(ex: Data) -> Data:
+    return {
+        ex["module"]: dict(
+            version=ex["version"],
+            dependencies=ex["dependencies"],
+            rawDigest=hashlib.sha256(canonical(ex)).hexdigest(),
+            semanticDigest=digest(ex),
+        )
+    }
+
+
+def compile_sealed(sources: Data, lock: Data) -> Data:
+    data = decode(canonical(sources))
+    if (
+        set(data) != {"module", "source", "file", "exports"}
+        or set(data["exports"]) != EXPORTS
+        or lock != pin(data["exports"])
+        or data["exports"]["dependencies"]
+    ):
+        raise ValueError("LOCK_MISMATCH")
+    for outcome in data["exports"]["outcomes"].values():
+        if (
+            "sourceDigest" in outcome
+            and digest(data["source"]) != outcome["sourceDigest"]
+        ):
+            raise ValueError("SOURCE_LOCK")
+    return call("compile", lock=lock, **data)
+
+
+class Package:
+    def __init__(
+        self,
+        name: str,
+        dependency: str | None = None,
+        declarations: tuple[Descriptor, ...] = (),
+        *,
+        version: str = "1.0.0",
+        root: Path | None = None,
+    ):
+        for part in name.split("."):
+            identifier(part)
+        self.name = name
+        self.version = version
+        self.dependency = dependency or name.split(".")[0] + ".core"
+        self.declarations = declarations
+        self.root = (root or Path.cwd()).resolve()
+        self.exports: Data = {key: {} for key in EXPORTS}
+        self.exports.update(
+            module=self.dependency,
+            version="1.0",
+            entities=[],
+            nominalIds=[],
+            roles=[],
+            authorities=[],
+            excluded=[],
+        )
+        self.assets: Data = {}
+        self.modules: list[str] = []
+        self.agents: dict[str, AgentSpec] = {}
+        self.harnesses: dict[str, Harness] = {}
+        self.names: set[str] = set()
+
+    def source(self) -> str:
+        if self.modules:
+            return "\n".join(read(self.root, f).decode() for f in sorted(self.modules))
+        return "\n".join(
+            [f"import {self.dependency}", *(d.render() for d in self.declarations)]
+        )
+
+    def build(self, root: Path | None = None) -> Data:
+        from . import directory
+
+        ex, lock = closure(root or directory(self.name))
+        return call(
+            "compile",
+            module=self.name,
+            source=self.source(),
+            file="builder.generated.yodel",
+            exports=ex,
+            lock=lock,
+        )
+
+    def module(self, path: str) -> None:
+        read(self.root, path)
+        if path in self.modules:
+            raise ValueError("DUPLICATE_MODULE")
+        self.modules.append(path)
+
+    def include(self, *folders: str) -> None:
+        for folder in folders:
+            d = self.root / folder
+            if d.resolve() != d or not d.is_relative_to(self.root) or not d.is_dir():
+                raise ValueError("PATH_ESCAPE")
+            for p in sorted(d.rglob("*")):
+                if p.is_symlink() or p.suffix in {".py", ".pyc", ".env", ".pem"}:
+                    raise ValueError("DATA_ONLY")
+                if p.is_file():
+                    path = str(p.relative_to(self.root))
+                    raw = read(self.root, path)
+                    if (
+                        p.suffix == ".json"
+                        and isinstance((asset := decode(raw)), dict)
+                        and asset.get("missing")
+                    ):
+                        raise ValueError("INCOMPLETE " + path)
+                    self.assets[path] = hashlib.sha256(raw).hexdigest()
+
+    def register(self, name: str) -> str:
+        if identifier(name) in self.names:
+            raise ValueError("DUPLICATE_EXPORT " + name)
+        self.names.add(name)
+        return name
+
+    def record(self, t: type) -> str:
+        if (
+            not is_dataclass(t)
+            or not getattr(t, "__dataclass_params__").frozen
+            or "__post_init__" in vars(t)
+            or any(
+                f.default is not MISSING or f.default_factory is not MISSING
+                for f in fields(t)
+            )
+        ):
+            raise ValueError("CLOSED_RECORD")
+        hints = (
+            get_type_hints(t)
+            if any(isinstance(f.type, str) for f in fields(t))
+            else t.__annotations__
+        )
+        mapped = {f.name: schema(hints[f.name]) for f in fields(t)}
+        if mapped.get("subject", "").startswith("Optional") or any(
+            t.__name__ in re.findall(r"\w+", v) for v in mapped.values()
+        ):
+            raise ValueError("SUBJECT_OR_CYCLE")
+        return self.define(t.__name__, mapped)
+
+    def define(self, name: str, fields: dict[str, str]) -> str:
+        self.exports["records"][self.register(name)] = {
+            identifier(k): v for k, v in fields.items()
+        }
+        return name
+
+    def enum(self, t: type[Enum]) -> str:
+        self.exports["enums"][self.register(t.__name__)] = [e.name for e in t]
+        return t.__name__
+
+    def entity(self, name: str) -> str:
+        self.exports["entities"].append(self.register(name))
+        return name
+
+    def constant(self, name: str, value: Any) -> str:
+        ty = schema(type(value))
+        if ty == "Int64" and not -(2**63) <= value < 2**63:
+            raise ValueError("INT64")
+        if ty == "Decimal" and not value.is_finite():
+            raise ValueError("DECIMAL")
+        self.exports["constants"][self.register(name)] = [
+            ty,
+            value if ty == "Bool" else str(value),
+        ]
+        return name
+
+    def fact(self, name: str, result: str) -> str:
+        self.exports["issuers"][self.register(name)] = result
+        return name
+
+    def predicate(self, name: str, expr: Expr) -> str:
+        if type(expr) is not Expr:
+            raise ValueError("EXPRESSION")
+        self.exports["functions"][self.register(name)] = expr.export(name)
+        return name
+
+    def outcome(self, name: str, order: tuple[str, ...]) -> str:
+        self.exports["outcomes"][self.register(name)] = dict(order=list(order))
+        return name
+
+    def manifest(self, name: str, contract: Data) -> str:
+        if contract.get("mode") != "SIMULATION_ONLY" or not set(contract) <= set(
+            "profile mode effect requires implementation implementations costs permittedFields verificationReads".split()
+        ):
+            raise ValueError("MANIFEST")
+        self.exports["connectors"][self.register(name)] = decode(canonical(contract))
+        return name
+
+    def fixture(self, f: Fixture) -> None:
+        self.assets[self.register(f.case)] = asdict(f)
+
+    def agent(self, a: AgentSpec) -> str:
+        self.agents[self.register(a.id)] = a
+        return a.id
+
+    def harness(self, h: Harness) -> str:
+        self.harnesses[self.register(h.id)] = h
+        return h.id
+
+    def graph(self, g: Graph, *, state: str = "State") -> str:
+        ex = self.exports
+        for n in g.data["nodes"].values():
+            h = self.harnesses[n["harness"]]
+            if set(h.tags) != set(n["edges"]) or n["agent"] != h.agent:
+                raise ValueError("RESULT_TAG")
+            spec = None
+            if h.agent:
+                a = self.agents[h.agent]
+                if (
+                    a.input != n["input"]
+                    or set(a.projection) != set(ex["records"][a.input])
+                    or sorted(a.tools) != n["tools"]
+                    or a.output not in ex["records"]
+                ):
+                    raise ValueError("HANDOFF")
+                spec = dict(
+                    asdict(a),
+                    promptDigest=hashlib.sha256(read(self.root, a.prompt)).hexdigest(),
+                )
+            if not set(h.patches) <= ex["records"][state].keys():
+                raise ValueError("PATCH_RIGHTS")
+            result = n["output"]
+            self.define(
+                result,
+                dict(
+                    tag=result + "Tag",
+                    patch=result + "Patch",
+                    nodeRunId="Text",
+                    expectedSequence="Int64",
+                    costs="List<Text>",
+                    evidence="List<Text>",
+                    reasons="List<Text>",
+                ),
+            )
+            self.define(
+                result + "Patch", {k: ex["records"][state][k] for k in h.patches}
+            )
+            ex["enums"][result + "Tag"] = sorted(h.tags)
+            ex["harnesses"][h.id] = dict(
+                asdict(h),
+                spec=spec,
+                state=state,
+                tools=n["tools"],
+                result=result,
+                input=n["input"],
+                writes=h.patches,
+                clear="controller",
+            )
+        ex["graphs"][self.register(g.id)] = g.data
+        return g.id
+
+    def seal(self) -> tuple[Data, Data]:
+        ex = decode(canonical(self.exports))
+        if not ex["outcomes"] or not ex["connectors"]:
+            raise ValueError("INCOMPLETE")
+        for name in ("entities", "roles", "authorities", "excluded", "nominalIds"):
+            ex[name].sort()
+        if self.assets or self.modules:
+            ex["outcomes"][min(ex["outcomes"])]["assets"] = dict(
+                self.assets, version=self.version
+            )
+        ex["outcomes"][min(ex["outcomes"])]["sourceDigest"] = digest(self.source())
+        data = dict(
+            module=self.name,
+            source=self.source(),
+            file=next(iter(sorted(self.modules)), "builder.generated.yodel"),
+            exports=ex,
+        )
+        lock = pin(ex)
+        compile_sealed(data, lock)
+        return data, lock
