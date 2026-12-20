@@ -13,15 +13,32 @@ import sdk_cases
 import continuity_cases
 
 
+def core_files():
+    return {
+        str(p.relative_to(y.ROOT)): sha256(p.read_bytes()).hexdigest()
+        for folder in ("src", "python", "migrations", "schemas")
+        for p in sorted((y.ROOT / folder).rglob("*"))
+        if p.suffix in {".py", ".rs", ".json", ".sql"}
+    }
+
+
 def core():
-    return y.digest(
-        {
-            str(p.relative_to(y.ROOT)): sha256(p.read_bytes()).hexdigest()
-            for folder in ("src", "python", "migrations", "schemas")
-            for p in sorted((y.ROOT / folder).rglob("*"))
-            if p.suffix in {".py", ".rs", ".json", ".sql"}
-        }
-    )
+    return y.digest(core_files())
+
+
+def check_generic_diff(baseline):
+    # Remove only the exact reviewed generic changes, then reproduce the
+    # original v0.8 core digest. Never rewrite the independent AP baseline.
+    files = core_files()
+    changes = y.decode(y.read(y.ROOT / "ops", "generic-changes.json"))
+    for path, (before, after) in changes.items():
+        require(files.get(path) == after, "S06 CORE_DRIFT " + path)
+        if before is None:
+            del files[path]
+        else:
+            files[path] = before
+    require(y.digest(files) == baseline["core"], "S06 CORE_DRIFT")
+    return changes
 
 
 def reject_bad_graphs():
@@ -87,6 +104,7 @@ def main():
             if match or (not args.case and cls == continuity_cases.Continuity):
                 done.update(match)
                 suite.addTest(test)
+    manifest["testIds"] = [t.id() for t in suite]
     if suite.countTestCases():
         result = unittest.TextTestRunner(verbosity=2).run(suite)
         require(result.wasSuccessful() and not result.skipped, "SDK")
@@ -110,7 +128,7 @@ def main():
         from yodel.replay import replay, seal
 
         baseline = y.decode(y.read(ap_cases.ROOT, "baseline.json"))
-        require(baseline["core"] == manifest["core"], "S06 CORE_DRIFT")
+        changes = check_generic_diff(baseline)
         for file, source in [
             ("module.yodel", "reconcile.yodel.txt"),
             (
@@ -129,14 +147,24 @@ def main():
         jsonschema.validate(bundle, y.decode(y.read(y.ROOT / "schemas", "ir-1.0.json")))
         reject_bad_graphs()
         write(root / "AP" / "program.json", bundle)
-        for name in catalog():
-            record = run(name)
-            require(replay(seal(record)) == record, "VECTOR")
+        for name, spec in catalog().items():
+            for variant in spec["variants"]:
+                record = run(name, variant)
+                require(replay(seal(record)) == record, "VECTOR")
         selected = cases.intersection(set(ap_cases.CASES) | {"S06"})
         ap_cases.run(root / "AP", selected, load_trial=not args.functional)
+        manifest["journalVariants"] = sorted(
+            c + "." + v
+            for c in selected
+            if c in ap_cases.CASES
+            for v in ap_cases.CASES[c]
+        ) + (["S06.swap-withdraw"] if "S06" in selected else [])
         done.update(selected)
         manifest["accounting"] = dict(
-            baseline=baseline, program=bundle["semanticDigest"], coreChanged=False
+            baseline=baseline,
+            program=bundle["semanticDigest"],
+            coreChanged=bool(changes),
+            genericDiff=changes,
         )
     if "SIM01" in cases:
         import qualify

@@ -1,0 +1,46 @@
+{
+  "migrations/004_observability.sql": [
+    null,
+    "1c3d8ae587f02562b9aa850d7cf8ea8837e80f5e90ef35a299006b26eb80eb03"
+  ],
+  "python/host/catalog.py": [
+    "11e77255215976c14fc8fa97ba5bff5558bfe0ebe6e942b92545b0cb414345db",
+    "1d41c489f35384b48fb4dc2083fc97835bcad842722a1a45827a10ab13d41f08"
+  ],
+  "python/host/controller.py": [
+    "3661217a8483d45cadd9d375f8296d0d813d8d6c83c7ea803266a0a4a97d0223",
+    "537cd585182d718c9d19cb2724f03576c83a4b0ee5c2247abc11a46fbb96ecc7"
+  ],
+  "python/host/gateway.py": [
+    "b49196dfdb8d9382162a64e7ac9527e6a88a57a1cbb01eb6299511c7e419fd11",
+    "aa8b237b15c10322b865bc1a0780e64fdee744b5e41c308c8ec088672fe0b5e6"
+  ],
+  "python/host/inference.py": [
+    "b79faed6d961726211f161bc8f87c8c825d453c22b5e169942e2387e036b36b9",
+    "ffbc255ea264f98fa193b3589c09683ae8e04338ed5f482b561cb0cae8e4f678"
+  ],
+  "python/host/monitor.py": [
+    null,
+    "4d28f415fef2f9c40f83c2cab1b5da230ea5b7745a8b28f2072756626275ddc2"
+  ],
+  "python/host/provider.py": [
+    "c71f3ff5523ebf7b5b81028cd90528045b82f0ab9715efe417b6bd8784dc3fa7",
+    "214d2dd6ad0dd9a9c0b3eb3a50713e4fa277c34535da9036320e841ed6280d26"
+  ],
+  "python/host/runtime.py": [
+    "c2a48ff6778b2605ecb4b261e48d85d2db9ab3c3f1912f93803a7f833b754634",
+    "4c3e526f1c9f7c3a00ab1336d9640225bc0c379d3d8caf41c8db764f199fd4cd"
+  ],
+  "python/host/telemetry.py": [
+    null,
+    "7a98f8280032755641672f5ebd809e224bf892f70b0c24a699a1aadc43ff6469"
+  ],
+  "python/host/temporal.py": [
+    "120e42193013965611b12dc3c58e6c072afa6fcabfe86bd09040974666fbf449",
+    "7bc0e66731049e7c152783e4339bca9d2516111ee6e1f472f179426fe6f7a4b5"
+  ],
+  "python/yodel/__init__.py": [
+    "4f5c031b5476a06872486d67f6517b5eef38687a59cd21551b571e3fec74c54e",
+    "27e00dbedfda0e20918b7e6dfe31ebb7a3571496e9f5ae2fe1ce63bfbbaadacf"
+  ]
+}

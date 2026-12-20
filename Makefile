@@ -38,7 +38,9 @@ test: build
 
 verify: build lint
 	cargo test --locked --offline --release
-ifneq ($(filter 0.8 0.8.1 0.8.2,$(M)),)
+ifeq ($(M),0.9)
+	$(PY) tests/verify_release.py --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
+else ifneq ($(filter 0.8 0.8.1 0.8.2,$(M)),)
 	$(PY) tools/wheel.py
 	$(PY) tests/verify_sdk.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else ifneq ($(filter 0.4 0.5 0.6 0.7,$(M)),)

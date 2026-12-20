@@ -39,7 +39,15 @@ class Client:
             conn.connect(self.path)
             conn.sendall(canonical(message) + b"\n")
             with conn.makefile("rb") as stream:
-                line = stream.readline(MAX)
+                # Only the isolated fixture observer reads multi-run histories.
+                # Keep the smaller limit for every admission and lookup reply.
+                limit = (
+                    4194304
+                    if self.audience == "fixture" and method == "history"
+                    else MAX
+                )
+                line = stream.readline(limit)
+                require(line.endswith(b"\n") or not line, "OVERSIZE_REPLY")
                 if not line:
                     raise ConnectionError("LOST_REPLY")
         reply = decode(line)

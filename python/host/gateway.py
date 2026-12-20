@@ -8,6 +8,7 @@ from yodel import Data, digest, verify
 from yodel.world import instant
 from yodel.proof import conclude
 from . import store
+from .telemetry import traced
 from .controller import Host, Deployment, plan, transition, valid, noop
 from .phases import OPEN, FINAL
 from .policy import Refused, authentic, compose, identifier, require, next_attempt
@@ -329,6 +330,7 @@ class Gateway(Host):
         self.hook("AfterHandoffCommit")
         return dict(item, providerKey=provider_key)
 
+    @traced("tool")
     def dispatch(self, token: Data, op: str, now: int) -> Data:
         actor = self.identity(token, "dispatch", now)
         require(actor["role"] == "Gateway", "GATEWAY_ONLY")
@@ -425,6 +427,7 @@ class Gateway(Host):
             self.hook("BeforeLossObservationCommit")
             return result
 
+    @traced("reconcile")
     def recover(self, token: Data, op: str, now: int) -> Data:
         actor = self.identity(token, "recover", now)
         with store.transaction(self.db):
@@ -499,6 +502,7 @@ class Gateway(Host):
             return self.loss(token, op, now)
         return self.observe(token, packet, now)
 
+    @traced("verify")
     def observe(self, token: Data, packet: Data, now: int) -> Data:
         actor = self.identity(token, "recover", now)
         with store.transaction(self.db):

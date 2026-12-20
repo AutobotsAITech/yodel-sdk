@@ -390,6 +390,7 @@ def main():
         result.wasSuccessful() and not result.skipped and result.testsRun,
         "tests incomplete",
     )
+    report["testIds"] = tests
     report["tests"] = result.testsRun
     check_compiler(root, report)
     if args.milestone >= "0.2":

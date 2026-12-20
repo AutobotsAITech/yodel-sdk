@@ -6,10 +6,12 @@ from psycopg.types.json import Jsonb
 from yodel import AgentSpec, Data, digest, canonical, decode
 from yodel.deployment import validate_reply
 from . import store
+from .telemetry import traced, step
 from .controller import Deployment
 from .policy import authenticate, compose, identifier, require
 
 
+@traced("agent")
 def invoke(
     dep: Deployment,
     token: Data,
@@ -97,7 +99,8 @@ def invoke(
             ),
         )
     # No lock, credential or callback is handed to the scripted runner.
-    answer = decode(canonical(script))
+    with step("model"):
+        answer = decode(canonical(script))
     if answer.get("timeout") or answer.get("seconds", 0) >= spec.limits.seconds:
         return dict(disposition="TIMEOUT")
     used = answer.get("tokens")

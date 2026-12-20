@@ -1,6 +1,7 @@
 """Compare sealed schedules with a clean installed wheel. Never reuse stale reports."""
 
 import argparse
+import candidate
 import asyncio
 from hashlib import sha256
 import json
@@ -168,14 +169,26 @@ def clean(root, wheel, seed, *, matrix=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--profile", choices=[OFFLINE, DURABLE], required=True)
+    parser.add_argument(
+        "--profile", choices=[OFFLINE, DURABLE, candidate.PROVIDER], required=True
+    )
     parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--milestone", choices=["0.8.2"], required=True)
+    parser.add_argument("--milestone", choices=["0.8.2", "0.9"], required=True)
     args = parser.parse_args()
     output = y.ROOT / "artifacts" / args.milestone
     root = output / args.profile
     write(root / "manifest.json", dict(status="incomplete", profile=args.profile))
     wheel = artifact()
+    plan = None
+    if args.milestone == "0.9":
+        plan = candidate.declare(root, wheel, args.seed)
+        if args.profile == candidate.PROVIDER:
+            from provider_sandbox import qualify
+
+            qualify(root, plan)
+            return
+    else:
+        require(args.profile != candidate.PROVIDER, "MILESTONE")
     registry = y.decode(y.read(y.ROOT, "playground/registry.lock"))
     regenerated = {k: sha256(y.read(y.ROOT, k)).hexdigest() for k in registry}
     require(registry == regenerated, "REGISTRY_DRIFT")
@@ -193,6 +206,8 @@ def main():
             k: y.compile(k)["semanticDigest"] for k in ["dinner", "shopping", "returns"]
         },
     )
+    if plan:
+        manifest["candidate"] = plan["candidate"]
     write(root / "manifest.json", manifest)
     expected = {
         prefix + f"0{i}" for prefix in ["DIN", "BUY", "RET", "SIM"] for i in range(1, 9)
@@ -211,7 +226,7 @@ def main():
                 checkpoints=[e["event"] for e in trace["events"]],
                 lock=trace["lock"],
                 fixture=trace["fixture"],
-                reproduce=f"make qualify M=0.8.2 PROFILE={OFFLINE} SEED={seed}",
+                reproduce=f"make qualify M={args.milestone} PROFILE={OFFLINE} SEED={seed}",
             )
     else:
         import paired
@@ -223,12 +238,20 @@ def main():
         baseline = y.decode((offline / "manifest.json").read_bytes())
         require(
             baseline["status"] == "passed"
+            and (not plan or baseline.get("candidate") == manifest["candidate"])
             and all(
                 baseline[k] == manifest[k]
                 for k in ["wheel", "seed", "commit", "registry", "core", "packages"]
             ),
             "STALE_OFFLINE",
         )
+        if plan:
+            candidate.check_profile(OFFLINE, baseline["records"])
+            require(
+                sha(offline / "SIM01/transcript.json")
+                == baseline["records"]["SIM01"]["transcript"],
+                "TRANSCRIPT_DRIFT",
+            )
         gateway_cases.ROOT_OUT = root / "faults"
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(
             continuity_cases.Continuity
@@ -239,7 +262,9 @@ def main():
             folder = root / ("shared" if shared else "paired")
             runs = asyncio.run(paired.paired(folder, seed, shared=shared))
             for key in runs:
-                command = f"make qualify M=0.8.2 PROFILE={DURABLE} SEED={seed}"
+                command = (
+                    f"make qualify M={args.milestone} PROFILE={DURABLE} SEED={seed}"
+                )
                 trace = offline / "matrix" / key / "trace.json"
                 require(
                     sha(trace) == baseline["records"][key]["digest"],
@@ -276,6 +301,9 @@ def main():
             ),
             str(path),
         )
+    if plan:
+        candidate.check_profile(args.profile, records)
+        require(candidate.identity(wheel, seed) == plan["candidate"], "CANDIDATE_DRIFT")
     manifest.update(status="passed", records=records, ids=sorted(expected))
     write(root / "manifest.json", manifest)
     print(args.profile, len(expected), "IDs,", len(records), "variants", root)

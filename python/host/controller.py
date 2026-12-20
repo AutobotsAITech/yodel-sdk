@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from yodel import Data, digest, canonical, decode, directory, evaluate, inputs
 from . import store
+from .telemetry import traced
 from .catalog import Catalog
 from .phases import predecessors
 from .policy import (
@@ -442,6 +443,7 @@ class Host:
         self.hook("AfterControllerCommit")
         return result
 
+    @traced("plan")
     def create(self, actor: Data, command: Data, policy: Data, now: int) -> Data:
         db = self.db
         objective = command["objective"]
@@ -584,6 +586,7 @@ class Host:
         )
         return dict(result, review=fingerprint(doc), roles=roles)
 
+    @traced("reserve")
     def reserve(self, actor: Data, row: Data, policy: Data, now: int) -> Data:
         db = self.db
         op = row["id"]

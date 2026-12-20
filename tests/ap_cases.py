@@ -6,7 +6,7 @@ import sys
 import yodel as y
 from host.sandbox import sandbox, credential
 from host import store
-from host.policy import require, Refused, defaults, envelope
+from host.policy import require, Refused, defaults, envelope, authentic
 from yodel.replay import write
 from verify import stats
 from gateway_cases import CTX, crash
@@ -187,12 +187,15 @@ def execute(env):
         return job.state
 
 
-def exercise(lab, case, v, changes, alternate=False, prefix=""):
+def exercise(lab, case, v, changes, alternate=False, prefix="", evidence=None):
     key = prefix + case + "." + v
     p = dict(BASE, **changes)
     p["number"] += ("-" + key.upper().replace(".", "-")) if p["number"] else ""
     env = Environment(lab, key, p, v, alternate)
     state = execute(env)
+    if evidence is not None:
+        with env.job() as reopened:
+            evidence["claim"] = reopened.claim
     if case == "AP10":
         require(state["status"] in {"CASE_VERIFIED", "DRAFT_VERIFIED"}, "PRIOR")
         second = dict(p, invoice="I2")
@@ -239,10 +242,65 @@ def run(root, selected, *, load_trial=True):
                 continue
             for v, (changes, status, *reason) in variants.items():
                 before = lab.history()
-                s = exercise(lab, case, v, changes)
+                witness = (
+                    {}
+                    if case in {"AP05", "AP10", "AP11", "AP12", "AP13", "AP14"}
+                    else None
+                )
+                s = exercise(lab, case, v, changes, evidence=witness)
                 history = lab.history()
                 calls = history["calls"][len(before["calls"]) :]
                 effects = [e for e in history["effects"] if e not in before["effects"]]
+                if witness is not None:
+                    claim = witness["claim"]
+                    index = authentic(
+                        lab.endpoints.evidence,
+                        lab.endpoints.reader.request("index", claim=claim),
+                    )
+                    require(
+                        index["tenant"] == lab.dep.tenant
+                        and index["claim"] == claim
+                        and all(c["claim"] == claim for c in calls),
+                        "INDEX_SCOPE",
+                    )
+                    if not index["complete"]:
+                        # Heal the independent observer after freezing the host
+                        # verdict. Never feed this evidence back into the run.
+                        witness["atDecision"] = index
+                        lab.endpoints.fixture.request(
+                            "fault", claim=claim, name="clear"
+                        )
+                        index = authentic(
+                            lab.endpoints.evidence,
+                            lab.endpoints.reader.request("index", claim=claim),
+                        )
+                        require(
+                            index["tenant"] == lab.dep.tenant
+                            and index["claim"] == claim
+                            and index["complete"],
+                            "INDEX_GAP",
+                        )
+                    require(
+                        sorted((r["id"], r["operation"]) for r in index["records"])
+                        == sorted((e["id"], e["operation"]) for e in effects),
+                        "INDEX_DRIFT",
+                    )
+                    for call in calls:
+                        matches = [
+                            r
+                            for r in index["records"]
+                            if r["operation"] == call["operation"]
+                        ]
+                        require(
+                            len(matches) == int(call["accepted"])
+                            and all(
+                                r["payload"] == call["payloadDigest"]
+                                and r["condition"] == call["condition"]
+                                for r in matches
+                            ),
+                            "JOURNAL_DRIFT",
+                        )
+                    witness["index"] = index
                 with store.connect(lab.dep.url) as db:
                     key = case + "." + v
                     checkpoints = db.execute(
@@ -279,6 +337,7 @@ def run(root, selected, *, load_trial=True):
                     root / case / (v + ".json"),
                     dict(
                         state=s,
+                        witness=witness,
                         calls=calls,
                         effects=effects,
                         ledger=ledger,

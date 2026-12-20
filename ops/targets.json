@@ -1,0 +1,10 @@
+{
+  "version":1,
+  "trials":3,
+  "mixed":{"seconds":1800,"rate":25,"tenants":10,"p95Ms":150,"p99Ms":500,"errorPermilleExclusive":1},
+  "outage":{"seconds":300,"wakes":5000,"burst":1000,"cancel":100,"cancelP99Ms":2000,"unaffectedRatio":2,"drainSeconds":120},
+  "recovery":{"repetitions":100,"p95Seconds":60},
+  "soakSeconds":7200,
+  "maxRegressionPercent":15,
+  "quality":{"stratumSize":50,"repeats":3,"timely":95,"preferenceError":2,"interruptions":5,"overblocking":5,"fields":99,"citations":99,"precision":95,"recall":95,"objectiveCents":200,"inferencePerCompletionCents":100,"costIncreasePercent":10,"bootstrapSamples":1000}
+}

@@ -99,6 +99,7 @@ def main():
     require(
         all(index.values()), "uncovered " + str([k for k, v in index.items() if not v])
     )
+    report["testIds"] = [t.id() for t in suite]
     if suite.countTestCases():
         result = unittest.TextTestRunner(verbosity=2).run(suite)
         require(result.wasSuccessful() and not result.skipped, "host suite failed")

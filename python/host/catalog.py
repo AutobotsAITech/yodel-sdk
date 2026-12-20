@@ -3,6 +3,7 @@
 from psycopg.types.json import Jsonb
 from yodel import Data, digest, resolve
 from . import store
+from .telemetry import traced
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -198,6 +199,7 @@ class Catalog:
                 (root, revision),
             )
 
+    @traced("assessment")
     def drain(self, limit: int = 200) -> list[Data]:
         with self.db.transaction():
             jobs = self.db.execute(
@@ -242,7 +244,7 @@ class Catalog:
                     (pos, job["version"], result == "UNCHANGED", *args),
                 )
                 self.db.execute(
-                    """UPDATE assessments SET result=%s,contiguous=%s WHERE tenant=current_user
+                    """UPDATE assessments SET assessed_at=clock_timestamp(),result=%s,contiguous=%s WHERE tenant=current_user
                     AND root=%s AND revision=%s AND cursor=%s""",
                     (result, pos, *args[:2], job["cursor"]),
                 )

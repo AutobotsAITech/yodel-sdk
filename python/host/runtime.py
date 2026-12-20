@@ -1,5 +1,7 @@
 """Accepted state belongs to PostgreSQL. Coordinators can only deliver opaque intents."""
 
+from contextlib import ExitStack
+from .telemetry import Telemetry, segment, step, traced
 from typing import Any, Callable
 from copy import deepcopy
 from functools import lru_cache
@@ -55,10 +57,15 @@ def initial(
 
 
 class Runtime:
-    def __init__(self, lab: Lab, build: str = "v1"):
+    def __init__(
+        self, lab: Lab, build: str = "v1", *, telemetry: Telemetry | None = None
+    ):
         self.lab = lab
         self.dep = lab.dep
         self.build = build
+        self.telemetry = (
+            telemetry if telemetry and telemetry.tenant == self.dep.tenant else None
+        )
 
     def restore(self, row: Data) -> Controller:
         s = row["state"]
@@ -237,6 +244,7 @@ class Runtime:
             )
             return self.enqueue(db, key, 0, 1, "step")
 
+    @traced("authorize")
     def owner(self, db: store.DB, row: Data, token: Data, right: str) -> Data:
         actor = authenticate(
             self.dep.issuer,
@@ -255,7 +263,11 @@ class Runtime:
         return actor
 
     def advance(self, ref: str, token: Data | None = None) -> str:
-        with store.connect(self.dep.url) as db, store.transaction(db):
+        with (
+            ExitStack() as stack,
+            store.connect(self.dep.url) as db,
+            store.transaction(db),
+        ):
             intent = store.one(
                 db,
                 "SELECT * FROM intents WHERE tenant=current_user AND ref=%s AND kind='step'",
@@ -271,12 +283,21 @@ class Runtime:
                 row["seq"],
                 row["fence"],
             ):
+                if self.telemetry:
+                    self.telemetry._count("duplicates")
                 return row["status"]
+            link = stack.enter_context(
+                segment(
+                    self.telemetry, self.dep.tenant, key, self.build, row["predecessor"]
+                )
+            )
             s = row["state"]
+            if token is None:
+                token = credential(self.dep, actor="worker", expires=2000000)
             actor = self.owner(
                 db,
                 row,
-                token or credential(self.dep, actor="worker", expires=2000000),
+                token,
                 "submit",
             )
             c = self.restore(row)
@@ -288,12 +309,12 @@ class Runtime:
                 return "SUSPENDED"
             stage = c.stage
             if stage in {"choose", "answer"}:
-                self.owner(db, row, token or credential(self.dep), "approve")
+                self.owner(db, row, token, "approve")
             if stage == "recover":
-                self.owner(db, row, token or credential(self.dep), "reconcile")
+                self.owner(db, row, token, "reconcile")
             if stage == "send":
                 for right in ("reserve", "dispatch"):
-                    self.owner(db, row, token or credential(self.dep), right)
+                    self.owner(db, row, token, right)
                 if (
                     isinstance(c.adapter, Protected)
                     and c.adapter.tracked
@@ -306,9 +327,10 @@ class Runtime:
                     return "SUSPENDED"
             before = len(c.events)
             nodes = len(c.nodes)
-            c.step()
+            with step("graph"), step("harness"):
+                c.step()
             if c.name == "returns" and stage in {"start", "choose"}:
-                self.bind_line(db, key, c, token or credential(self.dep), stage)
+                self.bind_line(db, key, c, token, stage)
             if stage == "label":
                 self.observe_reference(db, key, "return", c.refs["merchantReturn"])
                 self.observe_reference(db, key, "label", c.refs["label"])
@@ -324,9 +346,17 @@ class Runtime:
             status = "DONE" if c.stage == "done" else "ACTIVE"
             s.update(freeze(c))
             changed = db.execute(
-                """UPDATE runs SET state=%s,seq=%s,status=%s
+                """UPDATE runs SET state=%s,seq=%s,status=%s,predecessor=coalesce(%s,predecessor)
                 WHERE tenant=current_user AND id=%s AND seq=%s AND fence=%s""",
-                (Jsonb(s), seq, status, key, row["seq"], row["fence"]),
+                (
+                    Jsonb(s),
+                    seq,
+                    status,
+                    Jsonb(link) if link else None,
+                    key,
+                    row["seq"],
+                    row["fence"],
+                ),
             )
             require(changed.rowcount == 1, "FENCED")
             body = dict(
@@ -399,12 +429,25 @@ class Runtime:
                 "INSERT INTO checkpoints(id,seq,fence,event,body) VALUES(%s,%s,%s,%s,%s)",
                 (key, seq, row["fence"], kind, Jsonb(body)),
             )
+            store.audit(
+                db,
+                self.dep.audit,
+                actor,
+                "run." + key,
+                kind,
+                dict(seq=seq, proof=digest(body)),
+                at,
+            )
             if status == "ACTIVE":
                 self.enqueue(db, key, seq, row["fence"], "step")
             return True
 
     def publish(self, key: str) -> None:
-        with store.connect(self.dep.url) as db, store.transaction(db):
+        with (
+            ExitStack() as stack,
+            store.connect(self.dep.url) as db,
+            store.transaction(db),
+        ):
             # Suppress obsolete queued progress after an outage. Checkpoints
             # retain every intermediate observation, including corrections.
             row = db.execute(
@@ -414,6 +457,22 @@ class Runtime:
                 (key,),
             ).fetchone()
             if row:
+                if self.telemetry:
+                    prior = store.one(
+                        db,
+                        "SELECT predecessor FROM runs WHERE tenant=current_user AND id=%s",
+                        (key,),
+                    )
+                    stack.enter_context(
+                        segment(
+                            self.telemetry,
+                            self.dep.tenant,
+                            key,
+                            self.build,
+                            prior["predecessor"],
+                        )
+                    )
+                    stack.enter_context(step("notify"))
                 db.execute(
                     "INSERT INTO notices(id,seq,body) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
                     (key, row["seq"], Jsonb(row["body"]["events"][-1])),
@@ -504,6 +563,15 @@ class Runtime:
                     Jsonb(dict(actor=actor["actor"])),
                 ),
             )
+            store.audit(
+                db,
+                self.dep.audit,
+                actor,
+                "run." + key,
+                action,
+                dict(seq=expected + 1, fence=row["fence"] + 1, status=status),
+                row["state"]["controller"]["now"],
+            )
             if action in {"resume", "terminate"}:
                 self.enqueue(db, key, expected + 1, row["fence"] + 1, "step")
 
@@ -573,6 +641,20 @@ class Runtime:
                     expected + 1,
                     Jsonb(dict(prior=old, target=new, migration=migration)),
                 ),
+            )
+            store.audit(
+                db,
+                self.dep.audit,
+                dict(
+                    tenant=self.dep.tenant,
+                    principal=row["principal"],
+                    agent=row["agent"],
+                    actor="migration",
+                ),
+                "run." + key,
+                "migration",
+                dict(seq=row["seq"] + 1, prior=old, target=new, fence=expected + 1),
+                c.now,
             )
             self.enqueue(db, key, row["seq"] + 1, expected + 1, "step")
             hook("before")

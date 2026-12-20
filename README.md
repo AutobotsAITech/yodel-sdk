@@ -347,3 +347,26 @@ available through their existing targets.
 Automated results cover synthetic deployments. Independent SDK adoption,
 the typed Python and Temporal comparison, and evaluation on independently
 labeled model data remain open before API freeze.
+
+## Release qualification for v0.9
+
+Use a clean checkout with the v0.8.2 history, the pinned toolchain, PostgreSQL
+14+ with client tools, and Temporal CLI 1.6.2. See the
+[release lab runbook](ops/README.md) for the evidence contracts, thresholds,
+trace routing, operating limits and rollback procedure.
+
+```sh
+make bootstrap
+make verify M=0.9 LOAD=0
+make verify M=0.9 CASE=O03
+make qualify M=0.9 PROFILE=playground-offline
+make qualify M=0.9 PROFILE=playground-durable
+# Authorized release lab only
+make qualify M=0.9 PROFILE=provider-sandbox
+make verify M=0.9
+```
+
+The cumulative gate rebuilds the previous revision, runs both playground
+profiles and executes multi-hour load trials. A missing external receipt or
+independent evaluation blocks API freeze. The diagnostic commands exercise
+local checks without making a release decision. All live effects stay disabled.

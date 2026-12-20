@@ -12,6 +12,7 @@ from yodel import digest
 from . import store
 from .coordinator import Objective
 from .runtime import Runtime
+from .telemetry import Telemetry
 from .sandbox import Lab
 from .policy import require
 
@@ -57,7 +58,8 @@ async def server() -> AsyncIterator[Client]:
 
 
 class Relay:
-    def __init__(self, lab: Lab, client: Client):
+    def __init__(self, lab: Lab, client: Client, *, telemetry: Telemetry | None = None):
+        self.telemetry = telemetry
         self.lab = lab
         self.client = client
         self.queue = digest([lab.dep.tenant, "objectives"])
@@ -78,7 +80,7 @@ class Relay:
                 workflow_id == digest([self.lab.dep.tenant, row["id"]]),
                 "WRONG_WORKFLOW",
             )
-        runtime = Runtime(self.lab, row["manifest"]["build"])
+        runtime = Runtime(self.lab, row["manifest"]["build"], telemetry=self.telemetry)
         runtime.publish(row["id"])
         status = runtime.advance(ref)
         runtime.publish(row["id"])

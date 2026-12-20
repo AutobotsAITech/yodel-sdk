@@ -321,14 +321,23 @@ class Dinner(LabCase):
                 try:
                     with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                         self.g.dispatch(self.gateway, op, 4)
+                    # Privileged inspection must itself be audited. Use the
+                    # test observer to check the frozen state during the outage.
+                    with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                        self.stage(op)
+                    expected = "RESERVED" if before else "TRANSMITTING"
                     self.assertEqual(
-                        self.stage(op), "RESERVED" if before else "TRANSMITTING"
+                        store.one(
+                            self.db, "SELECT phase FROM operations WHERE id=%s", (op,)
+                        )["phase"],
+                        expected,
                     )
                     self.assertEqual(
                         len(self.lab.history()["calls"]), 0 if before else 1
                     )
                 finally:
                     admin.execute("GRANT INSERT ON yodel.audit TO yodel_runtime")
+                self.assertEqual(self.stage(op), expected)
                 if before:
                     self.g.invalidate(self.token, op, 5)
                 else:
@@ -359,6 +368,7 @@ class Dinner(LabCase):
 
     def test_migration_restore(self):
         _, op = self.reserve("backup")
+        _, stale = self.reserve("stale-backup")
         self.g.dispatch(self.gateway, op, 3)
         cfg = conninfo_to_dict(self.lab.admin)
         env = dict(
@@ -386,6 +396,9 @@ class Dinner(LabCase):
                         bytes=Path(path).stat().st_size,
                     )
                 )
+        self.assertEqual(self.g.dispatch(self.gateway, stale, 3)["phase"], "VERIFIED")
+        # This database copy predates the second send. Never give its reader
+        # a mutation client or infer absence from the rollback image.
         restored = Host(
             replace(self.dep, url=make_conninfo(self.dep.url, dbname="restored"))
         )
@@ -395,6 +408,21 @@ class Dinner(LabCase):
         )
         self.assertEqual(
             restored.submit(self.token, command("backup"), 4)["operation"], op
+        )
+
+        snapshot = restored.inspect(self.token, stale, 4)
+        truth = self.lab.history()
+        deliveries = [e for e in truth["effects"] if e["operation"] == stale]
+        self.assertEqual(snapshot["phase"], "RESERVED")
+        self.assertEqual(len(deliveries), 1)
+        self.assertEqual(self.g.inspect(self.token, stale, 4)["phase"], "VERIFIED")
+        self.assertFalse(
+            restored.db.execute(
+                "SELECT 1 FROM attempts WHERE operation=%s", (stale,)
+            ).fetchall()
+        )
+        self.stages.append(
+            dict(restored=snapshot, provider=deliveries, action="isolate")
         )
 
     def test_review_sandbox_ignores_pgport(self):

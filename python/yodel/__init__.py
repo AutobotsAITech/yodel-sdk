@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from .builder import Declaration as Declaration
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 ASSETS = Path(__file__).resolve().parent / "_assets"
 ROOT = ASSETS if ASSETS.is_dir() else Path(__file__).resolve().parents[2]
 CORE = ROOT / "target/release/yodel-core"
