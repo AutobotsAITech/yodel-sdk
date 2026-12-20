@@ -13,7 +13,7 @@ from gateway_cases import CTX, LabCase, command
 from host import controller, store
 from host.controller import Host
 from host.gateway import Gateway
-from host.policy import defaults, compose, Refused, next_attempt, retry_at
+from host.policy import defaults, compose, envelope, Refused, next_attempt, retry_at
 from host.sandbox import credential, template
 from yodel import decode, digest, directory, inputs, ROOT
 from yodel.registry import fixture
@@ -669,3 +669,20 @@ class Checkout(LabCase):
                 exports.write_bytes(exports.read_bytes() + b" ")
                 with self.assertRaisesRegex(ValueError, "LOCK_MISMATCH"):
                     controller.package_digest("dinner")
+
+    def test_BUY07_unrelated_commitment(self):
+        claim, op = self.reserve("mismatch", "shopping", 25001)
+        self.fault(claim, "drop")
+        self.g.dispatch(self.gateway, op, 3)
+        self.fault(claim, "clear")
+        packet = self.ep.reader.request("lookup", claim=claim, operation=op)
+        # Signed evidence whose receipt commits to another order's amount.
+        receipt = dict(packet["body"]["receipt"], commitment="230")
+        body = dict(packet["body"], receipt=receipt)
+        del body["event"]
+        body["event"] = digest(body)
+        observed = self.g.observe(self.gateway, envelope(self.ep.evidence, body), 63)
+        self.assertEqual(observed.get("phase"), "PENDING")
+        self.assertEqual(self.meter("spend")["held"], Decimal("250.01"))
+        self.assertEqual(self.g.observe(self.gateway, packet, 303)["phase"], "VERIFIED")
+        self.assertEqual(len(self.lab.history()["calls"]), 1)

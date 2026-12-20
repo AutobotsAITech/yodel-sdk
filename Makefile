@@ -1,6 +1,8 @@
 .DEFAULT_GOAL := bootstrap
 M ?= 0.8
 SEED ?= 1729
+# LOAD=0 skips the host load gate and writes diagnostic evidence instead.
+LOAD ?= 1
 PY = .venv/bin/python
 export PYTHONPATH := $(CURDIR)/python
 export PYTHONNOUSERSITE := 1
@@ -40,7 +42,7 @@ else ifneq ($(filter 0.4 0.5 0.6 0.7,$(M)),)
 ifeq ($(CASE),)
 	$(PY) tests/verify.py --milestone 0.3 --seed "$(SEED)"
 endif
-	$(PY) tests/verify_host.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)"
+	$(PY) tests/verify_host.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else
 	$(PY) tests/verify.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)"
 endif

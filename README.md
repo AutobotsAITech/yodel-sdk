@@ -137,7 +137,9 @@ provider dependency at runtime.
 The v0.5 verification target includes the earlier
 offline checks, both host suites, three submission and race trials and three
 five-minute, five-tenant cohorts at 20 reservations per second each. For a
-quick integration check after building, run `PYTHONPATH=python .venv/bin/python tests/verify_host.py --milestone 0.5 --functional`.
+quick integration check, run `make verify M=0.5 LOAD=0`, which skips the load
+gate. CI uses this mode on every run. To run the full gate in CI, start the
+workflow by hand with `load_gate` enabled.
 Filtered and functional-only results go to `artifacts/diagnostic`. The full
 gate saves the index, counters, audit histories, provider logs, measurement
 samples and status under `artifacts/0.4` or `artifacts/0.5`.
