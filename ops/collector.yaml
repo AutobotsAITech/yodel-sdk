@@ -13,10 +13,10 @@ processors:
     trace_statements:
       - context: resource
         statements:
-          - keep_keys(attributes, ["service.name"])
+          - keep_keys(resource.attributes, ["service.name"])
       - context: span
         statements:
-          - keep_keys(attributes, ["langsmith.metadata.yodel_correlation_id","langsmith.span.kind","build","outcome"])
+          - keep_keys(span.attributes, ["langsmith.metadata.yodel_correlation_id","langsmith.span.kind","build","outcome"])
   batch:
     send_batch_size: 128
     send_batch_max_size: 256
@@ -27,11 +27,11 @@ exporters:
     headers:
       x-api-key: ${env:LANGSMITH_API_KEY}
     sending_queue: {queue_size: 64, num_consumers: 2}
-    retry_on_failure: {max_elapsed_time: 10s}
+    retry_on_failure: {initial_interval: 1s, max_interval: 3s, max_elapsed_time: 10s}
   otlphttp/secondary:
     traces_endpoint: ${env:SECONDARY_OTLP_TRACES_ENDPOINT}
     sending_queue: {queue_size: 64, num_consumers: 2}
-    retry_on_failure: {max_elapsed_time: 10s}
+    retry_on_failure: {initial_interval: 1s, max_interval: 3s, max_elapsed_time: 10s}
 service:
   pipelines:
     traces:

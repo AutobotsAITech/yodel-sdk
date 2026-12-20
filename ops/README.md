@@ -56,7 +56,10 @@ collector, approved HTTPS endpoints and its own secret store. Supply
 `LANGSMITH_OTLP_TRACES_ENDPOINT`, `LANGSMITH_API_KEY` and
 `SECONDARY_OTLP_TRACES_ENDPOINT` to [the collector](collector.yaml) only.
 Check the approved region and restrict egress to these two destinations.
-Local OTLP test receivers cannot establish external delivery.
+With `otelcol-contrib` on PATH, run
+`PYTHONPATH=python .venv/bin/python tests/collector_smoke.py` to validate the
+collector configuration, linked spans and key isolation using two local HTTP
+receivers. This test cannot establish external delivery.
 
 Scrape `host.monitor.prometheus(snapshot(db, business_now, route))` using the
 tenant login. Route `alerts(values)` to the listed test owners. Supply

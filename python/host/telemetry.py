@@ -137,7 +137,7 @@ class Telemetry:
             raw, seal = prior["traceparent"], prior["seal"]
             if (
                 isinstance(raw, str)
-                and re.fullmatch(r"00-[0-9a-f]{32}-[0-9a-f]{16}-01", raw)
+                and re.fullmatch(r"00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]", raw)
                 and isinstance(seal, str)
                 and seal.isascii()
                 and hmac.compare_digest(self._mac("link", correlation, raw), seal)

@@ -4,8 +4,6 @@ attrs==26.1.0
     # via
     #   jsonschema
     #   referencing
-importlib-metadata==8.7.1
-    # via opentelemetry-api
 jsonschema==4.23.0
     # via -r requirements.in
 jsonschema-specifications==2025.9.1
@@ -16,17 +14,17 @@ mypy-extensions==1.2.0
     # via mypy
 nexus-rpc==1.2.0
     # via temporalio
-opentelemetry-api==1.39.1
+opentelemetry-api==1.45.2
     # via
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-otlp-proto-common==1.39.1
+opentelemetry-exporter-otlp-proto-common==1.45.2
     # via -r requirements.in
-opentelemetry-proto==1.39.1
+opentelemetry-proto==1.45.2
     # via opentelemetry-exporter-otlp-proto-common
-opentelemetry-sdk==1.39.1
+opentelemetry-sdk==1.45.2
     # via -r requirements.in
-opentelemetry-semantic-conventions==0.60b1
+opentelemetry-semantic-conventions==0.66b2
     # via opentelemetry-sdk
 pathspec==1.1.1
     # via mypy
@@ -62,5 +60,3 @@ typing-extensions==4.16.0
     #   psycopg
     #   referencing
     #   temporalio
-zipp==4.1.2
-    # via importlib-metadata
