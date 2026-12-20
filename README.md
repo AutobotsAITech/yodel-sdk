@@ -134,10 +134,72 @@ supply the authoritative clock, catalog, credentials and approvals. Keep these
 capabilities in the trusted harness. The offline CLI still has no database or
 provider dependency at runtime.
 
-The default verification target is now v0.5. Its full run includes the earlier
+The v0.5 verification target includes the earlier
 offline checks, both host suites, three submission and race trials and three
 five-minute, ten-tenant cohorts. For a quick integration check after building,
 run `PYTHONPATH=python .venv/bin/python tests/verify_host.py --milestone 0.5 --functional`.
 Filtered and functional-only results go to `artifacts/diagnostic`. The full
 gate saves the index, counters, audit histories, provider logs, measurement
 samples and status under `artifacts/0.4` or `artifacts/0.5`.
+
+## Returns and durable workflows in v0.6 and v0.7
+
+Run `make bootstrap` to install the locked Temporal Python SDK. For v0.7,
+install the Temporal CLI on PATH as well. CI uses version 1.6.2. The runner
+starts a disposable headless server on loopback. PostgreSQL and the
+independent provider still use private Unix sockets. Do not point the
+sandbox at live accounts or production data.
+
+```sh
+./yodel demo returns --case RET06
+./yodel demo returns --case RET08 --variant retract
+export PYTHONPATH="$PWD/python"
+.venv/bin/python -m host returns --case RET06
+.venv/bin/python -m host dinner --case DIN06
+.venv/bin/python -m host shopping --case BUY05 --variant price
+make verify M=0.6
+make verify M=0.7 CASE=SIM03
+make verify M=0.7
+```
+
+A verified merchant opening settles the request. The payment ledger must
+independently establish USD 80 net against the original line, destination
+and capture. RET06 replays one USD 40 transaction, then posts a different
+one. RET08 keeps the original closure and links subsequent evidence by
+checkpoint index. No agent tool can post credit.
+
+### Operating the sandbox
+
+Each invocation creates isolated fixture worlds. Keep the same lab alive
+when restarting workers. Use `host.runtime.Runtime.inspect(key, token)` to
+see the sequence, manifest, approval or evidence wait, deadline, references
+and remaining lookups. Call `control(key, token, "pause", seq)` or
+`control(key, token, "resume", seq)` with the current sequence and the
+original authorized principal. A paused run retains its counters. A stale
+delivery cannot advance a new sequence. Publish the pending intent again
+after a relay crash. Recovery reads an admitted operation through the
+gateway. Never clear its claim to force another transmission.
+
+Apply migrations in numeric order. The new tables are additive and scoped
+by tenant login. Use `Catalog.confirm` after registration and drain outstanding
+assessments in batches. A gap or invalidated dependency blocks admission.
+Repair missing versions from the signed feed and obtain a fresh review for
+material changes. Inspect the immutable checkpoints and mappings alongside
+the independent calls when diagnosing a discrepancy.
+
+The two sandbox builds share a canonical JSON encoding and package graph.
+The migration transaction checks the decision and advances the ownership
+fence. To roll back, route new runs to v1 and leave v2 runs pinned. Use
+`migrate(key, migration_id, "v1", fence)` for a validated reverse mapping.
+Keep incompatible runs suspended. Never drop the continuity tables or
+reuse an old sender token during rollback.
+
+The default gate is v0.7. Its output under `artifacts/0.7` includes the
+cumulative test index, gateway evidence, paired domain and shared histories,
+load samples and manifest. Shared cases use the base packages with the
+orders in `playground/shared.json`. Separate process and database tests
+exercise races, crash cuts and policy faults. Temporal timers coordinate
+steps while fixture time controls business deadlines. The burst benchmark
+measures accepted work through the PostgreSQL node commit and excludes
+broker latency. The compatibility schedules use the existing neutral
+marketplace fixture. SIM01 and live provider qualification remain separate.

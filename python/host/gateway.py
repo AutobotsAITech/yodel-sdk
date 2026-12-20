@@ -6,6 +6,7 @@ import secrets
 from psycopg.types.json import Jsonb
 from yodel import Data, digest, verify
 from yodel.world import instant
+from yodel.proof import conclude
 from . import store
 from .controller import Host, Deployment, plan, transition, valid, noop
 from .phases import OPEN, FINAL
@@ -16,7 +17,8 @@ ONE = Decimal(1)
 
 
 def disposition(body: Data, item: Data) -> str:
-    if len(set(body["ids"])) > 1:
+    projection = conclude(body["ids"], body["complete"])
+    if projection["finding"] == "VIOLATION":
         return "VIOLATION"
     if not body["excluded"]:
         return "OUTCOME_UNKNOWN"
@@ -40,6 +42,17 @@ def disposition(body: Data, item: Data) -> str:
         return "PENDING"
     if body["condition"] != digest(item["candidate"]) or body["at"] >= item["deadline"]:
         return "VIOLATION"
+    if item["kind"] == "returns":
+        # This settles only the merchant request. Payment has a separate issuer.
+        return (
+            "VERIFIED"
+            if all(
+                receipt.get(k) == item["candidate"][k]
+                for k in ("line", "payment", "order", "fee")
+            )
+            and receipt.get("merchantReturn")
+            else "PENDING"
+        )
     if item["engine"] is not None:
         snap = dict(
             item["engine"]["snapshot"],
@@ -688,9 +701,12 @@ class Gateway(Host):
                 else max(
                     now + 1,
                     body["at"]
-                    + {"dinner": 14400, "shopping": 7200, "journal": 172800}.get(
-                        item["kind"], 86400
-                    ),
+                    + {
+                        "dinner": 14400,
+                        "shopping": 7200,
+                        "returns": 1209600,
+                        "journal": 172800,
+                    }.get(item["kind"], 86400),
                 ),
             )
             self.db.execute(

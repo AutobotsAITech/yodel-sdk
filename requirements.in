@@ -2,3 +2,4 @@ ruff==0.13.2
 mypy==1.18.2
 jsonschema==4.23.0
 psycopg[binary]==3.2.9
+temporalio==1.20.0

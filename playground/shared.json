@@ -1,0 +1,33 @@
+{
+  "SIM02": [
+    "first",
+    "reverse"
+  ],
+  "SIM03": [
+    "before",
+    "admitted",
+    "accepted"
+  ],
+  "SIM04": [
+    "duplicate",
+    "alias",
+    "distinct",
+    "tenant"
+  ],
+  "SIM05": [
+    "revoke",
+    "cancel"
+  ],
+  "SIM06": [
+    "stale",
+    "partial",
+    "mismatch",
+    "conflict"
+  ],
+  "SIM07": [
+    "canary"
+  ],
+  "SIM08": [
+    "controls"
+  ]
+}

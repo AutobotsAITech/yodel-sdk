@@ -25,9 +25,14 @@
     {
       "day": 5,
       "id": "Posted",
+      "transaction": "credit17",
       "amount": 8000,
       "destination": "Original",
-      "transaction": "credit17"
+      "capture": "Capture17",
+      "line": "L17",
+      "complete": true
     }
-  ]
+  ],
+  "capture": "Capture17",
+  "eligibleUntil": 172800
 }

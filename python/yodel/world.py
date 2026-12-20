@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from .registry import fixture
+from .proof import credits
 from . import Data, ROOT, decode, directory, digest
 
 START = datetime.fromisoformat("2027-01-04T18:00:00.000Z")
@@ -81,7 +82,12 @@ class Provider:
         self.offers = {o["id"]: o.copy() for o in offers}
         self.log: list[Data] = []
         self.effects: dict[str, Data] = {}
-        self.credits: dict[str, int] = {}
+        self.ledger: list[Data] = []
+        self.capture = ""
+        self.uncertain = False
+        self.no_send = False
+        self.label = ""
+        self.return_id = ""
         self.commitments: dict[str, str] = {}
 
     def record(self, kind: str, operation: str, at: str, **data: Any) -> None:
@@ -97,6 +103,8 @@ class Provider:
         )
 
     def submit(self, p: Data, op: str, at: str) -> bool:
+        if self.no_send:
+            return False
         current = self.offers[p["id"]]
         self.record("call", op, at, version=p["version"], recipient=p["id"])
         if current != p or any(
@@ -115,6 +123,8 @@ class Provider:
                 accepted=True, commitment=self.commitments[op], quantity=p["quantity"]
             )
         else:
+            self.label = "Label17"
+            self.return_id = "R17"
             effect.update(line=p["line"], payment=p["payment"])
         self.effects[op] = effect
         self.record(
@@ -127,12 +137,27 @@ class Provider:
         return True
 
     def event(self, event: Data, op: str, at: str) -> None:
-        if (
-            event["id"] == "Posted"
-            and event["destination"] == self.effects[op]["payment"]["id"]
-        ):
-            self.credits.setdefault(event["transaction"], event["amount"])
-        self.record(event["id"], op, at)
+        if event not in self.ledger:
+            self.ledger.append(event)
+            self.record(event["id"], op, at, evidence=digest(event))
+
+    def existing(self, p: Data, op: str) -> None:
+        self.label = "Label17"
+        self.return_id = "R17"
+        self.effects[op] = dict(
+            intent=p["intent"],
+            operation=op,
+            version=p["version"],
+            id=p["id"],
+            line=p["line"],
+            payment=p["payment"],
+        )
+
+    def balance(self, op: str) -> Data:
+        item = self.effects[op]
+        return credits(
+            self.ledger, item["payment"]["id"], item["line"]["id"], self.capture
+        )
 
     def lookup(self, op: str, at: str, complete: bool) -> Data | None:
         self.record("lookup", op, at, complete=complete)
@@ -140,9 +165,11 @@ class Provider:
             return None
         result = dict(self.effects[op], complete=True, unique=len(self.effects) == 1)
         if self.name == "returns":
+            projection = self.balance(op)
             result.update(
                 original=True,
-                posted=bool(self.credits),
-                net=usd(sum(self.credits.values())),
+                posted=projection["net"] > 0,
+                complete=projection["complete"],
+                net=usd(projection["net"]),
             )
         return result

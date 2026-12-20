@@ -1,4 +1,4 @@
-M ?= 0.5
+M ?= 0.7
 SEED ?= 1729
 PY = .venv/bin/python
 export PYTHONPATH := $(CURDIR)/python
@@ -29,7 +29,7 @@ test: build
 
 verify: build lint
 	cargo test --locked --offline --release
-ifneq ($(filter 0.4 0.5,$(M)),)
+ifneq ($(filter 0.4 0.5 0.6 0.7,$(M)),)
 ifeq ($(CASE),)
 	$(PY) tests/verify.py --milestone 0.3 --seed "$(SEED)"
 endif

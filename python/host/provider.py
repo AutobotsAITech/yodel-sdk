@@ -49,6 +49,12 @@ class Client:
 
 
 def condition(kind: str, item: Data) -> bool:
+    if kind == "returns":
+        return (
+            item["eligible"] is True
+            and item["original"] is True
+            and item["refund"] == "80"
+        )
     if kind == "shopping":
         return (
             item["approved"] is True
@@ -80,6 +86,7 @@ class World:
         self.effects: dict[tuple[str, str], list[Data]] = {}
         self.calls: list[Data] = []
         self.payments: dict[tuple[str, str], Data] = {}
+        self.return_worlds: dict[tuple[str, str], Data] = {}
         self.faults: dict[tuple[str, str], str] = {}
 
     def execute(self, packet: Data) -> Data | None:
@@ -106,8 +113,48 @@ class World:
         claim = args["claim"]
         subject = (tenant, claim)
         effects = self.effects.setdefault(subject, [])
+        if role == "reader" and method in {"ledger", "merchant"}:
+            world = self.return_worlds[subject]
+            require(len(effects) == 1, "RETURN")
+            if method == "merchant":
+                return envelope(
+                    self.evidence[tenant],
+                    dict(
+                        tenant=tenant,
+                        claim=claim,
+                        issuer="Merchant",
+                        existing=world["existing"],
+                        merchantReturn="R17",
+                        label="Label17"
+                        if not world["delayed"] or args["now"] >= 900
+                        else None,
+                    ),
+                )
+            # Only records released by the sealed simulation clock are visible.
+            events = []
+            for e in world["events"]:
+                if (
+                    world["paid"] or e["day"] * 86400 <= args["now"]
+                ) and e not in events:
+                    events.append(e)
+            return envelope(
+                self.evidence[tenant],
+                dict(tenant=tenant, claim=claim, issuer="PaymentLedger", events=events),
+            )
         if role == "fixture":
-            if method == "seed":
+            if method == "returnWorld":
+                previous = self.return_worlds.setdefault(subject, args)
+                require(previous == args, "WORLD_REUSE")
+                if args["existing"] and not effects:
+                    effects.append(
+                        dict(
+                            id="R17",
+                            operation="existing",
+                            commitment=None,
+                            target=args["existing"]["id"],
+                        )
+                    )
+            elif method == "seed":
                 self.catalog.setdefault(subject, {})[args["target"]] = args["item"]
             elif method == "fault":
                 require(
@@ -117,6 +164,10 @@ class World:
                         "miss",
                         "payment",
                         "incomplete",
+                        "partial",
+                        "stale",
+                        "mismatch",
+                        "conflict",
                         "clear",
                         "ack",
                         "undeliverable",
@@ -209,6 +260,17 @@ class World:
             )
             receipt: Data = {}
             if accepted:
+                if kind == "returns":
+                    receipt.update(
+                        line=item["line"],
+                        payment=item["payment"],
+                        order=item["order"],
+                        merchantReturn="R17",
+                        label=None
+                        if self.return_worlds.get(subject, {}).get("delayed")
+                        else "Label17",
+                        fee=item["fee"],
+                    )
                 if kind in {"dinner", "shopping"}:
                     receipt.update(
                         intent=item["intent"],
@@ -268,12 +330,22 @@ class World:
         complete = bool(outcome) and fault not in {
             "miss",
             "incomplete",
+            "partial",
+            "stale",
+            "mismatch",
+            "conflict",
             "payment",
             "ack",
         }
         receipt = (
             dict(outcome["receipt"]) if outcome and fault not in {"miss", "ack"} else {}
         )
+        if fault == "mismatch":
+            receipt["operation"] = "foreign"
+        if fault == "conflict":
+            receipt["conflict"] = True
+        if fault == "stale":
+            receipt["version"] = "0"
         if receipt and identity in self.payments:
             receipt["commitment"] = self.payments[identity]["amount"]
         if fault == "payment":

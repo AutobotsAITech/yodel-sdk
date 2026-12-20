@@ -1,6 +1,11 @@
 """Cumulative host gate. Run through make verify to include isolated offline checks."""
 
 import argparse
+import asyncio
+import catalog_cases
+import continuity_cases
+import load_continuity
+import paired
 from hashlib import sha256
 import platform
 import subprocess
@@ -23,7 +28,9 @@ def output(*args):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--milestone", choices=["0.4", "0.5"], required=True)
+    parser.add_argument(
+        "--milestone", choices=["0.4", "0.5", "0.6", "0.7"], required=True
+    )
     parser.add_argument("--case")
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument(
@@ -58,15 +65,21 @@ def main():
         requirements=sha256((ROOT / "requirements.lock").read_bytes()).hexdigest(),
         postgres=output(pg_bin("initdb"), "--version"),
         python=platform.python_version(),
-        migration=sha256(
-            (ROOT / "migrations/001_gateway.sql").read_bytes()
-        ).hexdigest(),
+        migrations={
+            p.name: sha256(p.read_bytes()).hexdigest()
+            for p in sorted((ROOT / "migrations").glob("*.sql"))
+        },
     )
     write(root / "manifest.json", report)
     suite = unittest.TestSuite()
     index = {k: [] for k in sorted(selected)}
-    for cls in [gateway_cases.Dinner, checkout_cases.Checkout]:
-        if args.milestone == "0.4" and cls is checkout_cases.Checkout:
+    for version, cls in [
+        ("0.4", gateway_cases.Dinner),
+        ("0.5", checkout_cases.Checkout),
+        ("0.6", catalog_cases.CatalogCases),
+        ("0.7", continuity_cases.Continuity),
+    ]:
+        if args.milestone < version:
             continue
         for test in unittest.defaultTestLoader.loadTestsFromTestCase(cls):
             matches = selected.intersection(test._testMethodName.split("_"))
@@ -90,6 +103,16 @@ def main():
         result = unittest.TextTestRunner(verbosity=2).run(suite)
         require(result.wasSuccessful() and not result.skipped, "host suite failed")
         report["tests"] = result.testsRun
+    if args.milestone == "0.7" and (not args.case or args.case.startswith("SIM")):
+        report["temporal"] = output("temporal", "--version")
+        report["shared"] = asyncio.run(
+            paired.paired(root / "shared", args.seed, args.case, shared=True)
+        )
+    if args.milestone == "0.7" and (not args.case or args.case in registry()):
+        report["temporal"] = output("temporal", "--version")
+        report["pairs"] = asyncio.run(
+            paired.paired(root / "paired", args.seed, args.case)
+        )
     if not diagnostic:
         baseline = decode((ROOT / "artifacts/0.3/manifest.json").read_bytes())
         require(
@@ -98,7 +121,11 @@ def main():
             and baseline["seed"] == args.seed,
             "offline gate",
         )
-        load_gateway.run(root / "load", args.milestone)
+        load_gateway.run(root / "load", min(args.milestone, "0.5"))
+        if args.milestone >= "0.6":
+            load_continuity.fanout(root / "load")
+        if args.milestone >= "0.7":
+            load_continuity.burst(root / "load")
     for path in root.rglob("*.json"):
         data = path.read_bytes()
         require(

@@ -14,7 +14,7 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
-from yodel import Data, ROOT, closure, directory, digest, evaluate
+from yodel import decode, Data, ROOT, closure, directory, digest, evaluate
 from yodel.world import snapshot
 from .controller import Deployment
 from .provider import provider, Endpoints
@@ -92,13 +92,14 @@ def database(root: Path) -> Iterator[str]:
 
 def migrate(admin: str) -> None:
     with psycopg.connect(admin, autocommit=True) as conn:
-        conn.execute((ROOT / "migrations/001_gateway.sql").read_text())
+        for migration in sorted((ROOT / "migrations").glob("*.sql")):
+            conn.execute(migration.read_text())
 
 
 def contracts() -> dict[str, Data]:
     result = {
         name: closure(directory(name))[0]["connectors"]["Contract"]
-        for name in ("dinner", "shopping")
+        for name in ("dinner", "shopping", "returns")
     }
     for name in ("market", "journal"):
         result[name] = dict(
@@ -171,7 +172,13 @@ def credential(dep: Deployment, **changes: Any) -> Data:
 
 
 @lru_cache
-def template(tenant: str, kind: str, amount: int = 0, alternate: bool = False) -> Data:
+def template(
+    tenant: str,
+    kind: str,
+    amount: int = 0,
+    alternate: bool = False,
+    prepared: bytes | None = None,
+) -> Data:
     if kind in {"local", "search", "simulation"}:
         costs = (
             {"steps": "1", "writes": "1"}
@@ -221,10 +228,10 @@ def template(tenant: str, kind: str, amount: int = 0, alternate: bool = False) -
         script: Data = {}
         if amount:
             script["edit"] = (
-                {"fee": amount} if kind == "dinner" else {"price": amount - 2000}
+                {"fee": amount} if kind != "shopping" else {"price": amount - 2000}
             )
             script["only"] = True
-        snap = snapshot(kind, script, ex, tenant)
+        snap = decode(prepared) if prepared else snapshot(kind, script, ex, tenant)
         if alternate:
             variant = snapshot(kind, {}, ex, tenant)["candidates"][1]
             if amount:
@@ -239,9 +246,16 @@ def template(tenant: str, kind: str, amount: int = 0, alternate: bool = False) -
         )
         item = result["selected"]
         roles = ["Principal"] if result["approvalRequired"] else []
-        deadline = 14400 if kind == "dinner" else 3600
+        deadline = {"returns": 172800, "shopping": 3600, "dinner": 14400}[kind]
         payload = (
             dict(
+                line=item["line"]["id"],
+                quantity=1,
+                reason="return",
+                destinationRef=item["payment"]["id"],
+            )
+            if kind == "returns"
+            else dict(
                 guestAlias="guest", slot=item["slot"]["id"], partySize=4, relay="relay"
             )
             if kind == "dinner"
@@ -275,7 +289,7 @@ def template(tenant: str, kind: str, amount: int = 0, alternate: bool = False) -
     if kind == "shopping":
         costs["spend"] = item["total"]
         limits["spend"] = "300"
-    if kind == "dinner":
+    if kind in {"returns", "dinner"}:
         costs["liability"] = item["fee"]
         limits["liability"] = item["fee"]
     return dict(
@@ -320,9 +334,12 @@ class Lab:
         business: str | None = None,
         seed: bool = True,
         alternate: bool = False,
+        prepared: bytes | None = None,
         **changes: Any,
     ) -> Data:
-        material = copy.deepcopy(template(self.dep.tenant, kind, amount, alternate))
+        material = copy.deepcopy(
+            template(self.dep.tenant, kind, amount, alternate, prepared)
+        )
         claim = digest([self.dep.tenant, kind, business or subject])
         material.update(claims=[claim], **changes)
         with store.connect(self.dep.url) as db, store.transaction(db):

@@ -131,6 +131,13 @@ class LabCase(unittest.TestCase):
             p.kill()
             p.join()
         self.assertEqual(p.exitcode, 91, point)
+        if action == "dispatch":
+            # OS process exit can precede PostgreSQL noticing socket EOF.
+            # Wait for the old sender's session lock to be released.
+            self.db.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                (self.dep.tenant + ":dispatch:" + arg,),
+            )
 
     def meter(self, meter, owner="tenant"):
         return store.one(

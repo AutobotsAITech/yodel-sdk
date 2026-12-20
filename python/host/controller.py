@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from yodel import Data, digest, canonical, decode, directory, evaluate, inputs
 from . import store
+from .catalog import Catalog
 from .phases import predecessors
 from .policy import (
     amount,
@@ -157,6 +158,19 @@ def valid(
         current["version"] == doc["version"] and current["item"] == doc["material"],
         "STALE_REVIEW",
     )
+    catalog = Catalog(dep, db)
+    if doc["material"].get("tracked"):
+        store.lock(db, "feed")
+        require(
+            catalog.ready(
+                doc["objective"], doc["revision"], doc["material"]["tracked"]
+            ),
+            "STALE_DEPENDENCY",
+        )
+        require(
+            not any(catalog.excluded(k, now) for k in doc["material"]["tracked"]),
+            "CLAIM_CONFLICT",
+        )
     kind = doc["material"]["kind"]
     require(kind in dep.contracts and kind in dep.installed, "UNREGISTERED")
     report = guarantee(
@@ -440,7 +454,10 @@ class Host:
             all(item["costs"].get(m) == "1" for m in required_meters),
             "MANIFEST",
         )
-        require(bool(item["engine"]) == (kind in {"dinner", "shopping"}), "MANIFEST")
+        require(
+            bool(item["engine"]) == (kind in {"dinner", "shopping", "returns"}),
+            "MANIFEST",
+        )
         if item["engine"]:
             reviewed = evaluated(
                 kind, canonical(item["engine"]["snapshot"]), package_digest(kind)
@@ -459,7 +476,22 @@ class Host:
                 not reviewed["approvalRequired"] or "Principal" in roles,
                 "APPROVAL_REQUIRED",
             )
-            if kind == "shopping":
+            if kind == "returns":
+                require(
+                    item["costs"]["liability"] == candidate["fee"]
+                    and candidate["line"]["id"] == candidate["intent"]["id"]
+                    and item["deadline"] <= 172800
+                    and type(item["payload"]["quantity"]) is int
+                    and item["payload"]
+                    == dict(
+                        line=candidate["line"]["id"],
+                        quantity=1,
+                        reason="return",
+                        destinationRef=candidate["payment"]["id"],
+                    ),
+                    "RETURN",
+                )
+            elif kind == "shopping":
                 require(
                     item["costs"]["spend"] == candidate["total"]
                     and item["payload"]["quote"] == candidate["quote"]["id"]

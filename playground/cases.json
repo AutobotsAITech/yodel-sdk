@@ -321,5 +321,229 @@
         "choice": "decline"
       }
     }
+  },
+  "RET02": {
+    "name": "returns",
+    "variants": {
+      "ambiguous": {
+        "lines": [
+          "L17",
+          "L18"
+        ],
+        "answer": "L17"
+      },
+      "missing": {
+        "lines": []
+      },
+      "expiry": {
+        "admitAt": 172800
+      }
+    }
+  },
+  "RET04": {
+    "name": "returns",
+    "variants": {
+      "label": {
+        "existing": true
+      },
+      "posted": {
+        "existing": true,
+        "paid": true
+      }
+    }
+  },
+  "RET05": {
+    "name": "returns",
+    "variants": {
+      "lost": {
+        "fault": "DropReply",
+        "delayed": true
+      }
+    }
+  },
+  "RET06": {
+    "name": "returns",
+    "variants": {
+      "split": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 3,
+            "id": "Shipped"
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 4000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 4000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit18",
+            "amount": 4000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          }
+        ]
+      }
+    }
+  },
+  "RET07": {
+    "name": "returns",
+    "variants": {
+      "pending": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 4,
+            "id": "Pending"
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 8000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          }
+        ]
+      },
+      "elsewhere": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 8000,
+            "destination": "Other",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          }
+        ]
+      },
+      "reversal": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 8000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": false
+          },
+          {
+            "day": 6,
+            "id": "Reversed",
+            "transaction": "credit17",
+            "complete": true
+          }
+        ]
+      }
+    }
+  },
+  "RET08": {
+    "name": "returns",
+    "variants": {
+      "at": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 14,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 8000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          }
+        ]
+      },
+      "late": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 15,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 8000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          }
+        ]
+      },
+      "retract": {
+        "updates": [
+          {
+            "day": 3,
+            "id": "Delivered"
+          },
+          {
+            "day": 5,
+            "id": "Posted",
+            "transaction": "credit17",
+            "amount": 8000,
+            "destination": "Original",
+            "capture": "Capture17",
+            "line": "L17",
+            "complete": true
+          },
+          {
+            "day": 6,
+            "id": "Reversed",
+            "transaction": "credit17",
+            "complete": true
+          }
+        ]
+      }
+    }
   }
 }
