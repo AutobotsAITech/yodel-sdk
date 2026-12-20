@@ -136,8 +136,8 @@ provider dependency at runtime.
 
 The default verification target is now v0.5. Its full run includes the earlier
 offline checks, both host suites, three submission and race trials and three
-five-minute, ten-tenant cohorts. For a quick integration check after building,
-run `PYTHONPATH=python .venv/bin/python tests/verify_host.py --milestone 0.5 --functional`.
+five-minute, five-tenant cohorts at 20 reservations per second each. For a
+quick integration check after building, run `PYTHONPATH=python .venv/bin/python tests/verify_host.py --milestone 0.5 --functional`.
 Filtered and functional-only results go to `artifacts/diagnostic`. The full
 gate saves the index, counters, audit histories, provider logs, measurement
 samples and status under `artifacts/0.4` or `artifacts/0.5`.
