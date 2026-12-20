@@ -46,6 +46,11 @@ jobs:
       - run: make verify M=0.7 LOAD="$LOAD"
         env:
           LOAD: ${{ inputs.load_gate && '1' || '0' }}
+      - run: make verify M=0.8.2 LOAD="$LOAD"
+        env:
+          LOAD: ${{ inputs.load_gate && '1' || '0' }}
+      - run: make qualify M=0.8.2 PROFILE=playground-offline
+      - run: make qualify M=0.8.2 PROFILE=playground-durable
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,4 +58,6 @@ jobs:
           path: |
             artifacts/0.3
             artifacts/0.7
+            artifacts/0.8.2
+            artifacts/dist
             artifacts/diagnostic

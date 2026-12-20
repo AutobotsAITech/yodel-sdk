@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := bootstrap
-M ?= 0.8
+M ?= 0.8.2
 SEED ?= 1729
 # LOAD=0 skips the host load gate and writes diagnostic evidence instead.
 LOAD ?= 1
@@ -8,7 +8,10 @@ export PYTHONPATH := $(CURDIR)/python
 export PYTHONNOUSERSITE := 1
 export CARGO_NET_OFFLINE := true
 
-.PHONY: bootstrap build lint verify replay test wheel
+.PHONY: qualify bootstrap build lint verify replay test wheel
+
+qualify: build
+	$(PY) tests/qualify.py --milestone "$(M)" --profile "$(PROFILE)" --seed "$(SEED)"
 
 wheel: build
 	$(PY) tools/wheel.py
@@ -37,7 +40,7 @@ verify: build lint
 	cargo test --locked --offline --release
 ifneq ($(filter 0.8 0.8.1 0.8.2,$(M)),)
 	$(PY) tools/wheel.py
-	$(PY) tests/verify_sdk.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)"
+	$(PY) tests/verify_sdk.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else ifneq ($(filter 0.4 0.5 0.6 0.7,$(M)),)
 ifeq ($(CASE),)
 	$(PY) tests/verify.py --milestone 0.3 --seed "$(SEED)"
