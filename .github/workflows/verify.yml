@@ -1,5 +1,20 @@
 name: Offline and sandbox gates
-on: [push, pull_request]
+on:
+  # PR commits are covered by pull_request; push only covers merges to main.
+  push:
+    branches: [main]
+  pull_request:
+  # Manual runs (Actions tab or `gh workflow run verify.yml -r <branch> -f load_gate=true`).
+  workflow_dispatch:
+    inputs:
+      load_gate:
+        description: Run the full load gate (adds several minutes)
+        type: boolean
+        default: false
+concurrency:
+  # A newer commit on the same PR cancels the run it supersedes; every merge to main still runs.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -15,6 +30,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: 0.5.17
+      # Install the pinned toolchain from rust-toolchain.toml before the cache step,
+      # which keys the cache on the active rustc version.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
       - run: make bootstrap
       - run: sudo apt-get update && sudo apt-get install -y postgresql
       - name: Install Temporal CLI 1.6.2
@@ -23,7 +42,10 @@ jobs:
           echo "31705ce8cb83d9144bc798fb0cf60405133b7a52ac970ccc8c6338e2fd1b1b0a  $RUNNER_TEMP/temporal.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/temporal.tar.gz" -C "$RUNNER_TEMP" temporal
           sudo install "$RUNNER_TEMP/temporal" /usr/local/bin/temporal
-      - run: make verify M=0.7
+      # The load gate only runs on request; other runs skip it and write diagnostic evidence.
+      - run: make verify M=0.7 LOAD="$LOAD"
+        env:
+          LOAD: ${{ inputs.load_gate && '1' || '0' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -31,3 +53,4 @@ jobs:
           path: |
             artifacts/0.3
             artifacts/0.7
+            artifacts/diagnostic
