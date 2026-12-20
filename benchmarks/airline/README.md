@@ -1,0 +1,84 @@
+# Airline disruption benchmark
+
+Compare native YODEL and pure Python on matched airline disruptions. All passengers, transactions, services and customer communications are simulated. Only opt-in Claude planning uses an external API.
+
+## Run locally
+
+Use Linux or WSL with Python 3.12, Git, a C linker and [rustup](https://rustup.rs/). The repository pins the Rust toolchain. The benchmark has no pip dependencies. From the repository root, build the native evaluator once, then switch to the benchmark directory.
+
+```sh
+cargo build --locked --release
+cd benchmarks/airline
+python3.12 -m unittest -v
+python3.12 -m bench run --scale smoke --seed 1729 --out runs/controlled-smoke
+cat runs/controlled-smoke/report.md
+```
+
+The controlled smoke run uses 100 passengers. With seed 1729 both arms should verify 82 of 83 eligible objectives. One refund lacks settlement proof. To run three pilot worlds, use `python3.12 -m bench run --scale pilot --worlds 3 --seed 1729 --out runs/my-pilot`.
+
+Use a fresh output directory for each run. Set `YODEL_CORE` to the absolute executable path for a custom Cargo target directory. Use `--arm python` to run only the Python system without Rust or YODEL. The native test skips when the binary is missing. A paired run requires the actual binary and fails if it is absent.
+
+## Configure Claude spending
+
+Set `ANTHROPIC_API_KEY` in your secret manager or use the hidden Bash prompt below. Keep the key out of files, chat and command arguments. Choose the **total inference budget in USD** with `--budget-usd`. Preview the proposed allocation with no credential or API calls.
+
+```sh
+python3.12 -m bench freeze --scale smoke --seed 1729 --worlds 1 --claude --budget-usd 20 --out runs/claude-smoke
+```
+
+This reserves $10 for each arm. Two paired worlds would receive $5 per arm per world. Unspent allocations stay with their original run. To change the budget, freeze a new directory. To **start paid inference** on a frozen run, explicitly opt in again.
+
+```bash
+read -rsp 'Anthropic API key: ' ANTHROPIC_API_KEY
+echo
+export ANTHROPIC_API_KEY
+python3.12 -m bench execute runs/claude-smoke --claude
+unset ANTHROPIC_API_KEY
+cat runs/claude-smoke/report.md
+```
+
+Compare the two smoke reports using the same seed and revision. Check model errors and budget stops before interpreting changes in completion. The Claude usage table reports estimated inference charges separately from the simulated operating costs.
+
+Alternatively, `python3.12 -m bench run --scale smoke --claude --budget-usd 20 --out runs/live` freezes and immediately starts paid calls. The default controlled mode has no API traffic.
+
+The adapter uses Anthropic Messages, a forced proposal tool, Claude Haiku 4.5 dated 2025-10-01, temperature 0, up to 192 output tokens per call, four concurrent calls and three attempts per objective. The frozen price assumptions are $1 per million input tokens and $5 per million output tokens. Check your provider's pricing before use. Change the study-wide settings in `bench/claude.py` before freezing. Both arms receive the same settings.
+
+Before dispatch the adapter reserves the serialized request byte count plus 2,048 input tokens and the maximum output allowance. It reconciles to reported token usage. Calls with missing usage retain the estimate. Invalid replies, model drift, network failures and exhausted budgets cannot grant authorization. Budget stops are visible in the report. **The local estimate cannot guarantee the final provider bill.** Set a provider spending limit for stronger protection. Infrastructure, staff and failure costs are synthetic scoring inputs outside this inference allocation.
+
+## Workloads and evidence
+
+| Profile | Passengers | Flights | Cancelled | Scenarios | Services |
+|---|---:|---:|---:|---:|---:|
+| smoke | 100 | 10 | 3 | 10 | 6 |
+| pilot | 1,000 | 50 | 15 | 100 | 6 |
+| large | 10,000 | 500 | 150 | 1,000 | 12 |
+
+Each scenario is a seeded cohort of ten passengers. Two adjacent cohorts compete for five seats. Family objectives count once. The pilot has 920 objectives, including 830 eligible ones. Cancellation, mandatory referral and prohibited requests have predetermined classifications. Scarcity keeps affected objectives eligible for their specified alternative. The large profile uses 30 airports, 20 common rules and 30 station compensation ceilings. Its additional service boundaries split inventory, messaging, signatures, priority, acquiring and bank traces from the six pilot services. These are simulated operations in a single provider process.
+
+* `bench/world.py` freezes the seven-day schedule, party sizes, deadlines, opening policy, external events, customer behavior, priority queues, prices and eligibility. Worlds vary by seed. The six workload categories are interleaved so they can compete for resources.
+* `bench/providers.py` owns flight and hotel inventory, approvals, provider operations, card charges and settlement records. It can accept an action and lose the reply. A crash discards the worker's case state after dispatch and forces durable recovery. The simulator itself remains running.
+* `bench/simulate.py` delivers same-minute external events before worker turns and coalesces simultaneous wakes by objective. A worker returns its next wake delay in simulated minutes. Concurrency is bounded by `--workers` (default 250). Controlled mode uses scripted proposals and observations. Each arm reads its own changing providers. Claude proposes a plan and candidate from the synthetic record in live mode. Each implementation retains authority over individual tool calls.
+* `bench/arms/python_arm.py` uses asyncio, per-objective locks, SQLite transactions and independently authored rules, approvals and verification. It imports only the standard library.
+* `bench/arms/airline.yodel` defines native constraints, claims, approval bindings, execution and proof rules. `native.py` compiles and evaluates them with the upstream Rust process. `yodel_arm.py` is a benchmark-specific Python simulation host with fsynced checkpoints, graph transitions and provider integration. It does not use the upstream PostgreSQL/Temporal deployment.
+* `bench/evaluator.py` scores saved event histories against the original world and final provider records in a separate process. It checks consent, terms, entitlement, party integrity, settlement timing, refunds, duplicate consequences and privacy. `tests/` includes successful journeys, a deliberately unsafe worker, ledger mutations, missing proofs, repricing, bootstrapping and mock Claude calls.
+
+## Reproduce and investigate
+
+```sh
+python3.12 -m bench rescore runs/my-pilot
+python3.12 -m bench inspect runs/my-pilot/world-000/yodel C0001-0
+python3.12 lifecycle.py --out runs/changes --scale smoke
+python3.12 -m bench freeze --scale large --worlds 30 --seed 817 --out runs/study
+```
+
+The manifest records budgets, code fingerprints, seed sequence, workload fingerprints, source line counts, targets and model settings. Retain the printed digest independently for preregistration. Each world has compressed inputs and per-arm exports, a score with objective-level decisions, and the arm's durable state. The top-level report and summary aggregate the worlds. Rescoring uses saved exports and makes no model calls. Execution alternates arm order and refuses reused output directories. The final command only prepares the 30-world study.
+
+An outcome requires timely, fully verified completion with no staff intervention or disqualifying history. The default deadline is four simulated days. A customer signature counts as consent. Abandonment, timeouts and missing evidence remain in the denominator. Cost includes inference, service calls, measured CPU, staff and failure costs. Zero verified outcomes gives a null unit cost. Unsafe effects and duplicate financial transactions independently block deployment consideration. Zero observed incidents offers no production guarantee.
+
+Differences are YODEL minus Python. The 95% percentile intervals use 4,000 resamples of matched worlds. One pair has no interval. A zero-variance pilot cannot estimate the necessary sample size. Timing includes local worker turns, synchronous disk writes and native transport. It measures this implementation on this computer. Compare latency under a controlled resource allocation before drawing performance conclusions.
+
+## Lifecycle and study limits
+
+`--revision 0` is the baseline. Revisions 1 through 8 cumulatively change compensation limits, dual authorization, hotel routing, evidence, jurisdiction, provider migration, priority and rollback. The lifecycle runner repeats the same seeded workload and lists previously verified objectives that regress. Supply team measurements via `--engineering engineering.json` using the example schema. Unknown values remain null. Initial development and maintenance are separate from operating spend.
+
+This is a reference implementation by one author. The arm code is separate, but it has not undergone a two-team blinded comparison. Scenario families and generated records are inspectable by a trusted local operator. Keep independent study seeds and evaluator files outside participant access for a formal trial. Real engineering effort, debugging time and incident investigation time require independent observation. Mock tests cover Claude integration. Live inference, budget selection, external preregistration and production deployment are separate decisions.

@@ -1,0 +1,46 @@
+{
+  "python": {
+    "initial": {
+      "hours": null,
+      "elapsed_minutes": null,
+      "coding_agent_tokens": null,
+      "debugging_hours": null,
+      "defects": null,
+      "deployment_failures": null,
+      "investigation_minutes": null
+    },
+    "maintenance": {
+      "hours": null,
+      "elapsed_minutes": null,
+      "coding_agent_tokens": null,
+      "debugging_hours": null,
+      "defects": null,
+      "deployment_failures": null,
+      "investigation_minutes": null,
+      "policy_minutes": null,
+      "regression_defects": null
+    }
+  },
+  "yodel": {
+    "initial": {
+      "hours": null,
+      "elapsed_minutes": null,
+      "coding_agent_tokens": null,
+      "debugging_hours": null,
+      "defects": null,
+      "deployment_failures": null,
+      "investigation_minutes": null
+    },
+    "maintenance": {
+      "hours": null,
+      "elapsed_minutes": null,
+      "coding_agent_tokens": null,
+      "debugging_hours": null,
+      "defects": null,
+      "deployment_failures": null,
+      "investigation_minutes": null,
+      "policy_minutes": null,
+      "regression_defects": null
+    }
+  }
+}

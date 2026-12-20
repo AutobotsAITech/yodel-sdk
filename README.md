@@ -99,6 +99,12 @@ Compare the [shopping scenarios](examples/shopping/README.md) with the same rule
 | `yodel demo shopping --case BUY03 --variant decline` | $250.01 | The buyer declines and no request is sent |
 | `yodel explain --fixture BUY02 --variant above` | $300.01 | The offer fails the hard limit |
 
+## Airline disruption benchmark
+
+The [airline benchmark](benchmarks/airline/README.md) compares native YODEL
+policies with an independent Python worker on the same simulated disruptions.
+Run a controlled smoke test offline or opt in to budgeted Claude planning.
+
 ## More examples
 
 ### Recover a reservation after a lost reply

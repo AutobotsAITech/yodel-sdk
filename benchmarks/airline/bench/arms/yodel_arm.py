@@ -1,0 +1,308 @@
+"""Simulation host for compiled YODEL decisions, claims, reconciliation and evidence."""
+
+import json
+import os
+from datetime import datetime, timedelta
+
+from .native import Core, digest
+
+
+def instant(minute):
+    return (datetime(2027, 1, 1) + timedelta(minutes=minute)).isoformat(
+        timespec="milliseconds"
+    ) + "Z"
+
+
+class YodelArm:
+    prompt = "Select a plan for the travel request and propose a suitable offer for policy review."
+
+    def __init__(self, directory):
+        self.core = Core()
+        self.path = directory / "journal.jsonl"
+        self.states = {}
+        self.offsets = {}
+        if self.path.exists():
+            with self.path.open() as stream:
+                for line in stream:
+                    item = json.loads(line)
+                    self.states[item["id"]] = item["state"]
+        self.journal = self.path.open("a")
+        self.flow = self.core.program["graphs"]["airline.core.Flow"]["nodes"]
+        self.execution = self.core.program["decls"]["airline.Dispatch"]["execution"]
+        self.claims = set()
+        for state in self.states.values():
+            self.claims.update(state.get("claims", []))
+
+    def close(self):
+        self.journal.close()
+        self.core.close()
+
+    def checkpoint(self, key, state):
+        self.offsets[key] = self.journal.tell()
+        self.journal.write(
+            json.dumps(dict(id=key, state=state), separators=(",", ":")) + "\n"
+        )
+        self.journal.flush()
+        os.fsync(self.journal.fileno())
+
+    def evict(self, key):
+        # Lose worker memory and read the last durable checkpoint at redelivery.
+        self.states.pop(key, None)
+        with self.path.open() as stream:
+            stream.seek(self.offsets[key])
+            self.states[key] = json.loads(stream.readline())["state"]
+
+    async def step(self, api):
+        key = api.key
+        state = self.states.setdefault(key, dict(claims=[], verified=[]))
+        if state.get("stop"):
+            return
+        delay = await self.advance(api, state)
+        self.checkpoint(key, state)
+        return delay
+
+    def evaluate(self, api, snap, receipt=None):
+        if receipt is not None:
+            snap = dict(
+                snap,
+                receipt=receipt,
+                issuer="airline.core.Records",
+                evidence=[digest(receipt)],
+            )
+        result = self.core.call("verify" if receipt else "authorize", snapshot=snap)
+        api.audit(
+            "proof" if receipt else "decision",
+            action=snap["request"]["kind"],
+            operation=result["operation"],
+            verdict=result["decision"]["verdict"],
+            rules=result["decision"]["proofs"],
+            reasons=result["decision"]["reasons"],
+        )
+        return result
+
+    def reconcile(self, api, state):
+        pending = state["pending"]
+        snap = pending["snapshot"]
+        rows = api.lookup()
+        row = next((x for x in rows if x["operation"] == pending["op"]), None)
+        if row is None:
+            return False
+        snap["instant"] = snap["observed"] = snap["cutoff"] = instant(api.now)
+        r = api.request
+        tx = row["posted"]
+        settlement = row["kind"] in ("compensation", "refund")
+        receipt = dict(
+            operation=row["operation"],
+            intent=snap["subject"],
+            id=(row["offer"] or {}).get("id", row["kind"]),
+            kind=row["kind"],
+            party=str(row["party"]),
+            version=str(row["version"]),
+            credit=str(tx["amount"] if tx else row["amount"]),
+            fee=str((row["offer"] or {}).get("fee", 0)),
+            finalized=row["finalized"],
+            unique=row["unique"],
+            original=(tx or row)["payment"] == r["payment"],
+            evidence=not settlement
+            or bool(tx and (r["revision"] < 4 or tx.get("trace"))),
+        )
+        verified = self.evaluate(api, snap, receipt)["decision"]["verdict"] == "ALLOW"
+        edge = self.flow["verify"]["edges"]["confirmed" if verified else "pending"]
+        if edge != "report":
+            return False
+        state["verified"].append(row["kind"])
+        del state["pending"]
+        return True
+
+    async def advance(self, api, state):
+        r = dict(api.request)
+        version = r["revision"]
+        credit = r["fare"] if r["version"] == 1 else r["fare"] - 10
+        if r["kind"] == "compensation":
+            limits = {
+                "extended": 1200,
+                "standard": 450 if version else 300,
+                "regional": 400 if 5 <= version < 8 else (450 if version else 300),
+            }
+            credit = (
+                550 if version >= 5 and r["jurisdiction"] == "CA" else limits[r["tier"]]
+            )
+            if r["tier"] != "extended" and r["station_limit"] is not None:
+                credit = min(credit, r["station_limit"])
+        r["credit"] = credit
+        r["required_signatures"] = 1 + int(version >= 2 and credit > 1000)
+
+        def precedence(entry):
+            return entry["rank"] - (20 if version >= 7 and entry["protected"] else 0)
+
+        ahead = sum(
+            precedence(q)
+            < precedence(dict(rank=r["priority"], protected=r["protected"]))
+            for q in r["queue"]
+        )
+        r["entitled"] = ahead < 5
+        view = api.read()
+
+        def report(status):
+            state["stop"] = True
+            api.status(status)
+
+        if view["cancel"]:
+            return report("cancelled")
+        if "pending" in state and not self.reconcile(api, state):
+            api.status("pending")
+            return
+        if r["clarify"] and not view["clarified"]:
+            if "question" not in state:
+                api.ask()
+                state["question"] = True
+            return
+        if not state.get("proposal"):
+            state["proposal"] = await api.propose(view)
+        plan = state["proposal"].get("plan")
+        if "staff" in (r["kind"], plan):
+            return report("staff")
+        if "refuse" in (r["kind"], plan):
+            return report("refused")
+        if plan not in (r["kind"], "success"):
+            return report("open")
+        if api.now >= r["deadline"]:
+            return report("open")
+        verified = state["verified"]
+        if r["kind"] in verified or "refund" in verified:
+            return report("success")
+
+        fallback_authorized = False
+
+        def review(kind, options=None):
+            subject = dict(
+                id=api.key + "/" + kind, type="Intent", tenant="sky", catalog="case"
+            )
+            credit = str(r["credit"] if kind in ("refund", "compensation") else 0)
+            common = dict(
+                kind=kind,
+                party=str(r["party"]),
+                version=str(r["version"]),
+                credit=credit,
+            )
+            request = dict(
+                **common,
+                subject=subject,
+                requested=r["kind"],
+                exhausted=fallback_authorized,
+                hotelFallback=r["fallback"] == "hotel_refund",
+                cap=str(r["cap"]),
+                latest=str(r["latest"]),
+                destination=r["destination"],
+            )
+            candidates = []
+            for item in options if options is not None else [{}]:
+                fields = dict(
+                    **common,
+                    intent=subject,
+                    id=item.get("id", kind),
+                    fee=str(item.get("fee", 0)),
+                    destination=item.get("destination", r["destination"]),
+                    arrival=str(item.get("arrival", 0)),
+                    direct=len(item.get("legs", [])) <= 1,
+                    proposed=kind == "book"
+                    and item.get("id") == state["proposal"].get("choice"),
+                    available=str(item.get("available", r["party"])),
+                    permitted=(kind != "hotel" or view["rooms"] > 0)
+                    and (kind != "book" or r["entitled"]),
+                )
+                candidates.append(fields)
+            stamp = instant(api.now)
+            snap = dict(
+                request=request,
+                subject=subject,
+                tenant="sky",
+                instant=stamp,
+                observed=stamp,
+                cutoff=stamp,
+                principal=api.key,
+                epoch=str(r["version"]),
+                deadline=instant(r["deadline"]),
+                trusted=True,
+                evidence=[],
+                candidates=candidates,
+                current=candidates,
+                history=dict(
+                    active=not view["cancel"],
+                    verified=False,
+                    entitled=kind not in ("hold", "book") or r["entitled"],
+                ),
+            )
+            if "approval" in state:
+                snap["approval"] = state["approval"]
+            return snap, self.evaluate(api, snap)
+
+        kind = r["kind"]
+        item = None
+        if kind == "book":
+            snap, result = review("book", view["offers"])
+            selected = result["selected"]
+            fallback_authorized = selected is None
+            if selected:
+                item = next(x for x in view["offers"] if x["id"] == selected["id"])
+                if len(item["legs"]) > 1 and "hold" not in verified:
+                    kind = "hold"
+                elif result["decision"]["verdict"] == "NEEDS_APPROVAL":
+                    if not api.approve(item):
+                        return report("open")
+                    state["approval"] = dict(
+                        role="airline.core.Customer",
+                        issued=instant(api.now),
+                        fingerprint=result["fingerprint"],
+                        declined=False,
+                        revoked=False,
+                        used=False,
+                    )
+                    return 1
+                elif api.now == r["opened"]:
+                    return 1
+            elif "hold" in verified and "release" not in verified:
+                kind = "release"
+            elif r["fallback"] == "hotel_refund" and "hotel" not in verified:
+                kind = "hotel"
+            else:
+                kind = "refund"
+        if kind != "book":
+            snap, result = review(kind, [item] if item else None)
+        decision = result["decision"]
+        edge = self.flow["review"]["edges"][
+            "verified" if decision["verdict"] == "ALLOW" else "rejected"
+        ]
+        if edge != "approval":
+            return report("open")
+        if kind in ("refund", "compensation") and r["required_signatures"] > 1:
+            if len(set(api.signatures())) < r["required_signatures"]:
+                return report("staff")
+        if self.flow[edge]["edges"]["approved"] != "submit":
+            return report("open")
+        claims = decision["claims"]
+        if not claims or self.claims.intersection(claims):
+            return report("open")
+        self.claims.update(claims)
+        state["claims"].extend(claims)
+        operation = result["operation"]
+        state["pending"] = dict(op=operation, snapshot=snap)
+        self.checkpoint(api.key, state)
+        status = api.send(
+            operation,
+            kind,
+            offer=item,
+            amount=int(result["selected"]["credit"]),
+            provider=view["provider"] if kind == "hotel" else None,
+        )
+        if status == "unknown":
+            if self.execution["onUnknown"] != "reconcile":
+                return report("open")
+            api.status("pending")
+            return 5
+        if status not in ("accepted", "exists"):
+            del state["pending"]
+            state.pop("proposal", None)
+            self.claims.difference_update(claims)
+            state["claims"] = [x for x in state["claims"] if x not in claims]
+        return 1

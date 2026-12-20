@@ -1,0 +1,69 @@
+import airline.core
+
+policy PassengerProtection scope objective {
+    invariant history.active
+    invariant history.entitled
+    budget {
+        elapsedSeconds: 604800 activeSeconds: 600 steps: 64 reads: 40
+        interruptions: 3 writes: 1 disclosures: 0 contacts: 2
+        clarifications: 1 replans: 2 tokens: 4096 inferenceCost: $2
+        lookups: 8 refreshes: 3 candidateChecks: 8 updates: 24
+    }
+}
+
+goal Resolve for t: Request {
+    subject t.subject
+    apply PassengerProtection
+    allow Dispatch as p {
+        require p.intent == t.subject
+        require p.kind == t.kind
+        require p.kind == t.requested or (t.requested == "book" and (p.kind == "hold" or p.kind == "release" or (t.exhausted and (p.kind == "refund" or (t.hotelFallback and p.kind == "hotel")))))
+        require p.party == t.party
+        require p.available >= t.party
+        require p.fee <= t.cap
+        require p.credit == t.credit
+        require p.arrival <= t.latest
+        require p.destination == t.destination
+        require p.version == t.version
+        require p.permitted
+        prefer p.direct
+        prefer p.proposed
+    }
+    confirm history.verified
+}
+
+strategy Resolution for Resolve { graph Flow }
+
+claim Unique (intent: EntityRef<Intent>) {
+    scope tenant identity canonical conflicts overlap
+    suppress 604800s onUnknown retain
+}
+
+fact Current for intent: EntityRef<Intent> returns Offer from Inventory
+
+evidence Receipt for p: Offer observes e: Record {
+    issuer Records
+    require e.intent == p.intent and e.id == p.id
+    require e.kind == p.kind and e.version == p.version
+    require e.party == p.party and e.fee == p.fee
+    require e.credit == p.credit
+    confirm e.finalized and e.unique and e.original and e.evidence
+}
+
+action Dispatch for p: Offer observes e: Record {
+    effect { external irreversible write }
+    authority Execute
+    require fresh(Current(p.intent), 10m)
+    approval Customer when p.fee > $0 {
+        bind p.id bind p.version bind p.party bind p.kind bind p.fee
+        bind p.credit bind p.destination bind p.arrival
+        expires 30m uses 1
+    }
+    acquire Unique(p.intent)
+    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
+    confirm Receipt(p, e)
+}
+
+connector Airline { manifest Contract }
+binding Dispatch { connector Airline implementation Simulator }
