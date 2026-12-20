@@ -50,6 +50,16 @@ class Distribution(unittest.TestCase):
                 report = json.loads((root / "measurements.json").read_text())
                 self.assertEqual(report["diagnostic"], task != "release")
 
+    def test_private_key_headers(self):
+        from host.policy import PRIVATE_KEY
+
+        dash = b"-" * 5
+        for kind in (b"", b"RSA ", b"EC ", b"DSA ", b"OPENSSH ", b"ENCRYPTED "):
+            header = dash + b"BEGIN " + kind + b"PRIVATE KEY" + dash
+            self.assertTrue(PRIVATE_KEY.search(b"x\n" + header + b"\n"), kind)
+        for safe in (b"PUBLIC KEY", b"CERTIFICATE", b"RSA PUBLIC KEY"):
+            self.assertFalse(PRIVATE_KEY.search(dash + b"BEGIN " + safe + dash))
+
     def test_refund(self):
         self.assertEqual(vectors.run("X05")["decision"]["verdict"], "NEEDS_APPROVAL")
 
@@ -293,6 +303,67 @@ class Drills(LabCase):
             )
         self.assertEqual(len(other.history()["calls"]), 4)
 
+    def test_cleared_stop_reopens_fenced_review(self):
+        key = "resume"
+        _, cmd = self.prepare(key)
+        op = cmd["operation"]
+        # A live review cannot be replaced by a second plan.
+        self.assertEqual(
+            self.g.submit(
+                self.token, dict(command(key), id="early", expected=cmd["expected"]), 2
+            ),
+            dict(refused="VERSION_CONFLICT"),
+        )
+        version = self.switch("objective", key)
+        self.assertEqual(self.g.enforce(self.token, cmd, 2), dict(refused="STOPPED"))
+        self.switch("objective", key, False, version)
+        self.assertEqual(
+            self.g.enforce(self.token, dict(cmd, id=key + "-fenced"), 3),
+            dict(refused="FENCED"),
+        )
+        view = self.g.inspect(self.token, op, 3)
+        self.assertEqual(view["phase"], "RELEASED")
+        seq = view["sequence"]
+        self.assertEqual(
+            self.g.submit(
+                self.token, dict(command(key), id="stale", expected=seq - 1), 3
+            ),
+            dict(refused="VERSION_CONFLICT"),
+        )
+        fresh = self.g.submit(
+            self.token, dict(command(key), id="fresh", expected=seq), 3
+        )
+        renewed = fresh["operation"]
+        self.assertNotEqual(renewed, op)
+        expected = fresh["sequence"]
+        for role in fresh["roles"]:
+            expected = self.g.approve(
+                credential(self.dep, role=role, actor="reviewer"),
+                dict(
+                    id=key + "-again-" + role,
+                    operation=renewed,
+                    expected=expected,
+                    review=fresh["review"],
+                ),
+                3,
+            )["sequence"]
+        held = self.g.enforce(
+            self.token, dict(id=key + "-again", operation=renewed, expected=expected), 3
+        )
+        self.assertEqual(held["phase"], "RESERVED", held)
+        self.assertEqual(self.g.dispatch(self.gateway, renewed, 4)["phase"], "VERIFIED")
+        self.assertEqual(
+            self.g.submit(
+                self.token,
+                dict(command(key), id="closed", expected=held["sequence"] + 1),
+                5,
+            ),
+            dict(refused="VERSION_CONFLICT"),
+        )
+        self.assertEqual(
+            [r["operation"] for r in self.lab.history()["calls"]], [renewed]
+        )
+
     def test_stop_during_handoff(self):
         _, op = self.reserve("admitted")
 
@@ -391,7 +462,9 @@ class TemporalStartup(unittest.IsolatedAsyncioTestCase):
         failed, ready = MagicMock(), MagicMock()
         failed.poll.return_value = 1
         ready.poll.return_value = None
-        connect = AsyncMock()
+        client = MagicMock()
+        client.workflow_service.describe_namespace = AsyncMock()
+        connect = AsyncMock(return_value=client)
         with (
             patch(
                 "host.temporal.subprocess.Popen", side_effect=[failed, ready]
@@ -403,4 +476,40 @@ class TemporalStartup(unittest.IsolatedAsyncioTestCase):
                     raise RuntimeError("worker failure")
         self.assertEqual(launch.call_count, 2)
         connect.assert_awaited_once()
+        ready.terminate.assert_called_once()
+
+    async def test_foreign_listener_is_never_yielded(self):
+        # Another server already owns the port. Connect succeeds before our
+        # process fails to bind, but that server never has our namespace.
+        from unittest.mock import AsyncMock, patch, MagicMock
+        from temporalio.service import RPCError, RPCStatusCode
+        from host.temporal import server
+
+        loser, ready = MagicMock(), MagicMock()
+        loser.poll.side_effect = [None, 1, 1]
+        ready.poll.return_value = None
+        foreign, ours = MagicMock(), MagicMock()
+        foreign.workflow_service.describe_namespace = AsyncMock(
+            side_effect=RPCError("missing", RPCStatusCode.NOT_FOUND, b"")
+        )
+        ours.workflow_service.describe_namespace = AsyncMock()
+        connect = AsyncMock(side_effect=[foreign, ours])
+        with (
+            patch(
+                "host.temporal.subprocess.Popen", side_effect=[loser, ready]
+            ) as launch,
+            patch("host.temporal.Client.connect", connect),
+            patch("host.temporal.asyncio.sleep", AsyncMock()),
+        ):
+            async with server() as client:
+                self.assertIs(client, ours)
+        self.assertEqual(launch.call_count, 2)
+        names = [
+            call.args[0][call.args[0].index("--namespace") + 1]
+            for call in launch.call_args_list
+        ]
+        self.assertEqual(
+            [c.kwargs["namespace"] for c in connect.await_args_list], names
+        )
+        self.assertNotEqual(*names)
         ready.terminate.assert_called_once()

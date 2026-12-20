@@ -7,6 +7,9 @@ from decimal import Decimal
 from typing import Any
 from yodel import Data, canonical, digest
 
+# PKCS#8, PKCS#1 (RSA, EC, DSA), OpenSSH and encrypted PEM private key headers.
+PRIVATE_KEY = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+
 SCOPES = (
     "platform",
     "organization",

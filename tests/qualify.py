@@ -14,7 +14,7 @@ import tempfile
 import unittest
 import yodel as y
 from yodel.replay import write
-from host.policy import require
+from host.policy import PRIVATE_KEY, require
 
 WALK = [
     ("dinner", "DIN01"),
@@ -196,8 +196,15 @@ def main():
     )
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--milestone", choices=["0.8.2", "0.9", "1.0"], required=True)
+    # Diagnostic runs never write over, or reuse, release evidence.
+    parser.add_argument("--diagnostic", action="store_true")
     args = parser.parse_args()
-    output = y.ROOT / "artifacts" / args.milestone
+    output = (
+        y.ROOT
+        / "artifacts"
+        / ("diagnostic" if args.diagnostic else "")
+        / args.milestone
+    )
     root = output / args.profile
     write(root / "manifest.json", dict(status="incomplete", profile=args.profile))
     wheel = artifact()
@@ -314,15 +321,16 @@ def main():
         require(set(records) == set(baseline["records"]) - {"SIM01"}, "VARIANTS")
     require({k.split(".")[0] for k in records} == expected, "COVERAGE")
     for path in root.rglob("*.json"):
+        data = path.read_bytes()
         require(
             not any(
-                marker in path.read_bytes()
+                marker in data
                 for marker in [
                     b"YODEL_SEEDED_SECRET",
                     b"password=",
-                    b"BEGIN PRIVATE KEY",
                 ]
-            ),
+            )
+            and not PRIVATE_KEY.search(data),
             str(path),
         )
     if plan:

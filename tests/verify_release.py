@@ -11,7 +11,7 @@ import time
 import unittest
 import yodel as y
 from yodel.replay import write
-from host.policy import require
+from host.policy import PRIVATE_KEY, require
 from candidate import OFFLINE, DURABLE, PROVIDER, declare, identity, sha, check_profile
 import gateway_cases
 import qualify
@@ -108,10 +108,15 @@ def operational(root, case):
     return ids
 
 
-def playground(name, plan, version):
+def playground(name, plan, version, diagnostic):
     seed = plan["candidate"]["seed"]
-    execute("qualify", "--milestone", version, "--profile", name, "--seed", str(seed))
-    path = ARTIFACTS / version / name / "manifest.json"
+    args = ["--milestone", version, "--profile", name, "--seed", str(seed)]
+    folder = ARTIFACTS / version
+    if diagnostic:
+        args.append("--diagnostic")
+        folder = ARTIFACTS / "diagnostic" / version
+    execute("qualify", *args)
+    path = folder / name / "manifest.json"
     report = read(path)
     require(
         report["status"] == "passed" and report["candidate"] == plan["candidate"],
@@ -323,7 +328,7 @@ def main():
     for name, version in [("offline", "0.3"), ("host", "0.7"), ("sdk", "0.8.2")]:
         run(name, lambda: suite(name, version))
     for profile in [OFFLINE, DURABLE]:
-        run(profile, lambda: playground(profile, plan, args.milestone))
+        run(profile, lambda: playground(profile, plan, args.milestone, diagnostic))
     if release:
         run("references", lambda: delivery.references(root, args.functional))
     if args.functional:
@@ -349,10 +354,10 @@ def main():
                     for s in (
                         b"YODEL_SEEDED_SECRET",
                         b"password=",
-                        b"BEGIN PRIVATE KEY",
                         b"Authorization: Bearer",
                     )
-                ),
+                )
+                and not PRIVATE_KEY.search(raw),
                 "SECRET",
             )
 

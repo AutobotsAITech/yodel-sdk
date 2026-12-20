@@ -8,7 +8,9 @@ import secrets
 import socket
 import subprocess
 from temporalio import activity
+from temporalio.api.workflowservice.v1 import DescribeNamespaceRequest
 from temporalio.client import Client, WorkflowHandle, WorkflowExecutionStatus
+from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker
 from yodel import digest
 from . import store
@@ -35,12 +37,27 @@ def frontend_port() -> int:
     raise RuntimeError("NO_TEMPORAL_PORT")
 
 
+async def started(client: Client, namespace: str) -> bool:
+    try:
+        await client.workflow_service.describe_namespace(
+            DescribeNamespaceRequest(namespace=namespace)
+        )
+    except RPCError as error:
+        if error.status in {RPCStatusCode.NOT_FOUND, RPCStatusCode.UNAVAILABLE}:
+            return False
+        raise
+    return True
+
+
 @asynccontextmanager
 async def server() -> AsyncIterator[Client]:
-    # A different process can still bind between the probe and startup.
+    # A different process can still bind between the probe and startup, and a
+    # connect can then reach that listener before ours fails to bind. Only a
+    # server that registered this launch's random namespace is ours.
     # Retry only an exited server, never an entered workflow or its effects.
     for _ in range(3):
         port = frontend_port()
+        namespace = "yodel-" + secrets.token_hex(16)
         proc = subprocess.Popen(
             [
                 "temporal",
@@ -51,6 +68,8 @@ async def server() -> AsyncIterator[Client]:
                 "--headless",
                 "--port",
                 str(port),
+                "--namespace",
+                namespace,
                 "--log-level",
                 "error",
             ],
@@ -61,8 +80,13 @@ async def server() -> AsyncIterator[Client]:
                 if proc.poll() is not None:
                     break
                 try:
-                    client = await Client.connect(f"127.0.0.1:{port}")
+                    client = await Client.connect(
+                        f"127.0.0.1:{port}", namespace=namespace
+                    )
                 except RuntimeError:
+                    await asyncio.sleep(0.1)
+                    continue
+                if not await started(client, namespace):
                     await asyncio.sleep(0.1)
                     continue
                 if proc.poll() is not None:

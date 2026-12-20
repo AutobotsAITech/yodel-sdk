@@ -265,7 +265,10 @@ AP remains sandbox-only. There is no activation switch in this distribution.
    evidence, supervisor, next review and restart decision. Only after fresh
    approval may the safety login clear the stop using the returned generation,
    a new receipt and `false`. Old grants remain invalid. Require fresh review
-   and authorization. On any restore uncertainty leave admission disabled.
+   and authorization. An approve or reserve on a review from before the stop
+   returns `FENCED` and releases it with no effect. The owner then resubmits
+   the objective with its current sequence to open a new reviewed plan.
+   On any restore uncertainty leave admission disabled.
 
 ## Ownership and support
 

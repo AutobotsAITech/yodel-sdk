@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 
 import yodel as y
-from host.policy import require
+from host.policy import PRIVATE_KEY, require
 from yodel.replay import write
 import wheel
 
@@ -68,16 +68,7 @@ def bundle(target, sdk):
 
         for name in names:
             data = y.read(y.ROOT, name)
-            require(
-                not any(
-                    b"-----BEGIN " + value in data
-                    for value in [
-                        b"PRIVATE KEY-----",
-                        b"OPENSSH PRIVATE KEY-----",
-                    ]
-                ),
-                "PRIVATE_KEY",
-            )
+            require(not PRIVATE_KEY.search(data), "PRIVATE_KEY")
             manifest["files"][name] = hashlib.sha256(data).hexdigest()
             add(
                 name,
