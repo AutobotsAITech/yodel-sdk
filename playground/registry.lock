@@ -8,15 +8,16 @@
   "packages/dinner/world.json": "12cb61c14c8173eeb208dd0681cb7b1d9b5409a862bac9649256dda889c606a1",
   "packages/returns/RET01.test": "d1428eb65c303c5fe191c00f19a695cc3574cc329ccf005253e3d814ecdbf114",
   "packages/returns/broken.test": "4abe393db7cde8d41a2bdaa8ab9166943065e7c885691f833ee5f08b712d1544",
-  "packages/returns/world.json": "e656d898c21b2525cd1eeba963576341e8737c5d9b68511321f71e35459c0074",
+  "packages/returns/world.json": "ffffd66bcac51c43dc31ff02b316b01198fb28fcdd768897ef45c2dbff08705f",
   "packages/shopping/BUY03.test": "19371a0866568a43146c625876565f365f3f83c4e2d8fa7db3ae737b7fab20e9",
   "packages/shopping/broken.test": "d8bf3bd0ba51dd9d3621ca35c715033711a50d3d10088a0c21ccb64574efa32f",
   "packages/shopping/world.json": "00b7d9471d1e34826f95944e598454840102f2684b773dc3587be46a5d232db2",
   "playground/AccountingLostReply.test": "bfa1a08fd785518616843fe3b51aab83523907fd0b4f6139d0a5555d1843c345",
   "playground/LostReply.test": "ae608d64ccc0645f434c82b56688d52fe84c5081be6917093f8963288a3dce9c",
   "playground/RacingChannels.test": "a315f001b10a40549e4fa2d4a80b5d9fb2d10eb28f5ec6765671d1f0ee96c6d5",
-  "playground/cases.json": "e3bd8343e79b4a5b901fa210e842400f676c6b99aedcae147f6809c21827409f",
+  "playground/cases.json": "8f4535cc6cf84b31e995ce8207e34d7ceabf2a2b9f060f56d7bcacb0f56e684a",
   "playground/channels.json": "0dd50a096ef0d3ef03e4d536527201f4f6cbd942e01430d5bbd6098ea63be882",
-  "playground/expected.json": "41c4a3aeea865dc20ad4bdfdd190d361522a36ca830248cf005ca2c1498d35f2",
-  "playground/owners.json": "1d661d69bc6678cb1d20feeeb507a227f0fd3699fc4560b1b4bd0adcab3a3591"
+  "playground/expected.json": "09b578dee093a964f52951958daa98c526ae3d3f515d6b7c940b71becd69bc35",
+  "playground/owners.json": "1d661d69bc6678cb1d20feeeb507a227f0fd3699fc4560b1b4bd0adcab3a3591",
+  "playground/shared.json": "eb456c25baac7d93c00479be594b7314251f931073b9dfe738afaadc008cfa0b"
 }

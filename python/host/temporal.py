@@ -1,0 +1,132 @@
+"""Temporal sandbox runner with a transactional signal relay."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+import socket
+import subprocess
+from temporalio import activity
+from temporalio.client import Client, WorkflowHandle, WorkflowExecutionStatus
+from temporalio.worker import Worker
+from yodel import digest
+from . import store
+from .coordinator import Objective
+from .runtime import Runtime
+from .sandbox import Lab
+from .policy import require
+
+
+@asynccontextmanager
+async def server() -> AsyncIterator[Client]:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    proc = subprocess.Popen(
+        [
+            "temporal",
+            "server",
+            "start-dev",
+            "--ip",
+            "127.0.0.1",
+            "--headless",
+            "--port",
+            str(port),
+            "--log-level",
+            "error",
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(150):
+            require(proc.poll() is None, "TEMPORAL_START")
+            try:
+                client = await Client.connect(f"127.0.0.1:{port}")
+                break
+            except RuntimeError:
+                await asyncio.sleep(0.1)
+        else:
+            raise TimeoutError("TEMPORAL_START")
+        yield client
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+class Relay:
+    def __init__(self, lab: Lab, client: Client):
+        self.lab = lab
+        self.client = client
+        self.queue = digest([lab.dep.tenant, "objectives"])
+
+    @activity.defn
+    async def accept(self, ref: str) -> bool:
+        return await asyncio.to_thread(self.process, ref, activity.info().workflow_id)
+
+    def process(self, ref: str, workflow_id: str) -> bool:
+        with store.connect(self.lab.dep.url) as db:
+            row = store.one(
+                db,
+                """SELECT i.id,r.manifest FROM intents i JOIN runs r USING(tenant,id)
+                    WHERE i.tenant=current_user AND i.ref=%s""",
+                (ref,),
+            )
+            require(
+                workflow_id == digest([self.lab.dep.tenant, row["id"]]),
+                "WRONG_WORKFLOW",
+            )
+        runtime = Runtime(self.lab, row["manifest"]["build"])
+        runtime.publish(row["id"])
+        status = runtime.advance(ref)
+        runtime.publish(row["id"])
+        return status == "DONE"
+
+    def worker(self) -> Worker:
+        return Worker(
+            self.client,
+            task_queue=self.queue,
+            workflows=[Objective],
+            activities=[self.accept],
+        )
+
+    async def start(self, key: str) -> WorkflowHandle:
+        return await self.client.start_workflow(
+            Objective.run, id=digest([self.lab.dep.tenant, key]), task_queue=self.queue
+        )
+
+    async def deliver(
+        self, key: str, handle: WorkflowHandle, duplicate: bool = False
+    ) -> str:
+        """Publish after commit. Re-publication after a relay crash is safe."""
+        with store.connect(self.lab.dep.url) as db:
+            current = store.one(
+                db,
+                """SELECT ref,seq FROM runs JOIN intents USING(tenant,id,seq,fence)
+                WHERE tenant=current_user AND id=%s AND kind='step' AND status='ACTIVE'""",
+                (key,),
+            )
+            await handle.signal(Objective.deliver, current["ref"])
+            if duplicate:
+                await handle.signal(Objective.deliver, current["ref"])
+            db.execute(
+                "UPDATE intents SET published=true WHERE tenant=current_user AND ref=%s",
+                (current["ref"],),
+            )
+            async with asyncio.timeout(45):
+                while True:
+                    row = store.one(
+                        db,
+                        "SELECT seq,status FROM runs WHERE tenant=current_user AND id=%s",
+                        (key,),
+                    )
+                    if row["seq"] != current["seq"] or row["status"] != "ACTIVE":
+                        return row["status"]
+                    if (
+                        await handle.describe()
+                    ).status != WorkflowExecutionStatus.RUNNING:
+                        await handle.result()
+                        return "DONE"
+                    await asyncio.sleep(0.02)

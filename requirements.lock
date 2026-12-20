@@ -12,8 +12,12 @@ mypy==1.18.2
     # via -r requirements.in
 mypy-extensions==1.2.0
     # via mypy
+nexus-rpc==1.2.0
+    # via temporalio
 pathspec==1.1.1
     # via mypy
+protobuf==6.33.6
+    # via temporalio
 psycopg==3.2.9
     # via -r requirements.in
 psycopg-binary==3.2.9
@@ -28,8 +32,12 @@ rpds-py==2026.9.1
     #   referencing
 ruff==0.13.2
     # via -r requirements.in
+temporalio==1.20.0
+    # via -r requirements.in
+types-protobuf==7.37.0.20261218
+    # via temporalio
 typing-extensions==4.16.0
     # via
     #   mypy
-    #   psycopg
-    #   referencing
+    #   nexus-rpc
+    #   temporalio

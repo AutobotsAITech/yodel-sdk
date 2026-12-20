@@ -681,5 +681,222 @@
     "settlements": 0,
     "hold": 0,
     "commitment": null
+  },
+  "RET02.ambiguous": {
+    "selection": "Shoes",
+    "events": [
+      "Clarify",
+      "Label",
+      "Shipped",
+      "Delivered",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 1,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET02.missing": {
+    "selection": null,
+    "events": [
+      "NoMatch"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET02.expiry": {
+    "selection": "Shoes",
+    "events": [
+      "Expired"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET04.label": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Shipped",
+      "Delivered",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET04.posted": {
+    "selection": "Shoes",
+    "events": [
+      "ExistingCredit"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET05.lost": {
+    "selection": "Shoes",
+    "events": [
+      "Restart",
+      "NonfinalMiss",
+      "ReturnFound",
+      "Label",
+      "Shipped",
+      "Delivered",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET06.split": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "Partial",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET07.pending": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "Pending",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET07.elsewhere": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "WrongDestination",
+      "Deadline"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "EXPIRED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET07.reversal": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "Incomplete",
+      "Reversed",
+      "Deadline"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "EXPIRED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET08.at": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "Deadline",
+      "LateEvidence"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "EXPIRED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET08.late": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "Deadline",
+      "LateEvidence"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "EXPIRED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET08.retract": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Delivered",
+      "Posted",
+      "Correction"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
   }
 }

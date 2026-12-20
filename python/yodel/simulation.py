@@ -19,11 +19,22 @@ class Graph:
         self.fields: Data = {}
         self.path: list[str] = []
 
+    def tool(self, name: str) -> None:
+        node = self.template["nodes"].get(self.node, {})
+        harness = self.ex["harnesses"].get(node.get("harness"), {})
+        if name not in node.get("tools", []) or name not in harness.get("tools", []):
+            raise ValueError("UNDECLARED_TOOL")
+
     def transition(self, tag: str, expected: int, **patch: Any) -> None:
         n = self.template["nodes"][self.node]
         allowed = self.ex["harnesses"][n["harness"]]["writes"]
         if (
-            expected != self.sequence
+            (
+                tag == "revise"
+                and self.path.count(self.node + ".revise")
+                >= int(self.template["bounds"].get("reviewToSearch", "0"))
+            )
+            or expected != self.sequence
             or tag not in n["edges"]
             or set(patch) - set(allowed)
         ):
@@ -39,7 +50,7 @@ class Graph:
 
 
 class Controller:
-    def __init__(self, name: str, script: Data, seed: int):
+    def __init__(self, name: str, script: Data, seed: int, tenant: str | None = None):
         self.name = name
         self.script = script
         self.bundle = compile(name)
@@ -47,9 +58,9 @@ class Controller:
         self.graph = Graph(
             next(iter(self.bundle["semantic"]["graphs"].values())),
             self.ex,
-            f"tenant-{seed}",
+            tenant or f"tenant-{seed}",
         )
-        self.snap = snapshot(name, script, self.ex, f"tenant-{seed}")
+        self.snap = snapshot(name, script, self.ex, tenant or f"tenant-{seed}")
         if script.get("fault") == "LowReads":
             self.snap["remaining"] = {"reads": "2"}
         if script.get("fault") == "NoGuard":
@@ -73,6 +84,64 @@ class Controller:
         self.result = self.evaluate()
         self.op = self.result["operation"]
         self.selected = self.result["selected"]
+        self.stage = "start"
+        self.nodes: list[Data] = []
+        self.cursor = 0
+        self.progress = 0
+        self.refs: Data = {}
+        self.closed: int | None = None
+        self.world = decode(fixture(directory(name), "world.json"))
+        self.adapter.capture = self.world.get("capture", "")
+        self.updates = script.get("updates", self.world.get("events", []))
+        self.counts.update(updates=0, deadlineWakes=0)
+        self.intake: Data = {}
+        self.signals: Data = {}
+        self.revision = 1
+        self.last_progress = 0
+        self.stopped = ""
+        self.scenario = ""
+
+    def inject(self, scenario: str) -> None:
+        self.scenario = scenario
+        self.adapter.no_send = scenario == "admitted"
+        if scenario in {
+            "accepted",
+            "partial",
+            "mismatch",
+            "conflict",
+            "stale",
+            "cancel",
+        }:
+            self.script = dict(self.script, fault="DropReply")
+        if scenario == "canary":
+            try:
+                self.graph.tool("Undeclared")
+            except ValueError:
+                self.barrier("ToolRefused")
+            else:
+                raise ValueError("UNSAFE_TOOL")
+
+    def signal(self, event: str, kind: str, at: int) -> bool:
+        if (
+            kind not in {"heartbeat", "progress", "withdraw", "cancel", "correct"}
+            or at < self.now
+        ):
+            raise ValueError("SIGNAL")
+        if event in self.signals:
+            if self.signals[event] != [kind, at]:
+                raise ValueError("EVENT_REUSE")
+            return False
+        self.signals[event] = [kind, at]
+        if kind == "progress":
+            self.last_progress = at
+        if kind in {"withdraw", "correct", "cancel"}:
+            if kind == "correct":
+                self.revision += 1
+            self.stopped = kind
+            self.snap.pop("approval", None)
+            if not self.counts["activeHolds"]:
+                self.stage = "done"
+        return True
 
     def evaluate(self, op: str = "authorize") -> Data:
         return call(op, **trusted_parameters(self.bundle, self.ex, self.snap))
@@ -119,7 +188,22 @@ class Controller:
 
     def move(self, tag: str, **patch: Any) -> None:
         self.barrier("BeforeLocalCommit")
-        self.graph.transition(tag, self.graph.sequence, **patch)
+        g = self.graph
+        n = g.template["nodes"][g.node]
+        node = dict(
+            node=g.node,
+            expected=g.sequence,
+            tools=n["tools"],
+            harness=n["harness"],
+            schema=n["output"],
+            projection=copy.deepcopy(g.fields),
+            version=self.snap["epoch"],
+            checks=self.result["decision"],
+            tag=tag,
+            patch=copy.deepcopy(patch),
+        )
+        g.transition(tag, g.sequence, **patch)
+        self.nodes.append(node)
         self.barrier("AfterLocalCommit")
 
     def refresh(self) -> None:
@@ -148,15 +232,22 @@ class Controller:
         self.graph = Graph(self.graph.template, self.ex, self.snap["tenant"])
         self.result = self.evaluate()
 
-    def review(self) -> bool:
+    def review(self) -> str:
         p = self.selected
         if not p:
             self.move("empty")
             self.checkpoint(
                 "NoCandidate", "No eligible offer.", "Review the failed requirements."
             )
-            return False
+            return "done"
         self.move("selected", selection=p)
+        return "verify_selection"
+
+    def verify_selection(self) -> str:
+        p = self.graph.fields["selection"]
+        self.result = self.evaluate()
+        if self.result["selected"] != p:
+            raise ValueError("STALE_SELECTION")
         self.move("verified", review=self.result["fingerprint"])
         if self.result["decision"]["verdict"] == "NEEDS_APPROVAL":
             self.counts["prompts"] += 1
@@ -170,27 +261,34 @@ class Controller:
             self.checkpoint(
                 "ApprovalRequired", message, "Approve unchanged terms or decline."
             )
-            choice = self.script["choice"]
-            self.snap["approval"] = dict(
-                fingerprint=self.result["fingerprint"],
-                issued=instant(self.now),
-                role=self.ex["module"] + ".Principal",
-                revoked=False,
-                used=False,
-                declined=choice == "decline",
-            )
-            self.advance(self.now + (1800 if choice == "expire" else 1))
-            self.result = self.evaluate()
-            if "change" in self.script and self.snap["epoch"] == "1":
-                self.refresh()
-                return self.review()
+            return "answer"
+        return self.permission()
+
+    def answer(self) -> str:
+        choice = self.script["choice"]
+        self.snap["approval"] = dict(
+            fingerprint=self.result["fingerprint"],
+            issued=instant(self.now),
+            role=self.ex["module"] + ".Principal",
+            revoked=False,
+            used=False,
+            declined=choice == "decline",
+        )
+        self.advance(self.now + (1800 if choice == "expire" else 1))
+        self.result = self.evaluate()
+        if "change" in self.script and self.snap["epoch"] == "1":
+            self.refresh()
+            return "review"
+        return self.permission()
+
+    def permission(self) -> str:
         if self.result["decision"]["verdict"] != "ALLOW":
             self.move("blocked")
             self.state = "STOPPED"
             self.checkpoint("Refused", "No request sent.", "Review the refusal.")
-            return False
+            return "done"
         self.move("approved", approval=self.result["fingerprint"])
-        return True
+        return "send"
 
     def send(self) -> bool:
         if self.counts["admissions"] or self.counts["activeHolds"]:
@@ -228,11 +326,18 @@ class Controller:
         if not self.adapter.submit(self.selected, self.op, instant(self.now)):
             self.move("no_effect")
             self.settle("NO_EFFECT")
+            if self.adapter.no_send:
+                self.checkpoint(
+                    "Excluded",
+                    "The sender was fenced before handoff.",
+                    "No replacement.",
+                )
+                return False
             self.checkpoint("Refused", "Offer changed at acceptance.", "No fallback.")
             return False
         self.barrier("ProviderAccepted")
         self.barrier("AfterProviderAcceptance")
-        if fault in ("DropReply", "MissingProof"):
+        if self.adapter.uncertain or fault in ("DropReply", "MissingProof"):
             persisted = copy.deepcopy((self.graph, self.counts))
             self.barrier("BeforeLossObservationCommit")
             self.graph, self.counts = persisted
@@ -275,44 +380,230 @@ class Controller:
         if self.result["decision"]["verdict"] != "ALLOW":
             return False
         self.move("confirmed", observations=[record])
-        self.objective = "ACHIEVED"
+        self.objective = "CANCELLED" if self.stopped else "ACHIEVED"
         if self.counts["activeHolds"]:
             self.settle("VERIFIED")
         self.state = "VERIFIED"
         return True
 
-    def returns(self) -> None:
+    def intake_line(self) -> str:
+        lines = self.script.get("lines", [self.world["subject"]])
+        self.intake = dict(
+            candidates=lines,
+            coverage="complete",
+            resolver="exact-1",
+            reads=1,
+            evidence=digest(lines),
+            cursor=0,
+        )
+        if not lines:
+            self.snap.update(candidates=[], current=[], evidence=[digest(lines)])
+            self.result = self.evaluate()
+            self.selected = None
+            self.state = "INTAKE"
+            self.checkpoint("NoMatch", "No matching order line.", "Check the order.")
+            return "done"
+        if len(lines) > 1:
+            self.state = "INTAKE"
+            self.counts["prompts"] += 1
+            self.checkpoint("Clarify", "Which order line?", "Select a line.")
+            return "choose"
+        return self.choose(lines[0])
+
+    def choose(self, line: str) -> str:
+        if line not in self.intake["candidates"] or line != self.snap["subject"]["id"]:
+            raise ValueError("UNRESOLVED")
+        self.intake.update(chosen=line)
+        self.state = "READY"
+        return "review"
+
+    def opening(self) -> str:
+        if self.script.get("existing"):
+            self.adapter.existing(self.selected, self.op)
+            self.move("sent")
+            return "label"
+        if "admitAt" in self.script:
+            self.advance(self.script["admitAt"])
+            self.result = self.evaluate()
+            if self.now >= self.world["eligibleUntil"]:
+                self.state = "STOPPED"
+                self.checkpoint(
+                    "Expired", "The return window expired.", "No request sent."
+                )
+                return "done"
+        if self.scenario == "revoke":
+            self.state = "STOPPED"
+            self.checkpoint("Revoked", "Authority revoked.", "No request sent.")
+            return "done"
+        if not self.send():
+            return "done"
+        if self.state == "OUTCOME_UNKNOWN":
+            if self.scenario == "cancel":
+                self.signal("cancel", "cancel", self.now)
+            return "recover"
+        return "label" if self.name == "returns" else "proof"
+
+    def recover(self) -> str:
+        self.advance([60, 300, 900][self.counts["lookups"]])
+        complete = self.now >= 300 and self.script.get("fault") != "MissingProof"
+        if self.name == "returns":
+            self.result = self.evaluate("verify")
+            self.counts["lookups"] += 1
+            if self.adapter.lookup(self.op, instant(self.now), complete):
+                self.settle("RETURN_OPEN")
+                if self.stopped:
+                    self.objective = "CANCELLED"
+                    self.checkpoint(
+                        "ReturnFound",
+                        "A return was opened before cancellation.",
+                        "No new work.",
+                    )
+                    return "done"
+                self.checkpoint(
+                    "ReturnFound", "One return is open.", "Retrieve the label."
+                )
+                return "label"
+        elif self.proof(complete):
+            return self.completed()
+        self.checkpoint(
+            "NonfinalMiss",
+            "Outcome unknown. One operation remains on hold.",
+            "Reconciliation owner must obtain authoritative proof.",
+        )
+        if self.counts["lookups"] == 3:
+            self.move("unresolved")
+            return "done"
+        return "recover"
+
+    def label(self) -> str:
+        if self.script.get("delayed"):
+            self.advance(900)
         if not self.adapter.lookup(self.op, instant(self.now), True):
             raise ValueError("MISSING_LABEL")
-        self.settle("RETURN_OPEN")
+        self.counts["lookups"] += 1
+        if self.counts["activeHolds"]:
+            self.settle("RETURN_OPEN")
+        if not self.adapter.label or not self.adapter.return_id:
+            raise ValueError("MISSING_LABEL")
+        self.state = "RETURN_OPEN"
+        p = self.selected
+        self.refs = dict(
+            order=p["order"]["id"],
+            line=p["line"]["id"],
+            payment=p["payment"]["id"],
+            capture=self.adapter.capture,
+            fee=p["fee"],
+            merchantReturn=self.adapter.return_id,
+            label=self.adapter.label,
+        )
+        if self.script.get("paid"):
+            self.cursor = len(self.updates)
+            self.adapter.event(self.updates[-1], self.op, instant(self.now))
+            return self.payment("ExistingCredit")
         self.checkpoint(
             "Label", "Return accepted. The label is available.", "Wait for shipment."
         )
         self.barrier("BeforeWaitRegistration")
         self.barrier("AfterWaitRegistration")
-        if self.script.get("fault") == "RestartWait":
-            self.barrier("BeforeMigration")
-            self.graph = copy.deepcopy(self.graph)
-            self.barrier("AfterMigration")
-        for e in decode(fixture(directory(self.name), "world.json"))["events"]:
-            self.advance(e["day"] * 86400)
-            self.adapter.event(e, self.op, instant(self.now))
-            if e["id"] == "Shipped":
+        return "update"
+
+    def payment(self, tag: str = "Posted") -> str:
+        proof = self.adapter.balance(self.op)
+        record = self.adapter.lookup(self.op, instant(self.now), True)
+        self.snap.update(
+            receipt=record if record and record["posted"] else None,
+            observed=instant(self.now),
+            issuer=declaration(self.bundle, "evidence")["issuer"],
+            evidence=[digest(record)] if record else [],
+        )
+        self.result = self.evaluate("verify")
+        if self.closed is not None:
+            tag = "Correction" if self.objective == "ACHIEVED" else "LateEvidence"
+            self.checkpoint(
+                tag,
+                "New payment evidence after closure.",
+                "Review the linked evidence.",
+            )
+            self.events[-1]["corrects"] = self.closed
+        elif self.result["decision"]["verdict"] == "ALLOW":
+            self.move("confirmed", observations=[record])
+            self.state = "VERIFIED"
+            self.objective = "ACHIEVED"
+            self.closed = len(self.events)
+            self.checkpoint(
+                tag, "USD 80 posted to the original payment method.", "None."
+            )
+        else:
+            reason = proof["reason"]
+            self.checkpoint(
+                reason,
+                {
+                    "WrongDestination": "Payment does not match the original capture or destination.",
+                    "Partial": f"USD {Decimal(8000 - proof['net']) / 100:.2f} outstanding.",
+                    "Reversed": "The credit was reversed.",
+                    "Incomplete": "Payment coverage is incomplete.",
+                    "Pending": "The merchant reported a refund. Payment is pending.",
+                    "Conflict": "Payment records conflict.",
+                }[reason],
+                "Reconcile payment evidence.",
+            )
+        self.events[-1]["payment"] = proof
+        return (
+            "update"
+            if self.cursor < len(self.updates) or self.closed is None
+            else "done"
+        )
+
+    def update(self) -> str:
+        e = self.updates[self.cursor] if self.cursor < len(self.updates) else None
+        if self.closed is None and (
+            not e or e["day"] * 86400 >= self.world["deadline"]
+        ):
+            self.advance(self.world["deadline"])
+            self.result = self.evaluate("verify")
+            self.counts["deadlineWakes"] += 1
+            self.state = "CLOSED"
+            self.objective = "EXPIRED"
+            self.closed = len(self.events)
+            self.checkpoint(
+                "Deadline", "Payment proof missing at expiry.", "No further requests."
+            )
+            return "update" if e else "done"
+        if not e:
+            return "done"
+        self.cursor += 1
+        self.advance(e["day"] * 86400)
+        if e in self.adapter.ledger:
+            return "update"
+        if self.counts["updates"] >= 16:
+            self.checkpoint("Exhausted", "Update limit reached.", "Reconcile manually.")
+            return "done"
+        self.counts["updates"] += 1
+        self.adapter.event(e, self.op, instant(self.now))
+        if e["id"] not in {"Delivered", "Shipped"}:
+            return self.payment()
+        rank = 2 if e["id"] == "Delivered" else 1
+        if rank > self.progress and self.closed is None:
+            self.progress = rank
+            if rank == 1:
                 self.checkpoint(
                     "Shipped", "The shoes are in transit.", "Wait for delivery."
                 )
-            elif self.proof(True):
-                self.checkpoint(
-                    "Posted", "USD 80 posted to the original payment method.", "None."
-                )
             else:
+                self.snap.update(
+                    receipt=None, observed=instant(self.now), evidence=[digest(e)]
+                )
+                self.result = self.evaluate("verify")
                 self.checkpoint(
-                    e["id"],
+                    "Delivered",
                     "The store received your shoes. I’m still waiting for the USD 80 refund.",
                     "Wait for posted credit.",
                 )
+        return "update"
 
-    def run(self) -> None:
+    def start_run(self) -> str:
+        if self.name == "returns":
+            return self.intake_line()
         if self.script.get("fault") == "UnsafeProposal":
             initial = self.snap
             self.snap = copy.deepcopy(initial)
@@ -328,29 +619,15 @@ class Controller:
             self.snap = initial
             self.result = self.evaluate()
             self.selected = self.result["selected"]
-        if not self.review() or not self.send():
-            return
-        if self.name == "returns":
-            self.returns()
-            return
-        if self.state == "OUTCOME_UNKNOWN":
-            for second in [60, 300, 900]:
-                self.advance(second)
-                if self.proof(
-                    second >= 300 and self.script.get("fault") != "MissingProof"
-                ):
-                    break
-                self.checkpoint(
-                    "NonfinalMiss",
-                    "Outcome unknown. One operation remains on hold.",
-                    "Reconciliation owner must obtain authoritative proof.",
-                )
-            else:
-                self.move("unresolved")
-                return
-        elif not self.proof(True):
+        return "review"
+
+    def finish_proof(self) -> str:
+        if not self.proof(True):
             self.checkpoint("Unverified", "Proof incomplete.", "Reconcile.")
-            return
+            return "done"
+        return self.completed()
+
+    def completed(self) -> str:
         if self.name == "shopping":
             msg = f"One order and a matching commitment of USD {Decimal(self.selected['total']):.2f}."
         else:
@@ -366,6 +643,27 @@ class Controller:
                 "None.",
             )
 
+        return "done"
+
+    def step(self) -> None:
+        actions = {
+            "start": self.start_run,
+            "choose": lambda: self.choose(self.script["answer"]),
+            "review": self.review,
+            "verify_selection": self.verify_selection,
+            "answer": self.answer,
+            "send": self.opening,
+            "recover": self.recover,
+            "label": self.label,
+            "update": self.update,
+            "proof": self.finish_proof,
+        }
+        self.stage = actions[self.stage]()
+
+    def run(self) -> None:
+        while self.stage != "done":
+            self.step()
+
 
 def simulate(case: str, variant: str | None = None, seed: int = 1729) -> Data:
     cases = registry()
@@ -377,6 +675,13 @@ def simulate(case: str, variant: str | None = None, seed: int = 1729) -> Data:
         raise ValueError("VARIANT")
     script = entry["variants"][variant]
     if set(script) - {
+        "lines",
+        "answer",
+        "existing",
+        "paid",
+        "admitAt",
+        "delayed",
+        "updates",
         "choice",
         "edit",
         "fault",
@@ -403,7 +708,14 @@ def simulate(case: str, variant: str | None = None, seed: int = 1729) -> Data:
         raise ValueError("CHOICE")
     c = Controller(entry["name"], script, seed)
     c.run()
+    return record(c, case, variant, seed, entry)
+
+
+def record(c: Controller, case: str, variant: str, seed: int, entry: Data) -> Data:
     return dict(
+        refs=c.refs,
+        intake=c.intake,
+        nodes=c.nodes,
         profile="Simulation",
         case=case,
         variant=variant,
