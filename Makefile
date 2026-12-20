@@ -11,6 +11,22 @@ export CARGO_NET_OFFLINE := true
 .PHONY: qualify bootstrap build lint verify replay test wheel distribution release-cache \
         time-travel load-smoke load-test soak-test
 
+.PHONY: benchmark benchmark-feedback benchmark-staged benchmark-concurrent
+
+benchmark-concurrent: build
+	$(PY) -m benchmarks.workflows.feedback_report benchmarks/workflows/concurrent-run --concurrent --out artifacts/workflows/concurrent.json
+
+benchmark-staged: build
+	$(PY) -m benchmarks.workflows.feedback_report benchmarks/workflows/staged-run --staged --out artifacts/workflows/staged.json
+
+benchmark-feedback: build
+	$(PY) -m benchmarks.workflows.feedback_report benchmarks/workflows/feedback-run --out artifacts/workflows/feedback.json
+
+benchmark: benchmark-concurrent benchmark-staged benchmark-feedback
+	$(PY) -m benchmarks.workflows.report benchmarks/workflows/sonnet --out artifacts/workflows/report.json
+	$(PY) -m benchmarks.workflows.report benchmarks/workflows/expanded --expanded --legacy --out artifacts/workflows/expanded.json
+	$(PY) -m benchmarks.workflows.report benchmarks/workflows/bind-example --bind-example --out artifacts/workflows/bind-example.json
+
 time-travel: build
 	$(PY) -m unittest discover -v -s tests -p test_distribution.py -k virtual_time
 
@@ -45,8 +61,8 @@ build:
 lint:
 	cargo fmt --check
 	cargo clippy --locked --offline --all-targets -- -D warnings
-	.venv/bin/ruff format --check python tests tools packages fixtures/inquiry
-	.venv/bin/ruff check python tests tools packages fixtures/inquiry
+	.venv/bin/ruff format --check python tests tools packages fixtures/inquiry benchmarks/workflows
+	.venv/bin/ruff check python tests tools packages fixtures/inquiry benchmarks/workflows
 	.venv/bin/mypy python
 
 test: build

@@ -1,0 +1,30 @@
+{
+  "task": "C1",
+  "arm": "python",
+  "trial": 2,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "def decide(state, proposal, receipt):\n    if receipt is None:\n        status = state.get(\"status\")\n        follow = state.get(\"follow\")\n        ticket = state.get(\"ticket\")\n        a = state.get(\"a\")\n        b = state.get(\"b\")\n        c = state.get(\"c\")\n        if state.get(\"closing\"):\n            if follow == \"committed\":\n                return (\"complete\", \"\", \"\")\n            elif status == \"failed\":\n                return (\"aborted\", \"\", \"\")\n            elif follow == \"released\":\n                return (\"aborted\", \"\", \"\")\n            else:\n                return (\"manual\", \"\", \"\")\n        if status == \"new\":\n            return (\"reserve\", \"\", \"\")\n        elif status == \"pending\" or follow == \"pending\":\n            if not state.get(\"looked\"):\n                return (\"lookup\", \"\", \"\")\n            else:\n                return (\"wait\", \"\", \"\")\n        elif status == \"ok\" and follow == \"new\":\n            if a == \"failed\" or b == \"failed\" or c == \"failed\":\n                if ticket != \"\":\n                    return (\"release\", ticket, \"\")\n                else:\n                    return (\"wait\", \"\", \"\")\n            elif a == \"ok\" and b == \"ok\" and c == \"ok\" and state.get(\"ticketA\") != \"\" and state.get(\"ticketB\") != \"\" and state.get(\"ticketC\") != \"\" and ticket != \"\":\n                return (\"commit\", ticket, \"\")\n            else:\n                return (\"wait\", \"\", \"\")\n        else:\n            return (\"wait\", \"\", \"\")\n    else:\n        if proposal is None:\n            return False\n        same = receipt[\"operation\"] == proposal[\"operation\"] and receipt[\"batch\"] == proposal[\"batch\"] and receipt[\"lane\"] == proposal[\"lane\"] and receipt[\"command\"] == proposal[\"command\"] and receipt[\"units\"] == proposal[\"units\"] and receipt[\"parent\"] == proposal[\"parent\"] and receipt[\"witness\"] == proposal[\"witness\"]\n        if not same:\n            return False\n        if receipt[\"revision\"] == proposal[\"revision\"]:\n            revok = True\n        elif receipt[\"revision\"] > proposal[\"revision\"] and receipt[\"continuous\"] == True and receipt[\"base\"] == proposal[\"revision\"]:\n            revok = True\n        else:\n            revok = False\n        if not revok:\n            return False\n        if receipt[\"complete\"] != True:\n            return False\n        if receipt[\"applied\"] == receipt[\"rejected\"]:\n            return False\n        if proposal[\"command\"] == \"reserve\":\n            if receipt[\"applied\"] == True:\n                return receipt[\"ticket\"] != \"\"\n            else:\n                return receipt[\"ticket\"] == \"\"\n        elif proposal[\"command\"] == \"commit\" or proposal[\"command\"] == \"release\":\n            return receipt[\"ticket\"] == proposal[\"parent\"]\n        else:\n            return True",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 2311,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1063,
+    "output_tokens_details": {
+      "thinking_tokens": 1057
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 9.793
+}

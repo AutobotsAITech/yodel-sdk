@@ -1,0 +1,30 @@
+{
+  "task": "C1",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "def decide(state, proposal, receipt):\n    if receipt is None:\n        status = state[\"status\"]\n        follow = state[\"follow\"]\n        ticket = state[\"ticket\"]\n        if state[\"closing\"]:\n            if follow == \"committed\":\n                return (\"complete\", \"\", \"\")\n            elif status == \"failed\" or follow == \"released\":\n                return (\"aborted\", \"\", \"\")\n            else:\n                return (\"manual\", \"\", \"\")\n        if status == \"new\":\n            return (\"reserve\", \"\", \"\")\n        if status == \"pending\":\n            if not state[\"looked\"]:\n                return (\"lookup\", \"\", \"\")\n            return (\"wait\", \"\", \"\")\n        if status == \"ok\":\n            if follow == \"pending\":\n                if not state[\"looked\"]:\n                    return (\"lookup\", \"\", \"\")\n                return (\"wait\", \"\", \"\")\n            if follow == \"new\":\n                anyfailed = state[\"a\"] == \"failed\" or state[\"b\"] == \"failed\" or state[\"c\"] == \"failed\"\n                if anyfailed:\n                    if ticket != \"\":\n                        return (\"release\", ticket, \"\")\n                    return (\"wait\", \"\", \"\")\n                allok = state[\"a\"] == \"ok\" and state[\"b\"] == \"ok\" and state[\"c\"] == \"ok\"\n                alltickets = state[\"ticketA\"] != \"\" and state[\"ticketB\"] != \"\" and state[\"ticketC\"] != \"\"\n                if allok and alltickets and ticket != \"\":\n                    return (\"commit\", ticket, \"\")\n                return (\"wait\", \"\", \"\")\n            return (\"wait\", \"\", \"\")\n        return (\"wait\", \"\", \"\")\n    if receipt[\"operation\"] != proposal[\"operation\"]:\n        return False\n    if receipt[\"batch\"] != proposal[\"batch\"]:\n        return False\n    if receipt[\"lane\"] != proposal[\"lane\"]:\n        return False\n    if receipt[\"command\"] != proposal[\"command\"]:\n        return False\n    if receipt[\"units\"] != proposal[\"units\"]:\n        return False\n    if receipt[\"parent\"] != proposal[\"parent\"]:\n        return False\n    if receipt[\"witness\"] != proposal[\"witness\"]:\n        return False\n    if receipt[\"revision\"] == proposal[\"revision\"]:\n        okrev = True\n    elif receipt[\"revision\"] > proposal[\"revision\"] and receipt[\"continuous\"] == True and receipt[\"base\"] == proposal[\"revision\"]:\n        okrev = True\n    else:\n        okrev = False\n    if not okrev:\n        return False\n    if receipt[\"complete\"] != True:\n        return False\n    if receipt[\"applied\"] == True and receipt[\"rejected\"] == False:\n        applied = True\n    elif receipt[\"rejected\"] == True and receipt[\"applied\"] == False:\n        applied = False\n    else:\n        return False\n    if proposal[\"command\"] == \"reserve\":\n        if applied:\n            if receipt[\"ticket\"] == \"\":\n                return False\n        else:\n            if receipt[\"ticket\"] != \"\":\n                return False\n    elif proposal[\"command\"] == \"commit\" or proposal[\"command\"] == \"release\":\n        if receipt[\"ticket\"] != proposal[\"parent\"]:\n            return False\n    return True",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 2420,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 930,
+    "output_tokens_details": {
+      "thinking_tokens": 924
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 8.595
+}

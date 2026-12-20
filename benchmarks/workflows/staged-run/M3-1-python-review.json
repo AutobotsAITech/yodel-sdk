@@ -1,0 +1,30 @@
+{
+  "task": "M3",
+  "arm": "python",
+  "trial": 1,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build failed. invalid syntax (<unknown>, line 1)\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "```python\ndef decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        applied = receipt.get('applied')\n        rejected = receipt.get('rejected')\n        one = (applied is True and rejected is False) or (rejected is True and applied is False)\n        return (\n            receipt.get('complete') is True\n            and one\n            and receipt.get('caseId') == state['caseId']\n            and receipt.get('revision') == state['revision']\n            and receipt.get('command') == state['pending']\n            and receipt.get('operation') == state['operation']\n        )\n\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n\n    if state['debit'] == 'new':\n        if state['authorized'] is True:\n            return 'debit'\n        else:\n            return 'aborted'\n    elif state['debit'] == 'failed':\n        return 'aborted'\n    elif state['debit'] == 'ok':\n        if state['credit'] == 'ok':\n            if state['recordPaid'] == 'new':\n                return 'recordPaid'\n            elif state['recordPaid'] == 'ok':\n                return 'complete'\n            else:\n                return 'manual'\n        elif state['credit'] == 'new' and state['authorized'] is True:\n            return 'credit'\n        elif state['credit'] == 'new' or state['credit'] == 'failed':\n            if state['reverse'] == 'new':\n                return 'reverse'\n            elif state['reverse'] == 'ok':\n                if state['recordReversal'] == 'new':\n                    return 'recordReversal'\n                elif state['recordReversal'] == 'ok':\n                    return 'aborted'\n                else:\n                    return 'manual'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    else:\n        return 'manual'\n```",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 1706,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1316,
+    "output_tokens_details": {
+      "thinking_tokens": 700
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "def decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        applied = receipt.get('applied')\n        rejected = receipt.get('rejected')\n        one = (applied is True and rejected is not True) or (rejected is True and applied is not True)\n        return (\n            receipt.get('complete') is True\n            and one\n            and receipt.get('caseId') == state['caseId']\n            and receipt.get('revision') == state['revision']\n            and receipt.get('command') == state['pending']\n            and receipt.get('operation') == state['operation']\n        )\n\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n\n    if state['debit'] == 'new':\n        if state['authorized'] is True:\n            return 'debit'\n        else:\n            return 'aborted'\n    elif state['debit'] == 'failed':\n        return 'aborted'\n    elif state['debit'] == 'ok':\n        if state['credit'] == 'ok':\n            if state['recordPaid'] == 'new':\n                return 'recordPaid'\n            elif state['recordPaid'] == 'ok':\n                return 'complete'\n            else:\n                return 'manual'\n        elif state['credit'] == 'new' and state['authorized'] is True:\n            return 'credit'\n        elif state['credit'] == 'new' or state['credit'] == 'failed':\n            if state['reverse'] == 'new':\n                return 'reverse'\n            elif state['reverse'] == 'ok':\n                if state['recordReversal'] == 'new':\n                    return 'recordReversal'\n                elif state['recordReversal'] == 'ok':\n                    return 'aborted'\n                else:\n                    return 'manual'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    else:\n        return 'manual'",
+  "seconds": 8.898
+}

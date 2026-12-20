@@ -1,0 +1,30 @@
+{
+  "task": "C2",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "def decide(state, proposal, receipt):\n    if receipt is None:\n        lane = state.get(\"lane\")\n        a = state.get(\"a\")\n        b = state.get(\"b\")\n        c = state.get(\"c\")\n        status = state.get(\"status\")\n        follow = state.get(\"follow\")\n        ticket = state.get(\"ticket\")\n        looked = state.get(\"looked\")\n        if state.get(\"closing\"):\n            if follow == \"committed\":\n                return ('complete', '', '')\n            elif status == \"failed\" or follow == \"released\":\n                return ('aborted', '', '')\n            else:\n                return ('manual', '', '')\n        if status == \"new\":\n            return ('reserve', '', '')\n        if status == \"pending\" or follow == \"pending\":\n            if not looked:\n                return ('lookup', '', '')\n            else:\n                return ('wait', '', '')\n        if status == \"ok\" and follow == \"new\":\n            if ticket == \"\":\n                return ('wait', '', '')\n            other = \"\"\n            if lane != \"A\" and a == \"ok\" and state.get(\"ticketA\") != \"\":\n                other = state.get(\"ticketA\")\n            elif lane != \"B\" and b == \"ok\" and state.get(\"ticketB\") != \"\":\n                other = state.get(\"ticketB\")\n            elif lane != \"C\" and c == \"ok\" and state.get(\"ticketC\") != \"\":\n                other = state.get(\"ticketC\")\n            if other != \"\":\n                return ('commit', ticket, other)\n            twofailed = False\n            if lane == \"A\":\n                twofailed = b == \"failed\" and c == \"failed\"\n            elif lane == \"B\":\n                twofailed = a == \"failed\" and c == \"failed\"\n            elif lane == \"C\":\n                twofailed = a == \"failed\" and b == \"failed\"\n            if twofailed:\n                return ('release', ticket, '')\n            return ('wait', '', '')\n        return ('wait', '', '')\n    if receipt.get(\"operation\") != proposal.get(\"operation\"):\n        return False\n    if receipt.get(\"batch\") != proposal.get(\"batch\"):\n        return False\n    if receipt.get(\"lane\") != proposal.get(\"lane\"):\n        return False\n    if receipt.get(\"command\") != proposal.get(\"command\"):\n        return False\n    if receipt.get(\"units\") != proposal.get(\"units\"):\n        return False\n    if receipt.get(\"parent\") != proposal.get(\"parent\"):\n        return False\n    if receipt.get(\"witness\") != proposal.get(\"witness\"):\n        return False\n    rr = receipt.get(\"revision\")\n    pr = proposal.get(\"revision\")\n    if rr == pr:\n        okrev = True\n    elif rr > pr and receipt.get(\"continuous\") == True and receipt.get(\"base\") == pr:\n        okrev = True\n    else:\n        okrev = False\n    if not okrev:\n        return False\n    if receipt.get(\"complete\") != True:\n        return False\n    applied = receipt.get(\"applied\")\n    rejected = receipt.get(\"rejected\")\n    if applied == rejected:\n        return False\n    cmd = proposal.get(\"command\")\n    t = receipt.get(\"ticket\")\n    if cmd == \"reserve\":\n        if applied == True:\n            return t != \"\"\n        else:\n            return t == \"\"\n    elif cmd == \"commit\" or cmd == \"release\":\n        return t == proposal.get(\"parent\")\n    else:\n        return False",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 2557,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 949,
+    "output_tokens_details": {
+      "thinking_tokens": 943
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 8.593
+}

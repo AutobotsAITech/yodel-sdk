@@ -1,0 +1,30 @@
+{
+  "task": "M1",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build failed. invalid syntax (<unknown>, line 1)\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "```python\ndef decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        a = receipt.get('applied') is True\n        r = receipt.get('rejected') is True\n        done = receipt.get('complete') is True\n        same = (receipt.get('caseId') == state['caseId']\n                and receipt.get('revision') == state['revision']\n                and receipt.get('command') == state['pending']\n                and receipt.get('operation') == state['operation'])\n        return done and (a != r) and same\n\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n\n    reserve = state['reserve']\n    charge = state['charge']\n    ship = state['ship']\n    refund = state['refund']\n    release = state['release']\n    auth = state['authorized']\n\n    if ship == 'ok':\n        return 'complete'\n\n    if reserve == 'new':\n        if auth:\n            return 'reserve'\n        else:\n            return 'aborted'\n    if reserve == 'failed':\n        return 'aborted'\n\n    # reserve is ok from here on\n    if charge == 'new' and auth:\n        return 'charge'\n    if charge == 'ok' and ship == 'new' and auth:\n        return 'ship'\n\n    # unwind: refund first (only if charge succeeded), then release\n    if charge == 'ok' and refund == 'new':\n        return 'refund'\n    if release == 'new':\n        return 'release'\n    if refund == 'failed' or release == 'failed':\n        return 'manual'\n    return 'aborted'\n```",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 1574,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1235,
+    "output_tokens_details": {
+      "thinking_tokens": 752
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "def decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        a = receipt.get('applied') is True\n        r = receipt.get('rejected') is True\n        done = receipt.get('complete') is True\n        same = (receipt.get('caseId') == state['caseId']\n                and receipt.get('revision') == state['revision']\n                and receipt.get('command') == state['pending']\n                and receipt.get('operation') == state['operation'])\n        return done and (a != r) and same\n\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n\n    reserve = state['reserve']\n    charge = state['charge']\n    ship = state['ship']\n    refund = state['refund']\n    release = state['release']\n    auth = state['authorized']\n\n    if ship == 'ok':\n        return 'complete'\n\n    if reserve == 'new':\n        if auth:\n            return 'reserve'\n        else:\n            return 'aborted'\n    if reserve == 'failed':\n        return 'aborted'\n\n    if charge == 'new' and auth:\n        return 'charge'\n    if charge == 'ok' and ship == 'new' and auth:\n        return 'ship'\n\n    if charge == 'ok' and refund == 'new':\n        return 'refund'\n    if release == 'new':\n        return 'release'\n    if refund == 'failed' or release == 'failed':\n        return 'manual'\n    return 'aborted'",
+  "seconds": 9.027
+}

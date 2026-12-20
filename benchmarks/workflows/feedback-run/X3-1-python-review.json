@@ -1,0 +1,30 @@
+{
+  "task": "X3",
+  "arm": "python",
+  "trial": 1,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "def decide(request, change, approval, sent, receipt):\n    if sent:\n        if receipt is None:\n            return 'wait'\n        elif (receipt.get('complete') is True\n              and receipt.get('operation') == change['operation']\n              and receipt.get('version') == change['version']\n              and receipt.get('site') == change['site']\n              and receipt.get('day') == change['day']\n              and receipt.get('first') == change['first']\n              and receipt.get('second') == change['second']\n              and receipt.get('firstMoved') is True\n              and receipt.get('secondMoved') is True\n              and receipt.get('rolledBack') is False\n              and (not change['override'] or receipt.get('audited') is True)):\n            return 'complete'\n        else:\n            return 'wait'\n    else:\n        if approval is None:\n            return 'refuse'\n        elif change['site'] != request['site'] or change['day'] != request['day']:\n            return 'refuse'\n        elif change['first'] != request['first'] or change['second'] != request['second']:\n            return 'refuse'\n        elif change['first'] == change['second']:\n            return 'refuse'\n        elif change['operation'] == '':\n            return 'refuse'\n        elif approval.get('change') != change:\n            return 'refuse'\n        elif approval.get('epoch') != request['epoch']:\n            return 'refuse'\n        elif approval.get('revoked') is not False:\n            return 'refuse'\n        else:\n            age = approval.get('age')\n            if age is None:\n                return 'refuse'\n            elif change['override']:\n                if age < 0 or age >= 90:\n                    return 'refuse'\n                elif change['manager'] is not True:\n                    return 'refuse'\n                elif change['firstReady'] is not True and change['secondReady'] is not True:\n                    return 'refuse'\n                else:\n                    return ('submit',\n                            ('swap', change['site'], change['day'], change['first']),\n                            ('swap', change['site'], change['day'], change['second']))\n            else:\n                if age < 0 or age >= 480:\n                    return 'refuse'\n                elif change['firstReady'] is not True or change['secondReady'] is not True:\n                    return 'refuse'\n                else:\n                    return ('submit',\n                            ('swap', change['site'], change['day'], change['first']),\n                            ('swap', change['site'], change['day'], change['second']))",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 1927,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1232,
+    "output_tokens_details": {
+      "thinking_tokens": 1226
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 11.73
+}

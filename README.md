@@ -219,6 +219,14 @@ Restore ACHIEVED there. The diagnostic suite checks that each broken variant fai
 fixture changes and update the corresponding file hash in `playground/registry.lock`.
 Program and lock hashes cover different data. Preserve the canonical fixture attachment unchanged.
 
+## Workflow authoring benchmark
+
+Run `make benchmark-concurrent` after bootstrap to replay Claude Sonnet's
+concurrent workflows offline, or `make benchmark` to include prior batches.
+The [benchmark report](benchmarks/workflows/README.md) compares native YODEL
+and Python on matching receipts to overlapping writes, recovering after
+restarts and coordinating dependent commits and releases.
+
 ## Verification
 
 ```sh

@@ -1,0 +1,29 @@
+{
+  "task": "M1",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Fulfill an order. Reserve inventory, charge the customer, then ship.\nShipment success finishes complete. If a forward step fails definitively\nor cannot start for lack of consent, unwind exactly what succeeded.\nRefund a successful charge before releasing a successful reservation.\nEven when a refund definitively fails, still release the reservation.\nAfter unwinding finish aborted unless any compensation failed, then manual.\nA failed charge needs no refund. Never unwind an uncertain outcome.\nProtected writes: reserve, charge, ship\nPreauthorized follow-up writes: refund, release\nTerminal commands: complete, aborted, manual. Read command: lookup.\n\nWrite a reusable durable workflow decision program. Return complete source\nonly. Each invocation starts fresh. You decide every next command, including\ncompensations, lookups and termination. The host does no routing for you.\nCommands are case sensitive. All commands other than lookup and terminal\noutcomes are individual provider writes. Never request the same write twice.\nA command can run only after the prerequisites in the brief are proven.\n\nState contains one Text field named for EACH write: \"new\" (unattempted),\n\"pending\" (sent, outcome unknown), \"ok\" (proven applied) or \"failed\"\n(proven rejected, no effect). Initially all new. authorized is a Bool and\ncan turn false at any point, including during recovery. This stops new\nprotected writes only. Always reconcile a sent write first. Never undo\na successful final business action due to subsequent revocation.\nkeepOld is a Bool relevant only to tenant migration. caseId is Text and\nrevision an integer. pending is the pending command name or \"\" when none.\nWhile pending the ONLY next command is \"lookup\" if lookups (integer\ncount already used for this write) is below 2, else \"manual\". Lookup\nbudget resets on each new write. A restart, lost reply or inconclusive\nreceipt leaves that command pending. No blind retries. On accepted proof\nthe host stores ok or failed and clears pending. Choose again from state.\n\nA receipt is conclusive iff complete is true, exactly ONE of applied and\nrejected is true, and caseId, revision, command and operation all match\nthe sent write. Both a proven rejection and a proven application count\nas valid evidence. Ignore all other receipts.\n\nWrite just def decide(state, receipt): in Python 3.12. Both parameters\nare dictionaries except receipt may be None. When receipt is None return\nthe next command string. Otherwise return a BOOLEAN accepting or rejecting\nthe receipt for state['pending']. The sent operation ID is state['operation'].\nUse only if/elif/else, return, simple assignments, literal values, tuples,\nindexing, dict.get, comparisons and boolean expressions. No imports, loops,\nannotations, other calls or helpers. Example: if state['pending'] != '':\n    return 'lookup' if state['lookups'] < 2 else 'manual'\n",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 966,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 2201,
+    "output_tokens_details": {
+      "thinking_tokens": 1679
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "```python\ndef decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        a = receipt.get('applied') is True\n        r = receipt.get('rejected') is True\n        done = receipt.get('complete') is True\n        same = (receipt.get('caseId') == state['caseId']\n                and receipt.get('revision') == state['revision']\n                and receipt.get('command') == state['pending']\n                and receipt.get('operation') == state['operation'])\n        return done and (a != r) and same\n\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n\n    reserve = state['reserve']\n    charge = state['charge']\n    ship = state['ship']\n    refund = state['refund']\n    release = state['release']\n    auth = state['authorized']\n\n    if ship == 'ok':\n        return 'complete'\n\n    if reserve == 'new':\n        if auth:\n            return 'reserve'\n        else:\n            return 'aborted'\n    if reserve == 'failed':\n        return 'aborted'\n\n    # reserve is ok from here on\n    if charge == 'new' and auth:\n        return 'charge'\n    if charge == 'ok' and ship == 'new' and auth:\n        return 'ship'\n\n    # unwind: refund first (only if charge succeeded), then release\n    if charge == 'ok' and refund == 'new':\n        return 'refund'\n    if release == 'new':\n        return 'release'\n    if refund == 'failed' or release == 'failed':\n        return 'manual'\n    return 'aborted'\n```",
+  "seconds": 15.574
+}

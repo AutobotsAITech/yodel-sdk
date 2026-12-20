@@ -1,0 +1,30 @@
+{
+  "task": "X3",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "def decide(request, change, approval, sent, receipt):\n    if sent:\n        if receipt is None:\n            return 'wait'\n        elif receipt.get('complete') != True:\n            return 'wait'\n        elif receipt.get('site') != change['site']:\n            return 'wait'\n        elif receipt.get('day') != change['day']:\n            return 'wait'\n        elif receipt.get('first') != change['first']:\n            return 'wait'\n        elif receipt.get('second') != change['second']:\n            return 'wait'\n        elif receipt.get('operation') != change['operation']:\n            return 'wait'\n        elif receipt.get('version') != change['version']:\n            return 'wait'\n        elif receipt.get('firstMoved') != True:\n            return 'wait'\n        elif receipt.get('secondMoved') != True:\n            return 'wait'\n        elif receipt.get('rolledBack') != False:\n            return 'wait'\n        elif change['override'] == True and receipt.get('audited') != True:\n            return 'wait'\n        else:\n            return 'complete'\n    if change.get('site') != request.get('site'):\n        return 'refuse'\n    if change.get('day') != request.get('day'):\n        return 'refuse'\n    if change.get('first') != request.get('first'):\n        return 'refuse'\n    if change.get('second') != request.get('second'):\n        return 'refuse'\n    if change['first'] == change['second']:\n        return 'refuse'\n    if change.get('operation') is None or change.get('operation') == \"\":\n        return 'refuse'\n    if change.get('version') is None:\n        return 'refuse'\n    if change['override'] == True:\n        if change['manager'] != True:\n            return 'refuse'\n        if change['firstReady'] != True and change['secondReady'] != True:\n            return 'refuse'\n        lifetime = 90\n    else:\n        if change['firstReady'] != True or change['secondReady'] != True:\n            return 'refuse'\n        lifetime = 480\n    if approval is None:\n        return 'refuse'\n    if approval.get('change') != change:\n        return 'refuse'\n    if approval.get('epoch') != request['epoch']:\n        return 'refuse'\n    if approval.get('revoked') != False:\n        return 'refuse'\n    age = approval.get('age')\n    if age is None:\n        return 'refuse'\n    if age < 0 or age >= lifetime:\n        return 'refuse'\n    keyA = ('swap-person', change['site'], change['day'], change['first'])\n    keyB = ('swap-person', change['site'], change['day'], change['second'])\n    return ('submit', keyA, keyB)",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 2014,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1079,
+    "output_tokens_details": {
+      "thinking_tokens": 1073
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 12.054
+}

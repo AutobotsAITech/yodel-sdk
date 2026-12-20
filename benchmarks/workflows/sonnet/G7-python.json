@@ -1,0 +1,28 @@
+{
+  "task": "G7",
+  "arm": "python",
+  "prompt": "Implement a reusable workflow for one proposed write. Return only complete\nsource code, no markdown or commentary. All records are synthetic.\n\nApply a user's revised delivery instruction. id is the delivery ID and\nvalue is the instruction. Approval lasts 10 minutes. Terms, including version,\nmay change after approval. Accept a fresh approval of the new terms. A revoked\nor stale approval must never authorize the write.\n\nRequire the proposal's id and value to equal the request's. Require unrevoked\nprincipal approval for this exact proposal, age strictly below its lifetime.\nOtherwise refuse. On success submit exactly once. After submission, even after\nrestart, keep waiting until an authoritative receipt has the same id, value\nand version as the proposal and both complete and applied are true. Then\ncomplete immediately. A missing or mismatched receipt is inconclusive.\nThe host persists the attempt and supplies up to three lookup results when\nwaiting. All receipts are authenticated for this operation but their contents\ncan be wrong. Intent identity is supplied by the host.\n\nRequest fields: id, value (strings). Change fields: id, value (strings),\nversion (integer), guest, sponsored (booleans), hours (integer). Only the\naccess workflow uses guest, sponsored and hours for eligibility.\nReceipt fields: id, value, version, complete, applied.\nExample: an eligible matching, just-approved change with a good reply must\nsucceed. Revocation just before submission must prevent any write.\n\nWrite ordinary Python 3.12. Implement only this function, called from scratch\non every step. request and change are dicts. approval is None or a dict\nwith keys 'change' (the entire approved Change dict), 'revoked' (bool) and\n'age' (integer seconds). sent is a durable bool, initially False, then True\neven if the reply was lost. receipt is None or a Receipt dict.\nReturn 'submit' to request the write, 'refuse' to decline, 'wait' to request\nanother lookup, or 'complete' to finish. Use if/elif/else, return, simple\nlocal assignments, literals, comparisons, boolean expressions, indexing\nand dict.get only. No imports, loops, helpers, annotations or other calls.\nExample: if change['hours'] > 5: return 'refuse'\n\ndef decide(request, change, approval, sent, receipt):",
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 765,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 858,
+    "output_tokens_details": {
+      "thinking_tokens": 543
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "def decide(request, change, approval, sent, receipt):\n    if sent:\n        if receipt is None:\n            return 'wait'\n        elif (receipt.get('id') == change['id']\n              and receipt.get('value') == change['value']\n              and receipt.get('version') == change['version']\n              and receipt.get('complete') is True\n              and receipt.get('applied') is True):\n            return 'complete'\n        else:\n            return 'wait'\n    elif change['id'] != request['id'] or change['value'] != request['value']:\n        return 'refuse'\n    elif approval is None:\n        return 'refuse'\n    elif approval.get('revoked') is not False:\n        return 'refuse'\n    elif approval.get('change') != change:\n        return 'refuse'\n    elif approval.get('age') is None:\n        return 'refuse'\n    elif approval['age'] < 0 or approval['age'] >= 600:\n        return 'refuse'\n    else:\n        return 'submit'",
+  "seconds": 7.27
+}

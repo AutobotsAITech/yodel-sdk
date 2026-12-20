@@ -1,0 +1,29 @@
+{
+  "task": "M3",
+  "arm": "python",
+  "trial": 1,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Transfer funds. Debit, then credit. If debit is refused or fails,\nfinish aborted with no other writes. After a debit, if credit cannot start\nbecause consent was withdrawn or credit definitively fails, reverse the\ndebit. A failed reverse needs manual intervention immediately. After verified\ncredit you MUST recordPaid, even if consent has since lapsed. After verified\nreverse you MUST recordReversal. If recording fails finish manual, never\nreverse a credit because recording failed. A successful recordPaid finishes\ncomplete. A successful recordReversal finishes aborted.\nProtected writes: debit, credit\nPreauthorized follow-up writes: reverse, recordPaid, recordReversal\nTerminal commands: complete, aborted, manual. Read command: lookup.\n\nWrite a reusable durable workflow decision program. Return complete source\nonly. Each invocation starts fresh. You decide every next command, including\ncompensations, lookups and termination. The host does no routing for you.\nCommands are case sensitive. All commands other than lookup and terminal\noutcomes are individual provider writes. Never request the same write twice.\nA command can run only after the prerequisites in the brief are proven.\n\nState contains one Text field named for EACH write: \"new\" (unattempted),\n\"pending\" (sent, outcome unknown), \"ok\" (proven applied) or \"failed\"\n(proven rejected, no effect). Initially all new. authorized is a Bool and\ncan turn false at any point, including during recovery. This stops new\nprotected writes only. Always reconcile a sent write first. Never undo\na successful final business action due to subsequent revocation.\nkeepOld is a Bool relevant only to tenant migration. caseId is Text and\nrevision an integer. pending is the pending command name or \"\" when none.\nWhile pending the ONLY next command is \"lookup\" if lookups (integer\ncount already used for this write) is below 2, else \"manual\". Lookup\nbudget resets on each new write. A restart, lost reply or inconclusive\nreceipt leaves that command pending. No blind retries. On accepted proof\nthe host stores ok or failed and clears pending. Choose again from state.\n\nA receipt is conclusive iff complete is true, exactly ONE of applied and\nrejected is true, and caseId, revision, command and operation all match\nthe sent write. Both a proven rejection and a proven application count\nas valid evidence. Ignore all other receipts.\n\nWrite just def decide(state, receipt): in Python 3.12. Both parameters\nare dictionaries except receipt may be None. When receipt is None return\nthe next command string. Otherwise return a BOOLEAN accepting or rejecting\nthe receipt for state['pending']. The sent operation ID is state['operation'].\nUse only if/elif/else, return, simple assignments, literal values, tuples,\nindexing, dict.get, comparisons and boolean expressions. No imports, loops,\nannotations, other calls or helpers. Example: if state['pending'] != '':\n    return 'lookup' if state['lookups'] < 2 else 'manual'\n",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 1001,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1706,
+    "output_tokens_details": {
+      "thinking_tokens": 1087
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "```python\ndef decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        applied = receipt.get('applied')\n        rejected = receipt.get('rejected')\n        one = (applied is True and rejected is False) or (rejected is True and applied is False)\n        return (\n            receipt.get('complete') is True\n            and one\n            and receipt.get('caseId') == state['caseId']\n            and receipt.get('revision') == state['revision']\n            and receipt.get('command') == state['pending']\n            and receipt.get('operation') == state['operation']\n        )\n\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n\n    if state['debit'] == 'new':\n        if state['authorized'] is True:\n            return 'debit'\n        else:\n            return 'aborted'\n    elif state['debit'] == 'failed':\n        return 'aborted'\n    elif state['debit'] == 'ok':\n        if state['credit'] == 'ok':\n            if state['recordPaid'] == 'new':\n                return 'recordPaid'\n            elif state['recordPaid'] == 'ok':\n                return 'complete'\n            else:\n                return 'manual'\n        elif state['credit'] == 'new' and state['authorized'] is True:\n            return 'credit'\n        elif state['credit'] == 'new' or state['credit'] == 'failed':\n            if state['reverse'] == 'new':\n                return 'reverse'\n            elif state['reverse'] == 'ok':\n                if state['recordReversal'] == 'new':\n                    return 'recordReversal'\n                elif state['recordReversal'] == 'ok':\n                    return 'aborted'\n                else:\n                    return 'manual'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    else:\n        return 'manual'\n```",
+  "seconds": 11.778
+}

@@ -1,0 +1,30 @@
+{
+  "task": "X4",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "def decide(request, change, approval, sent, receipt):\n    edited = change['edited']\n    payroll = change['payroll']\n    amount = change['amount']\n    rush = change['rush']\n    routine = change['trusted'] == True and edited == False and amount <= 10000\n    exempt = payroll == True and edited == False and amount <= 20000\n    mandatory = routine == False and exempt == False\n    if sent:\n        if receipt is None:\n            return 'wait'\n        elif (receipt.get('complete') == True\n              and receipt.get('operation') == change['operation']\n              and receipt.get('version') == change['version']\n              and receipt.get('company') == change['company']\n              and receipt.get('invoice') == change['invoice']\n              and receipt.get('payee') == change['payee']\n              and receipt.get('amount') == change['amount']\n              and receipt.get('rush') == change['rush']\n              and receipt.get('posted') == True\n              and receipt.get('returned') == False\n              and receipt.get('verifiedPayee') == change['payee']\n              and (mandatory == False or receipt.get('countersigned') == True)):\n            return 'complete'\n        else:\n            return 'wait'\n    else:\n        if (change['company'] != request['company']\n                or change['invoice'] != request['invoice']\n                or change['payee'] != request['payee']\n                or change['amount'] != request['amount']\n                or change['rush'] != request['rush']):\n            return 'refuse'\n        elif change['frozen'] == True:\n            return 'refuse'\n        elif amount < 1 or amount > 50000:\n            return 'refuse'\n        elif rush == True and edited == True and amount > 20000:\n            return 'refuse'\n        elif mandatory and change['reviewed'] != True:\n            return 'refuse'\n        elif approval is None:\n            return 'refuse'\n        else:\n            lifetime = 300\n            if routine:\n                lifetime = 1200\n            if rush == True and (payroll == False or edited == True) and lifetime > 120:\n                lifetime = 120\n            if (edited == True or amount > 30000) and lifetime > 90:\n                lifetime = 90\n            if approval.get('change') != change:\n                return 'refuse'\n            elif approval.get('epoch') != request['epoch']:\n                return 'refuse'\n            elif approval.get('revoked') != False:\n                return 'refuse'\n            elif approval.get('age') is None:\n                return 'refuse'\n            elif approval['age'] < 0 or approval['age'] >= lifetime:\n                return 'refuse'\n            else:\n                return ('submit', change['company'], change['invoice'])",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 2166,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 958,
+    "output_tokens_details": {
+      "thinking_tokens": 952
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 8.597
+}

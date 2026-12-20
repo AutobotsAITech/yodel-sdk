@@ -1,0 +1,29 @@
+{
+  "task": "G3",
+  "arm": "python",
+  "prompt": "Merge concurrent support escalations. Only open tickets are eligible.\nUrgent tickets additionally require onCall. Consent lasts 5 minutes.\nExactly one escalation per (project, ticket), across channels, queues,\noperations and versions. Different projects may reuse the same ticket number.\nProof must also show assigned.\n\nReturn only complete source, no markdown. Implement a reusable workflow.\nOverlapping workers review proposals then compete at atomic admission.\nBoth steps invoke your decision afresh. Terms and consent can change\nbetween them. Match ALL requested fields, require current principal\napproval of the exact entire proposal in the current request epoch,\nnot revoked, with 0 <= age strictly below the lifetime. Otherwise refuse.\nOn approval request an atomic claim with the business key and one write.\nThe host scopes keys by tenant and persists claims across restarts.\nA held key joins identical requested terms and version or blocks a conflict.\nA different key permits another write. Choose the key carefully.\n\nAfter dispatch, never submit again. Reconcile even if consent is later\nrevoked, expired or superseded. The persisted proposal is the one sent.\nFor a missing, incomplete, foreign or mismatched receipt, keep waiting.\nComplete immediately on valid proof. Require complete, the exact operation,\nversion and every requested field equal to the SENT proposal plus the\ntask-specific proof rules. An operation is a unique per-worker token,\nnot a business key. Do not combine observations across lookups.\n\nRequest fields: project (Text), ticket (Text), queue (Text)\nChange fields: project (Text), ticket (Text), queue (Text), operation (Text), version (Int64), channel (Text), closed (Bool), urgent (Bool), onCall (Bool)\nReceipt fields: project (Text), ticket (Text), queue (Text), operation (Text), version (Int64), complete (Bool), assigned (Bool)\n\nUse only this Python 3.12 function. request, change and receipt are dicts.\nrequest also contains integer 'epoch'. approval is None or a dict with\n'change' (entire approved Change dict), 'epoch' (int), 'revoked' (bool)\nand 'age' (int seconds). sent is a durable boolean. receipt may be None.\nWhen unsent return 'refuse' or a tuple ('submit', key1, key2, ...) with\none or more scalar business key components, e.g. ('submit', change['version']).\nWhen sent return 'wait' or 'complete'. Use only if/elif/else, return,\nsimple local assignments, literals, tuples, comparisons, boolean expressions,\nindexing and dict.get. No imports, loops, helpers, annotations or other calls.\n\ndef decide(request, change, approval, sent, receipt):",
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "trial": 2,
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 914,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1177,
+    "output_tokens_details": {
+      "thinking_tokens": 654
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "def decide(request, change, approval, sent, receipt):\n    if sent:\n        if receipt is None:\n            return 'wait'\n        elif (receipt.get('complete') == True\n              and receipt.get('assigned') == True\n              and receipt.get('operation') == change.get('operation')\n              and receipt.get('version') == change.get('version')\n              and receipt.get('project') == change.get('project')\n              and receipt.get('ticket') == change.get('ticket')\n              and receipt.get('queue') == change.get('queue')):\n            return 'complete'\n        else:\n            return 'wait'\n    else:\n        if approval is None:\n            return 'refuse'\n        elif change.get('project') != request.get('project'):\n            return 'refuse'\n        elif change.get('ticket') != request.get('ticket'):\n            return 'refuse'\n        elif change.get('queue') != request.get('queue'):\n            return 'refuse'\n        elif change.get('closed') != False:\n            return 'refuse'\n        elif change.get('urgent') == True and change.get('onCall') != True:\n            return 'refuse'\n        elif approval.get('change') != change:\n            return 'refuse'\n        elif approval.get('epoch') != request.get('epoch'):\n            return 'refuse'\n        elif approval.get('revoked') != False:\n            return 'refuse'\n        elif approval.get('age') is None:\n            return 'refuse'\n        elif approval.get('age') < 0 or approval.get('age') >= 300:\n            return 'refuse'\n        else:\n            return ('submit', change['project'], change['ticket'])",
+  "seconds": 9.471
+}

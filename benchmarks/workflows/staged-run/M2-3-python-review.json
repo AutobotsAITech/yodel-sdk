@@ -1,0 +1,30 @@
+{
+  "task": "M2",
+  "arm": "python",
+  "trial": 3,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build failed. invalid syntax (<unknown>, line 1)\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "```python\ndef decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        return (receipt.get('complete') is True\n                and ((receipt.get('applied') is True and receipt.get('rejected') is not True)\n                     or (receipt.get('rejected') is True and receipt.get('applied') is not True))\n                and receipt.get('caseId') == state['caseId']\n                and receipt.get('revision') == state['revision']\n                and receipt.get('command') == state['pending']\n                and receipt.get('operation') == state['operation'])\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n    if state['cutover'] == 'ok':\n        if state['publish'] == 'new':\n            return 'publish'\n        elif state['publish'] == 'ok':\n            if state['keepOld'] is True:\n                return 'complete'\n            elif state['retire'] == 'new':\n                return 'retire'\n            elif state['retire'] == 'ok':\n                return 'complete'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    elif state['copy'] == 'ok':\n        if state['cutover'] == 'new' and state['authorized'] is True:\n            return 'cutover'\n        elif state['cutover'] == 'new' or state['cutover'] == 'failed':\n            if state['discard'] == 'new':\n                return 'discard'\n            elif state['discard'] == 'ok':\n                return 'aborted'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    elif state['copy'] == 'new':\n        if state['authorized'] is True:\n            return 'copy'\n        else:\n            return 'aborted'\n    elif state['copy'] == 'failed':\n        return 'aborted'\n    else:\n        return 'manual'\n```",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 1678,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1223,
+    "output_tokens_details": {
+      "thinking_tokens": 610
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "def decide(state, receipt):\n    if receipt is not None:\n        if state['pending'] == '':\n            return False\n        return (receipt.get('complete') is True\n                and ((receipt.get('applied') is True and receipt.get('rejected') is not True)\n                     or (receipt.get('rejected') is True and receipt.get('applied') is not True))\n                and receipt.get('caseId') == state['caseId']\n                and receipt.get('revision') == state['revision']\n                and receipt.get('command') == state['pending']\n                and receipt.get('operation') == state['operation'])\n    if state['pending'] != '':\n        return 'lookup' if state['lookups'] < 2 else 'manual'\n    if state['cutover'] == 'ok':\n        if state['publish'] == 'new':\n            return 'publish'\n        elif state['publish'] == 'ok':\n            if state['keepOld'] is True:\n                return 'complete'\n            elif state['retire'] == 'new':\n                return 'retire'\n            elif state['retire'] == 'ok':\n                return 'complete'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    elif state['copy'] == 'ok':\n        if state['cutover'] == 'new' and state['authorized'] is True:\n            return 'cutover'\n        elif state['cutover'] == 'new' or state['cutover'] == 'failed':\n            if state['discard'] == 'new':\n                return 'discard'\n            elif state['discard'] == 'ok':\n                return 'aborted'\n            else:\n                return 'manual'\n        else:\n            return 'manual'\n    elif state['copy'] == 'new':\n        if state['authorized'] is True:\n            return 'copy'\n        else:\n            return 'aborted'\n    elif state['copy'] == 'failed':\n        return 'aborted'\n    else:\n        return 'manual'",
+  "seconds": 7.683
+}

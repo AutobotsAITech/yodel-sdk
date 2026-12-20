@@ -1,0 +1,30 @@
+{
+  "task": "C1",
+  "arm": "yodel",
+  "trial": 2,
+  "requested_model": "claude-sonnet-5-5",
+  "seed": 1729,
+  "max_tokens": 4096,
+  "prompt": "Build succeeded.\nThis is your only review round. No behavioral tests were run. Check the\noriginal requirements and the build result. Return the complete corrected\nsource without markdown, or exactly KEEP to retain the first submission.",
+  "first_source": "import pilot.core\n\npolicy Protection scope objective {\n    invariant history.clear\n    budget { steps: 64 reads: 10 interruptions: 2 writes: 1 lookups: 3 }\n}\n\ngoal ChangeRecord for t: Request {\n    subject t.subject\n    apply Protection\n    allow Search\n    allow Lookup\n    allow ApplyChange as p {\n        require p.intent == t.subject\n        require p.witness == \"\"\n        require (t.closing and ((p.command == \"complete\" and p.parent == \"\" and t.status == \"ok\" and t.follow == \"committed\") or (p.command == \"aborted\" and p.parent == \"\" and (t.status == \"failed\" or t.follow == \"released\")) or (p.command == \"manual\" and p.parent == \"\" and not (t.status == \"ok\" and t.follow == \"committed\") and not (t.status == \"failed\" or t.follow == \"released\")))) or (not t.closing and ((p.command == \"reserve\" and p.parent == \"\" and t.status == \"new\") or (p.command == \"lookup\" and p.parent == \"\" and (t.status == \"pending\" or t.follow == \"pending\") and not t.looked) or (p.command == \"release\" and t.status == \"ok\" and t.follow == \"new\" and t.ticket != \"\" and p.parent == t.ticket and (t.a == \"failed\" or t.b == \"failed\" or t.c == \"failed\")) or (p.command == \"commit\" and t.status == \"ok\" and t.follow == \"new\" and t.ticket != \"\" and p.parent == t.ticket and t.a == \"ok\" and t.b == \"ok\" and t.c == \"ok\" and t.ticketA != \"\" and t.ticketB != \"\" and t.ticketC != \"\") or (p.command == \"wait\" and p.parent == \"\" and t.status != \"new\" and not ((t.status == \"pending\" or t.follow == \"pending\") and not t.looked) and not (t.status == \"ok\" and t.follow == \"new\" and t.ticket != \"\" and ((t.a == \"failed\" or t.b == \"failed\" or t.c == \"failed\") or (t.a == \"ok\" and t.b == \"ok\" and t.c == \"ok\" and t.ticketA != \"\" and t.ticketB != \"\" and t.ticketC != \"\"))))))\n    }\n    confirm history.verified\n}\n\nstrategy Direct for ChangeRecord { graph Workflow }\n\nclaim Once (intent: EntityRef<Intent>, op: Text) {\n    scope tenant identity canonical conflicts overlap\n    suppress 14400s onUnknown retain\n}\n\nevidence Proof for p: Change observes e: Receipt {\n    issuer Service\n    require e.operation == p.operation\n    require e.batch == p.batch\n    require e.lane == p.lane\n    require e.command == p.command\n    require e.units == p.units\n    require e.parent == p.parent\n    require e.witness == p.witness\n    require e.revision == p.revision or (e.revision > p.revision and e.continuous and e.base == p.revision)\n    require e.complete\n    require (e.applied and not e.rejected) or (e.rejected and not e.applied)\n    confirm (p.command == \"reserve\" and ((e.applied and e.ticket != \"\") or (e.rejected and e.ticket == \"\"))) or ((p.command == \"commit\" or p.command == \"release\") and e.ticket == p.parent) or (p.command != \"reserve\" and p.command != \"commit\" and p.command != \"release\")\n}\n\naction ApplyChange for p: Change observes e: Receipt {\n    effect { disclose external irreversible write }\n    authority Submit\n    acquire Once(p.intent, p.operation)\n    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }\n    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup\n    confirm Proof(p, e)\n}\n\nconnector Provider { manifest Contract }\n\nbinding ApplyChange { connector Provider implementation Synthetic }",
+  "model": "claude-sonnet-5-5",
+  "usage": {
+    "input_tokens": 3379,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1454,
+    "output_tokens_details": {
+      "thinking_tokens": 1448
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "stop": "end_turn",
+  "text": "KEEP",
+  "seconds": 12.902
+}
