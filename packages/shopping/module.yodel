@@ -1,0 +1,70 @@
+import shopping.core
+
+policy Protection scope objective {
+    invariant history.clear
+    invariant history.complete
+    budget {
+        elapsedSeconds: 7200 activeSeconds: 300 steps: 64 reads: 40
+        interruptions: 2 writes: 1 disclosures: 1 contacts: 1
+        clarifications: 1 replans: 0 tokens: 0 inferenceCost: $0
+        lookups: 3 refreshes: 1 candidateChecks: 2 updates: 16
+    }
+}
+
+goal BuyHeadphones for t: PurchaseRequest {
+    subject t.subject
+    apply Protection
+    allow Search
+    allow Lookup
+    allow Checkout as p {
+        require p.intent == t.subject
+        track p.seller
+        track p.item
+        track p.quote
+        track p.stock
+        require p.newItem
+        require p.approved
+        require p.inStock
+        require p.noiseCanceling
+        require p.quantity == 1
+        require p.total <= $300
+        prefer p.brand in ["Sony","Bose"]
+    }
+    confirm history.verified
+}
+
+strategy Direct for BuyHeadphones { graph Workflow }
+
+claim Once (intent: EntityRef<Intent>) {
+    scope tenant identity canonical conflicts overlap
+    suppress 7200s onUnknown retain
+}
+
+fact Current for intent: EntityRef<Intent> returns DeliveredPrice from Catalog
+
+evidence Proof for p: DeliveredPrice observes e: AcceptedOrder {
+    issuer Merchant
+    require e.intent == p.intent
+    require e.version == p.version
+    require e.id == p.id
+    require e.complete and e.unique
+    confirm e.accepted and e.commitment == p.total and e.quantity == 1
+}
+
+action Checkout for p: DeliveredPrice observes e: AcceptedOrder {
+    effect { commit disclose external irreversible write }
+    authority Submit
+    require fresh(Current(p.intent), 60m)
+    approval Principal when p.total > $250 {
+        bind p.id bind p.version bind p.seller bind p.item bind p.quote bind p.stock bind p.brand bind p.newItem bind p.approved bind p.inStock bind p.noiseCanceling bind p.quantity bind p.price bind p.tax bind p.shipping bind p.total
+        expires 30m uses 1
+    }
+    acquire Once(p.intent)
+    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
+    confirm Proof(p, e)
+}
+
+connector Provider { manifest Contract }
+
+binding Checkout { connector Provider implementation Synthetic }

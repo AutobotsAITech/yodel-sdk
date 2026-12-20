@@ -1,0 +1,5 @@
+{
+  "business": "simulated-listing-42-vendor",
+  "channels": ["signed-message", "vendor-portal"],
+  "limits": {"contacts": "2", "writes": "2", "disclosures": "2", "reads": "4", "steps": "6"}
+}

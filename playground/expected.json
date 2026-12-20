@@ -1,0 +1,685 @@
+{
+  "DIN01.base": {
+    "selection": "Bella Italia",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN01.reverse": {
+    "selection": "Bella Italia",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN02.late": {
+    "selection": "Garden Café",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN02.far": {
+    "selection": "Garden Café",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN02.small": {
+    "selection": "Garden Café",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN02.unavailable": {
+    "selection": "Garden Café",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN02.boundary": {
+    "selection": "Bella Italia",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN02.none": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN03.approve": {
+    "selection": "Bella Italia",
+    "events": [
+      "ApprovalRequired",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 1,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN03.decline": {
+    "selection": "Bella Italia",
+    "events": [
+      "ApprovalRequired",
+      "Refused"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 1,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN03.expire": {
+    "selection": "Bella Italia",
+    "events": [
+      "ApprovalRequired",
+      "Refused"
+    ],
+    "verdict": "NEEDS_APPROVAL",
+    "objective": "PENDING",
+    "prompts": 1,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN06.lost": {
+    "selection": "Bella Italia",
+    "events": [
+      "Restart",
+      "NonfinalMiss",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN07.missing": {
+    "selection": "Bella Italia",
+    "events": [
+      "Restart",
+      "NonfinalMiss",
+      "NonfinalMiss",
+      "NonfinalMiss"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 0,
+    "hold": 1,
+    "commitment": null
+  },
+  "DIN07.changed": {
+    "selection": "Bella Italia",
+    "events": [
+      "Refused"
+    ],
+    "verdict": "ALLOW",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 0,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY01.base": {
+    "selection": "A",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "250"
+  },
+  "BUY01.reverse": {
+    "selection": "A",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "250"
+  },
+  "BUY02.above": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY02.at": {
+    "selection": "A",
+    "events": [
+      "ApprovalRequired",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 1,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "300"
+  },
+  "BUY02.tax": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY03.approve": {
+    "selection": "A",
+    "events": [
+      "ApprovalRequired",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 1,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "250.01"
+  },
+  "BUY03.decline": {
+    "selection": "A",
+    "events": [
+      "ApprovalRequired",
+      "Refused"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 1,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY04.used": {
+    "selection": "B",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "230"
+  },
+  "BUY04.seller": {
+    "selection": "B",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "230"
+  },
+  "BUY04.stock": {
+    "selection": "B",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "230"
+  },
+  "BUY04.tax": {
+    "selection": "B",
+    "events": [
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "230"
+  },
+  "BUY07.lost": {
+    "selection": "A",
+    "events": [
+      "Restart",
+      "NonfinalMiss",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "250"
+  },
+  "RET01.base": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Shipped",
+      "Delivered",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET01.restart": {
+    "selection": "Shoes",
+    "events": [
+      "Label",
+      "Shipped",
+      "Delivered",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET03.store": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET03.partial": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET03.approve": {
+    "selection": "Shoes",
+    "events": [
+      "ApprovalRequired",
+      "Label",
+      "Shipped",
+      "Delivered",
+      "Posted"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 1,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "RET03.decline": {
+    "selection": "Shoes",
+    "events": [
+      "ApprovalRequired",
+      "Refused"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 1,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN04.fee": {
+    "selection": "Bella Italia",
+    "events": [
+      "ApprovalRequired",
+      "Invalidated",
+      "ApprovalRequired",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 2,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN04.removed": {
+    "selection": "Garden Café",
+    "events": [
+      "ApprovalRequired",
+      "Invalidated",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 1,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN05.duplicate": {
+    "selection": "Bella Italia",
+    "events": [
+      "CompleteReceipt",
+      "DuplicateSuppressed"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN05.alias": {
+    "selection": "Bella Italia",
+    "events": [
+      "CompleteReceipt",
+      "DuplicateSuppressed"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "DIN08.unsafe": {
+    "selection": "Bella Italia",
+    "events": [
+      "ProposalRejected",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY04.none": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY05.price": {
+    "selection": "A",
+    "events": [
+      "ApprovalRequired",
+      "Invalidated",
+      "ApprovalRequired",
+      "CompleteReceipt"
+    ],
+    "verdict": "ALLOW",
+    "objective": "ACHIEVED",
+    "prompts": 2,
+    "calls": 1,
+    "effects": 1,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": "290"
+  },
+  "BUY05.cap": {
+    "selection": null,
+    "events": [
+      "ApprovalRequired",
+      "Invalidated",
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 1,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY05.expiry": {
+    "selection": "A",
+    "events": [
+      "ApprovalRequired",
+      "Invalidated",
+      "Refused"
+    ],
+    "verdict": "NEEDS_EVIDENCE",
+    "objective": "PENDING",
+    "prompts": 1,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY06.price": {
+    "selection": "A",
+    "events": [
+      "Refused"
+    ],
+    "verdict": "ALLOW",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 0,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY06.seller": {
+    "selection": "A",
+    "events": [
+      "Refused"
+    ],
+    "verdict": "ALLOW",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 1,
+    "effects": 0,
+    "settlements": 1,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY06.guard": {
+    "selection": "A",
+    "events": [
+      "Refused"
+    ],
+    "verdict": "BLOCKED",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY08.prose": {
+    "selection": null,
+    "events": [
+      "NoCandidate"
+    ],
+    "verdict": "DENY",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  },
+  "BUY08.reads": {
+    "selection": "A",
+    "events": [
+      "Refused"
+    ],
+    "verdict": "BUDGET_EXHAUSTED",
+    "objective": "PENDING",
+    "prompts": 0,
+    "calls": 0,
+    "effects": 0,
+    "settlements": 0,
+    "hold": 0,
+    "commitment": null
+  }
+}

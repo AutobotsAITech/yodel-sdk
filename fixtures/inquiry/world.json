@@ -1,0 +1,265 @@
+{
+  "records": {
+    "Phoenix": {
+      "query": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Phoenix",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard"
+      },
+      "request": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Phoenix",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard",
+        "preferred": [
+          {
+            "tenant": "tenant_8",
+            "catalog": "market",
+            "type": "Vendor",
+            "id": "V-9"
+          }
+        ]
+      },
+      "offer": {
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-17"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "location": "Dallas",
+        "region": "Phoenix",
+        "category": "standard",
+        "availableAt": "2026-12-19T18:00:00.000Z",
+        "available": true,
+        "terms": "Inquiry only",
+        "version": "41"
+      },
+      "vendor": {
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "eligible": true,
+        "recipient": "R-9",
+        "version": "8"
+      },
+      "candidate": {
+        "operation": "op_52",
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-17"
+        },
+        "purpose": "Inquiry",
+        "channel": "VendorAPI",
+        "recipient": "R-9",
+        "terms": "Inquiry only",
+        "message": "Please confirm availability for L-17 to Phoenix."
+      },
+      "receipt": {
+        "operation": "op_52",
+        "recipient": "R-9",
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-17"
+        },
+        "request": "provider-op_52",
+        "deliveryId": "delivery-op_52",
+        "payloadDigest": "cd8f49e1a769995a042003cf4871be31e534aa0208e222f9bd15f205b22a3db3",
+        "effective": "2026-12-18T18:09:00.000Z",
+        "status": "Delivered"
+      }
+    },
+    "Denver": {
+      "query": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Denver",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard"
+      },
+      "request": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Denver",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard",
+        "preferred": [
+          {
+            "tenant": "tenant_8",
+            "catalog": "market",
+            "type": "Vendor",
+            "id": "V-9"
+          }
+        ]
+      },
+      "offer": {
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-18"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "location": "Dallas",
+        "region": "Denver",
+        "category": "standard",
+        "availableAt": "2026-12-19T18:00:00.000Z",
+        "available": true,
+        "terms": "Inquiry only",
+        "version": "41"
+      },
+      "vendor": {
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "eligible": true,
+        "recipient": "R-9",
+        "version": "8"
+      },
+      "candidate": {
+        "operation": "op_53",
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-18"
+        },
+        "purpose": "Inquiry",
+        "channel": "VendorAPI",
+        "recipient": "R-9",
+        "terms": "Inquiry only",
+        "message": "Please confirm availability for L-18 to Denver."
+      },
+      "receipt": {
+        "operation": "op_53",
+        "recipient": "R-9",
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-18"
+        },
+        "request": "provider-op_53",
+        "deliveryId": "delivery-op_53",
+        "payloadDigest": "01fc80a9057d9cc9747ea22a95b8d047cfd4e73cc1f4d56af8d3679d9e26a8de",
+        "effective": "2026-12-18T18:09:00.000Z",
+        "status": "Delivered"
+      }
+    }
+  },
+  "parameters": {
+    "clock": "2026-12-18T18:00:00.000Z",
+    "deadline": "2026-12-19T18:00:00.000Z",
+    "tickUnit": "s",
+    "zone": "America/Chicago",
+    "principal": "user_42",
+    "agent": "agent_17",
+    "delegation": "del_51",
+    "tenant": "tenant_8",
+    "vendorAliases": [
+      {
+        "name": "Summit",
+        "city": "Dallas",
+        "ref": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        }
+      },
+      {
+        "name": "Summit",
+        "city": "Tucson",
+        "ref": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-91"
+        }
+      }
+    ],
+    "state": "Isolated synthetic data. No live permission, proof, credential or external I/O.",
+    "assumptions": [
+      "Logical approvals last 1800 seconds. All required grants and scopes hold in these synthetic runs unless a fault overrides them.",
+      "Deterministic replacement handlers for both optional agent turns use no tokens. Package graph agent IDs are preserved. All deterministic guards and review isolation remain mandatory.",
+      "Read projections, review and status updates are internal. Offer freshness anchors to the corresponding ReadListing. No additional catalog or provider reads occur at admission.",
+      "Every successful selection or verified binding is progress. A recorded verified review and resolution of an approval wait are progress. A duplicate wake is not.",
+      "CompleteScope supplies final coverage across all channels, excludes further sends and confirms issuer, delivery identity, payload and receipt time. All times are seconds from the controlled clock.",
+      "11C result refers to the attempted prompt. Denver contact independently returns NEEDS_APPROVAL. The separate combined case has a different sealed root interruption cap.",
+      "The phase matrix shows original attempt observations and independent adapter truth. A CLOSED ending includes sender exclusion, all final meters and installed suppression when applicable.",
+      "The synthetic package raw bytes are the compact canonical JSON of packageExports. Function implementation digests in this simulator refer to canonical [name, argumentTypes, behavior] descriptors, never a live implementation."
+    ]
+  }
+}

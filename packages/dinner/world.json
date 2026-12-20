@@ -1,0 +1,30 @@
+{
+  "subject": "D17",
+  "deadline": 14400,
+  "offers": [
+    {
+      "id": "Bella Italia",
+      "restaurant": "Bella",
+      "slot": "1930",
+      "seats": 4,
+      "slotTime": "2027-01-09T03:30:00.000Z",
+      "miles": "3",
+      "italian": true,
+      "outdoor": true,
+      "available": true,
+      "fee": 2500
+    },
+    {
+      "id": "Garden Café",
+      "restaurant": "Garden",
+      "slot": "1915",
+      "seats": 4,
+      "slotTime": "2027-01-09T03:15:00.000Z",
+      "miles": "5",
+      "italian": false,
+      "outdoor": true,
+      "available": true,
+      "fee": 0
+    }
+  ]
+}

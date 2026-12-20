@@ -1,0 +1,27 @@
+name: Offline and sandbox gates
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  milestones:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.5.17
+      - run: make bootstrap
+      - run: sudo apt-get update && sudo apt-get install -y postgresql
+      - run: make verify M=0.5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulation-evidence
+          path: |
+            artifacts/0.3
+            artifacts/0.5

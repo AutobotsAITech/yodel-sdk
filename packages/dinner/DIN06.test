@@ -1,0 +1,15 @@
+test DIN06 for ReserveDinner {
+    given DIN06Snapshot
+    inject DropReply at ProviderAccepted
+    inject RestartWorker at BeforeLossObservationCommit
+    run DIN06Events
+    at NonfinalMiss expect {
+        activeHolds == 1
+        outboundAttempts == 1
+        objective == PENDING
+    }
+    at CompleteReceipt expect {
+        settlements == 1
+        objective == ACHIEVED
+    }
+}

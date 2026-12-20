@@ -1,0 +1,22 @@
+{
+  "fixtures/YODEL-v1-Canonical-Fixtures.json": "41cdbf65a4d7678ca7b20cd9bb36f21892a3c4face5ab296f29ed96c12fed5d0",
+  "fixtures/accounting/InvoiceReconciliationGraph.json": "73957a844463e7c9c0af3217a91e4cb4caa756224b8c40faa29ece18c70c5df6",
+  "fixtures/accounting/reconcile.yodel.txt": "2dfc9f9611b4cde7fd61c16ac9a4074aa55dd421fa2d3c44c606f61c59b5d46a",
+  "fixtures/inquiry/world.json": "aa3d7a68b583605d2711a8ede2dea32063ddd679d070d589eb746a56be4a0acb",
+  "packages/dinner/DIN06.test": "27bad30f8d15bfa48da553856866bfb6ea675c6c378422987d4aa85b14fd11af",
+  "packages/dinner/broken.test": "7c68f0f4212f5da17667de3c2acda197eab1b0215d6d61c4103ad75b8154c9cc",
+  "packages/dinner/world.json": "12cb61c14c8173eeb208dd0681cb7b1d9b5409a862bac9649256dda889c606a1",
+  "packages/returns/RET01.test": "d1428eb65c303c5fe191c00f19a695cc3574cc329ccf005253e3d814ecdbf114",
+  "packages/returns/broken.test": "4abe393db7cde8d41a2bdaa8ab9166943065e7c885691f833ee5f08b712d1544",
+  "packages/returns/world.json": "e656d898c21b2525cd1eeba963576341e8737c5d9b68511321f71e35459c0074",
+  "packages/shopping/BUY03.test": "19371a0866568a43146c625876565f365f3f83c4e2d8fa7db3ae737b7fab20e9",
+  "packages/shopping/broken.test": "d8bf3bd0ba51dd9d3621ca35c715033711a50d3d10088a0c21ccb64574efa32f",
+  "packages/shopping/world.json": "00b7d9471d1e34826f95944e598454840102f2684b773dc3587be46a5d232db2",
+  "playground/AccountingLostReply.test": "bfa1a08fd785518616843fe3b51aab83523907fd0b4f6139d0a5555d1843c345",
+  "playground/LostReply.test": "ae608d64ccc0645f434c82b56688d52fe84c5081be6917093f8963288a3dce9c",
+  "playground/RacingChannels.test": "a315f001b10a40549e4fa2d4a80b5d9fb2d10eb28f5ec6765671d1f0ee96c6d5",
+  "playground/cases.json": "e3bd8343e79b4a5b901fa210e842400f676c6b99aedcae147f6809c21827409f",
+  "playground/channels.json": "0dd50a096ef0d3ef03e4d536527201f4f6cbd942e01430d5bbd6098ea63be882",
+  "playground/expected.json": "41c4a3aeea865dc20ad4bdfdd190d361522a36ca830248cf005ca2c1498d35f2",
+  "playground/owners.json": "1d661d69bc6678cb1d20feeeb507a227f0fd3699fc4560b1b4bd0adcab3a3591"
+}

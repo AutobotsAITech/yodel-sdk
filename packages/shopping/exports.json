@@ -1,0 +1,414 @@
+{
+  "module": "shopping.core",
+  "version": "1.0",
+  "dependencies": {},
+  "entities": [
+    "Intent",
+    "Seller",
+    "Item",
+    "Quote",
+    "Stock"
+  ],
+  "aliases": {},
+  "nominalIds": [],
+  "records": {
+    "PurchaseRequest": {
+      "subject": "EntityRef<Intent>"
+    },
+    "DeliveredPrice": {
+      "id": "Text",
+      "intent": "EntityRef<Intent>",
+      "version": "Int64",
+      "brand": "Text",
+      "newItem": "Bool",
+      "approved": "Bool",
+      "inStock": "Bool",
+      "noiseCanceling": "Bool",
+      "quantity": "Int64",
+      "price": "USD",
+      "tax": "USD",
+      "shipping": "USD",
+      "total": "USD",
+      "seller": "EntityRef<Seller>",
+      "item": "EntityRef<Item>",
+      "quote": "EntityRef<Quote>",
+      "stock": "EntityRef<Stock>"
+    },
+    "AcceptedOrder": {
+      "intent": "EntityRef<Intent>",
+      "operation": "Text",
+      "version": "Int64",
+      "id": "Text",
+      "complete": "Bool",
+      "unique": "Bool",
+      "accepted": "Bool",
+      "commitment": "USD",
+      "quantity": "Int64"
+    },
+    "History": {
+      "verified": "Bool",
+      "clear": "Bool",
+      "complete": "Bool"
+    },
+    "State": {
+      "selection": "Optional<DeliveredPrice>",
+      "review": "Optional<Text>",
+      "approval": "Optional<Text>",
+      "observations": "List<AcceptedOrder>"
+    },
+    "SearchResult": {
+      "tag": "SearchResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "SearchResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "SearchResultPatch": {
+      "selection": "Optional<DeliveredPrice>"
+    },
+    "ReviewResult": {
+      "tag": "ReviewResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "ReviewResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "ReviewResultPatch": {
+      "review": "Optional<Text>"
+    },
+    "ApprovalResult": {
+      "tag": "ApprovalResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "ApprovalResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "ApprovalResultPatch": {
+      "approval": "Optional<Text>"
+    },
+    "SubmitResult": {
+      "tag": "SubmitResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "SubmitResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "SubmitResultPatch": {
+      "observations": "Optional<List<AcceptedOrder>>"
+    },
+    "VerifyResult": {
+      "tag": "VerifyResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "VerifyResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "VerifyResultPatch": {
+      "observations": "Optional<List<AcceptedOrder>>"
+    },
+    "Meter": {
+      "dimension": "Text",
+      "value": "Text"
+    }
+  },
+  "enums": {
+    "SearchResultTag": [
+      "blocked",
+      "empty",
+      "expired",
+      "invalid",
+      "selected"
+    ],
+    "ReviewResultTag": [
+      "blocked",
+      "expired",
+      "invalid",
+      "revise",
+      "verified"
+    ],
+    "ApprovalResultTag": [
+      "approved",
+      "blocked",
+      "declined",
+      "expired",
+      "invalid",
+      "pending"
+    ],
+    "SubmitResultTag": [
+      "blocked",
+      "expired",
+      "invalid",
+      "no_effect",
+      "sent",
+      "uncertain"
+    ],
+    "VerifyResultTag": [
+      "blocked",
+      "confirmed",
+      "expired",
+      "invalid",
+      "pending",
+      "unresolved"
+    ]
+  },
+  "constants": {},
+  "roles": [
+    "Principal"
+  ],
+  "authorities": [
+    "Submit",
+    "Inspect"
+  ],
+  "excluded": [],
+  "readActions": {
+    "Search": {
+      "input": "EntityRef<Intent>",
+      "observes": "List<DeliveredPrice>",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Inspect",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "confirm": "Current authorized observation"
+    },
+    "Lookup": {
+      "input": "EntityRef<Intent>",
+      "observes": "AcceptedOrder",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Inspect",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "confirm": "Current authorized observation"
+    }
+  },
+  "functions": {},
+  "issuers": {
+    "Catalog": "DeliveredPrice",
+    "Merchant": "AcceptedOrder"
+  },
+  "graphs": {
+    "Workflow": {
+      "entry": "search",
+      "nodes": {
+        "search": {
+          "harness": "search",
+          "tools": [
+            "Search"
+          ],
+          "input": "State",
+          "output": "SearchResult",
+          "agent": null,
+          "edges": {
+            "selected": "review",
+            "empty": "stop",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "review": {
+          "harness": "review",
+          "tools": [],
+          "input": "State",
+          "output": "ReviewResult",
+          "agent": null,
+          "edges": {
+            "verified": "approval",
+            "revise": "search",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "approval": {
+          "harness": "approval",
+          "tools": [],
+          "input": "State",
+          "output": "ApprovalResult",
+          "agent": null,
+          "edges": {
+            "approved": "submit",
+            "declined": "stop",
+            "pending": "wait",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "submit": {
+          "harness": "submit",
+          "tools": [
+            "Checkout"
+          ],
+          "input": "State",
+          "output": "SubmitResult",
+          "agent": null,
+          "edges": {
+            "sent": "verify",
+            "uncertain": "verify",
+            "no_effect": "report",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "verify": {
+          "harness": "verify",
+          "tools": [
+            "Lookup"
+          ],
+          "input": "State",
+          "output": "VerifyResult",
+          "agent": null,
+          "edges": {
+            "confirmed": "report",
+            "pending": "wait",
+            "unresolved": "reconcile",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        }
+      },
+      "bounds": {
+        "reviewToSearch": "1",
+        "deadlineSource": "objective",
+        "verificationReads": "3"
+      }
+    }
+  },
+  "harnesses": {
+    "search": {
+      "input": "State",
+      "result": "SearchResult",
+      "tools": [
+        "Search"
+      ],
+      "writes": [
+        "selection"
+      ],
+      "agent": null
+    },
+    "review": {
+      "input": "State",
+      "result": "ReviewResult",
+      "tools": [],
+      "writes": [
+        "review"
+      ],
+      "agent": null
+    },
+    "approval": {
+      "input": "State",
+      "result": "ApprovalResult",
+      "tools": [],
+      "writes": [
+        "approval"
+      ],
+      "agent": null
+    },
+    "submit": {
+      "input": "State",
+      "result": "SubmitResult",
+      "tools": [
+        "Checkout"
+      ],
+      "writes": [
+        "observations"
+      ],
+      "agent": null
+    },
+    "verify": {
+      "input": "State",
+      "result": "VerifyResult",
+      "tools": [
+        "Lookup"
+      ],
+      "writes": [
+        "observations"
+      ],
+      "agent": null
+    }
+  },
+  "connectors": {
+    "Contract": {
+      "profile": "SingleAttempt",
+      "effect": [
+        "commit",
+        "disclose",
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "shopping.core.AtomicGuard",
+        "shopping.core.AuthoritativeProof",
+        "shopping.core.IntentCoverage",
+        "shopping.core.OperationLookup"
+      ],
+      "implementation": "Synthetic",
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "deliveryToken",
+        "paymentToken",
+        "quote",
+        "quantity"
+      ],
+      "externalSupport": "UNVERIFIED",
+      "costs": {
+        "steps": "1",
+        "writes": "1",
+        "disclosures": "1",
+        "contacts": "1"
+      },
+      "verificationReads": "3",
+      "sums": {
+        "total": [
+          "price",
+          "tax",
+          "shipping"
+        ]
+      }
+    }
+  },
+  "outcomes": {
+    "BuyHeadphones": {
+      "order": [
+        "total",
+        "id"
+      ],
+      "negative": [],
+      "partial": [],
+      "zone": "America/Los_Angeles",
+      "rules": "2026a",
+      "subject": "P17"
+    }
+  }
+}

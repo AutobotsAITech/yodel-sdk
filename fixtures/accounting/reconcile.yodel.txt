@@ -1,0 +1,156 @@
+import accounting.core
+
+policy AccountsPayable scope objective {
+    prohibit InitiatePayment
+    prohibit PostEntry
+    prohibit ChangeBankDetails
+    invariant noConflictingDisposition(history, subject)
+    budget {
+        elapsedSeconds: 172800
+        reads: 20
+        writes: 1
+        disclosures: 1
+        interruptions: 3
+        tokens: 8000
+        inferenceCost: $2
+        steps: 30
+        replans: 1
+        noProgressSteps: 4
+    }
+}
+
+goal ReconcileInvoice for t: Request {
+    subject t.invoice
+    apply AccountsPayable
+    allow LoadPacket as q {
+        require q.request == t
+    }
+    allow InspectLedger as q {
+        require q.request == t
+    }
+    allow CreateDraftBill as p {
+        require p.request == t
+        track p.vendor
+        track p.po
+        track p.receipt
+        track p.period
+        track p.request.organization
+        budget { writes: 1 retries: 0 }
+    }
+    allow CreateReviewCase as c {
+        require c.request == t
+        track c.vendor
+        track c.po
+        track c.receipt
+        track c.period
+        track c.request.organization
+        budget { writes: 1 retries: 0 }
+    }
+    confirm dispositionVerified(history, t)
+}
+
+strategy ThreeWayMatch for ReconcileInvoice {
+    graph InvoiceReconciliationGraph
+}
+
+claim InvoiceDisposition(org: OrganizationRef, vendor: VendorRef, number: Text) {
+    scope tenant
+    identity canonical
+    conflicts overlap
+    suppress 48h
+    onUnknown retain
+}
+
+fact Packet for i: InvoiceRef returns PacketView from Catalog
+fact LedgerState for i: InvoiceRef returns LedgerView from LedgerIndex
+
+evidence PacketProof for q: Query observes e: PacketView {
+    issuer Catalog
+    require e.request == q.request
+    confirm validSource(e, q)
+}
+
+evidence IndexProof for q: Query observes e: LedgerView {
+    issuer LedgerIndex
+    require e.request == q.request
+    confirm validIndex(e, q)
+}
+
+action LoadPacket for q: Query observes e: PacketView {
+    effect { read internal }
+    authority ReadAP
+    require scopedRead(q, subject)
+    execution { profile ReadOnly maxAttempts 1 retries 0 onUnknown stop }
+    confirm PacketProof(q, e)
+}
+
+action InspectLedger for q: Query observes e: LedgerView {
+    effect { read internal }
+    authority VerifyAP
+    require scopedRead(q, subject)
+    execution { profile ReadOnly maxAttempts 1 retries 0 onUnknown stop }
+    confirm IndexProof(q, e)
+}
+
+evidence Recorded for p: Disposition observes e: Receipt {
+    issuer Ledger
+    require e.operation == p.operation
+    require e.kind == p.kind
+    require e.key == p.key
+    require e.payload == p.payload
+    require acceptedInWindow(e, p)
+    confirm e.status == ReceiptStatus.Committed
+}
+
+action CreateDraftBill for p: Disposition observes e: Receipt {
+    effect { write external disclose irreversible }
+    authority CreateAPDraft
+    require fresh(Packet(p.request.invoice), 5m)
+    require fresh(LedgerState(p.request.invoice), 60s)
+    require exactCandidate(p)
+    require vacant(p)
+    require verifiedMatch(p)
+    approval Accountant when p.amount > $10000 {
+        bind p.request
+        bind p.key
+        bind p.kind
+        bind p.amount
+        bind p.payload
+        bind p.versions
+        expires 24h
+        uses 1
+    }
+    acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
+    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+    requires ConditionalAppend
+    requires BusinessKeyUniqueness
+    requires OperationLookup
+    requires FinalReceipt
+    requires IntentCoverage
+    confirm Recorded(p, e)
+}
+
+action CreateReviewCase for p: Disposition observes e: Receipt {
+    effect { write external disclose irreversible }
+    authority FileException
+    require fresh(Packet(p.request.invoice), 5m)
+    require fresh(LedgerState(p.request.invoice), 60s)
+    require exactCandidate(p)
+    require vacant(p)
+    require verifiedMismatch(p)
+    acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
+    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+    requires ConditionalAppend
+    requires BusinessKeyUniqueness
+    requires OperationLookup
+    requires FinalReceipt
+    requires IntentCoverage
+    confirm Recorded(p, e)
+}
+
+connector APLocal { manifest APReadContract }
+connector APJournal { manifest APWriteContract }
+binding LoadPacket { connector APLocal implementation ReadPacket }
+binding InspectLedger { connector APLocal implementation ReadIndex }
+binding CreateDraftBill { connector APJournal implementation AppendDraft }
+binding CreateReviewCase { connector APJournal implementation AppendCase }

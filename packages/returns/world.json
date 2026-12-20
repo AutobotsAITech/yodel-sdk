@@ -1,0 +1,33 @@
+{
+  "subject": "L17",
+  "deadline": 1209600,
+  "offers": [
+    {
+      "id": "Shoes",
+      "order": "Order17",
+      "line": "L17",
+      "payment": "Original",
+      "eligible": true,
+      "original": true,
+      "fee": 0,
+      "refund": 8000
+    }
+  ],
+  "events": [
+    {
+      "day": 1,
+      "id": "Shipped"
+    },
+    {
+      "day": 3,
+      "id": "Delivered"
+    },
+    {
+      "day": 5,
+      "id": "Posted",
+      "amount": 8000,
+      "destination": "Original",
+      "transaction": "credit17"
+    }
+  ]
+}

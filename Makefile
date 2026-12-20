@@ -1,0 +1,42 @@
+M ?= 0.5
+SEED ?= 1729
+PY = .venv/bin/python
+export PYTHONPATH := $(CURDIR)/python
+export PYTHONNOUSERSITE := 1
+export CARGO_NET_OFFLINE := true
+
+.PHONY: bootstrap build lint verify replay test
+
+bootstrap:
+	uv venv --allow-existing --python 3.12.8
+	uv pip sync requirements.lock
+	CARGO_NET_OFFLINE=false cargo fetch --locked
+	$(MAKE) build
+
+build:
+	cargo build --locked --release --offline
+
+lint:
+	cargo fmt --check
+	cargo clippy --locked --offline --all-targets -- -D warnings
+	.venv/bin/ruff format --check python tests packages fixtures/inquiry
+	.venv/bin/ruff check python tests packages fixtures/inquiry
+	.venv/bin/mypy python
+
+test: build
+	cargo test --offline --locked --release
+	$(PY) -m unittest discover -s tests
+
+verify: build lint
+	cargo test --locked --offline --release
+ifneq ($(filter 0.4 0.5,$(M)),)
+ifeq ($(CASE),)
+	$(PY) tests/verify.py --milestone 0.3 --seed "$(SEED)"
+endif
+	$(PY) tests/verify_host.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)"
+else
+	$(PY) tests/verify.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)"
+endif
+
+replay: build
+	./yodel replay --run "$(RUN)"

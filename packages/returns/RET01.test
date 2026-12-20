@@ -1,0 +1,12 @@
+test RET01 for ReturnShoes {
+    given RET01Snapshot
+    run RET01Events
+    at Delivered expect {
+        objective == PENDING
+        settlements == 1
+    }
+    at Posted expect {
+        objective == ACHIEVED
+        outboundAttempts == 1
+    }
+}

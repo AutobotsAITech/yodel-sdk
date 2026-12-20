@@ -1,0 +1,111 @@
+import market.pilot
+
+policy RequesterProtection scope objective {
+    prohibit BookListing
+    prohibit NegotiatePrice
+    prohibit CommitFinancialTerms
+    approval Principal before ContactVendor
+    invariant noDuplicateContact(history, subject)
+    budget {
+        elapsedSeconds: 86400
+        reads: 10
+        writes: 1
+        disclosures: 1
+        contacts: 1
+        interruptions: 2
+        tokens: 20000
+        inferenceCost: $2
+        steps: 30
+        replans: 3
+        noProgressSteps: 4
+    }
+}
+
+goal FindAndContact for t: ListingRequest {
+    subject t.requester
+    apply RequesterProtection
+    allow ReadCatalog
+    allow SearchListings as q {
+        require matchesSearch(q, t)
+        budget { retries: 2 elapsedSeconds: 15 }
+    }
+    allow ReadListing
+    allow LookupDelivery
+    allow ContactVendor as p {
+        track p.listing
+        track p.vendor
+        require p.requester == t.requester
+        require eligibleListing(p.listing, t)
+        require matchesSelectedOffer(p, t)
+        require p.channel == Channel.VendorAPI
+        prefer preferredVendor(p.vendor, t)
+        budget { writes: 1 retries: 0 }
+    }
+    confirm oneVerifiedDelivery(history, t)
+}
+
+strategy DirectInquiry for FindAndContact {
+    graph InquiryGraph
+}
+
+claim VendorOutreach(requester: RequesterRef, vendor: VendorRef,
+                     listing: ListingRef, purpose: Purpose) {
+    scope tenant
+    identity canonical
+    conflicts overlap
+    suppress contactWindow
+    onUnknown retain
+}
+
+fact CurrentOffer for listing: ListingRef
+    returns OfferSnapshot from OfferCatalog
+
+evidence VendorDelivery for p: Inquiry observes e: Delivery {
+    issuer VendorReceipts
+    require e.operation == p.operation
+    require e.recipient == p.recipient
+    require e.listing == p.listing
+    require matchesProviderRequest(e, p)
+    require withinAuthorizedInterval(e, p)
+    confirm e.status == DeliveryStatus.Delivered
+}
+
+action ContactVendor for p: Inquiry observes e: Delivery {
+    effect { write disclose external irreversible }
+    authority SendVendorInquiry
+    require eligibleVendor(p.vendor)
+    require verifiedRecipient(p.vendor, p.recipient)
+    require permittedFields(p)
+    require fresh(CurrentOffer(p.listing), offerMaxAge)
+    approval Principal {
+        bind p.vendor
+        bind p.listing
+        bind p.recipient
+        bind p.channel
+        bind p.terms
+        bind p.message
+        expires 30m
+        uses 1
+    }
+    acquire VendorOutreach(p.requester, p.vendor, p.listing, p.purpose)
+    execution {
+        profile SingleAttempt
+        maxAttempts 1
+        retries 0
+        onUnknown reconcile
+    }
+    requires ConditionalOfferAndRecipient
+    requires OperationLookup
+    requires AuthoritativeDelivery
+    requires IntentCoverage
+    confirm VendorDelivery(p, e)
+}
+
+connector VendorAPI {
+    manifest VendorContract
+}
+
+binding ContactVendor {
+    connector VendorAPI
+    implementation SendInquiryAdapter
+}

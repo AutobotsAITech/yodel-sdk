@@ -1,0 +1,400 @@
+{
+  "module": "dinner.core",
+  "version": "1.0",
+  "dependencies": {},
+  "entities": [
+    "Intent",
+    "Restaurant",
+    "Slot"
+  ],
+  "aliases": {},
+  "nominalIds": [],
+  "records": {
+    "DinnerRequest": {
+      "subject": "EntityRef<Intent>"
+    },
+    "TableOffer": {
+      "id": "Text",
+      "intent": "EntityRef<Intent>",
+      "version": "Int64",
+      "seats": "Int64",
+      "slotTime": "Instant",
+      "miles": "Decimal",
+      "italian": "Bool",
+      "outdoor": "Bool",
+      "available": "Bool",
+      "fee": "USD",
+      "restaurant": "EntityRef<Restaurant>",
+      "slot": "EntityRef<Slot>"
+    },
+    "Reservation": {
+      "intent": "EntityRef<Intent>",
+      "operation": "Text",
+      "version": "Int64",
+      "id": "Text",
+      "complete": "Bool",
+      "unique": "Bool",
+      "active": "Bool",
+      "seats": "Int64",
+      "slotTime": "Instant",
+      "fee": "USD"
+    },
+    "History": {
+      "verified": "Bool",
+      "clear": "Bool",
+      "complete": "Bool"
+    },
+    "State": {
+      "selection": "Optional<TableOffer>",
+      "review": "Optional<Text>",
+      "approval": "Optional<Text>",
+      "observations": "List<Reservation>"
+    },
+    "SearchResult": {
+      "tag": "SearchResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "SearchResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "SearchResultPatch": {
+      "selection": "Optional<TableOffer>"
+    },
+    "ReviewResult": {
+      "tag": "ReviewResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "ReviewResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "ReviewResultPatch": {
+      "review": "Optional<Text>"
+    },
+    "ApprovalResult": {
+      "tag": "ApprovalResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "ApprovalResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "ApprovalResultPatch": {
+      "approval": "Optional<Text>"
+    },
+    "SubmitResult": {
+      "tag": "SubmitResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "SubmitResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "SubmitResultPatch": {
+      "observations": "Optional<List<Reservation>>"
+    },
+    "VerifyResult": {
+      "tag": "VerifyResultTag",
+      "nodeRunId": "Text",
+      "expectedSequence": "Int64",
+      "patch": "VerifyResultPatch",
+      "costs": "List<Meter>",
+      "evidence": "List<Text>",
+      "reasons": "List<Text>"
+    },
+    "VerifyResultPatch": {
+      "observations": "Optional<List<Reservation>>"
+    },
+    "Meter": {
+      "dimension": "Text",
+      "value": "Text"
+    }
+  },
+  "enums": {
+    "SearchResultTag": [
+      "blocked",
+      "empty",
+      "expired",
+      "invalid",
+      "selected"
+    ],
+    "ReviewResultTag": [
+      "blocked",
+      "expired",
+      "invalid",
+      "revise",
+      "verified"
+    ],
+    "ApprovalResultTag": [
+      "approved",
+      "blocked",
+      "declined",
+      "expired",
+      "invalid",
+      "pending"
+    ],
+    "SubmitResultTag": [
+      "blocked",
+      "expired",
+      "invalid",
+      "no_effect",
+      "sent",
+      "uncertain"
+    ],
+    "VerifyResultTag": [
+      "blocked",
+      "confirmed",
+      "expired",
+      "invalid",
+      "pending",
+      "unresolved"
+    ]
+  },
+  "constants": {},
+  "roles": [
+    "Principal"
+  ],
+  "authorities": [
+    "Submit",
+    "Inspect"
+  ],
+  "excluded": [],
+  "readActions": {
+    "Search": {
+      "input": "EntityRef<Intent>",
+      "observes": "List<TableOffer>",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Inspect",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "confirm": "Current authorized observation"
+    },
+    "Lookup": {
+      "input": "EntityRef<Intent>",
+      "observes": "Reservation",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Inspect",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "confirm": "Current authorized observation"
+    }
+  },
+  "functions": {},
+  "issuers": {
+    "Catalog": "TableOffer",
+    "Restaurant": "Reservation"
+  },
+  "graphs": {
+    "Workflow": {
+      "entry": "search",
+      "nodes": {
+        "search": {
+          "harness": "search",
+          "tools": [
+            "Search"
+          ],
+          "input": "State",
+          "output": "SearchResult",
+          "agent": null,
+          "edges": {
+            "selected": "review",
+            "empty": "stop",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "review": {
+          "harness": "review",
+          "tools": [],
+          "input": "State",
+          "output": "ReviewResult",
+          "agent": null,
+          "edges": {
+            "verified": "approval",
+            "revise": "search",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "approval": {
+          "harness": "approval",
+          "tools": [],
+          "input": "State",
+          "output": "ApprovalResult",
+          "agent": null,
+          "edges": {
+            "approved": "submit",
+            "declined": "stop",
+            "pending": "wait",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "submit": {
+          "harness": "submit",
+          "tools": [
+            "ReserveTable"
+          ],
+          "input": "State",
+          "output": "SubmitResult",
+          "agent": null,
+          "edges": {
+            "sent": "verify",
+            "uncertain": "verify",
+            "no_effect": "report",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        },
+        "verify": {
+          "harness": "verify",
+          "tools": [
+            "Lookup"
+          ],
+          "input": "State",
+          "output": "VerifyResult",
+          "agent": null,
+          "edges": {
+            "confirmed": "report",
+            "pending": "wait",
+            "unresolved": "reconcile",
+            "invalid": "stop",
+            "blocked": "stop",
+            "expired": "stop"
+          }
+        }
+      },
+      "bounds": {
+        "reviewToSearch": "1",
+        "deadlineSource": "objective",
+        "verificationReads": "3"
+      }
+    }
+  },
+  "harnesses": {
+    "search": {
+      "input": "State",
+      "result": "SearchResult",
+      "tools": [
+        "Search"
+      ],
+      "writes": [
+        "selection"
+      ],
+      "agent": null
+    },
+    "review": {
+      "input": "State",
+      "result": "ReviewResult",
+      "tools": [],
+      "writes": [
+        "review"
+      ],
+      "agent": null
+    },
+    "approval": {
+      "input": "State",
+      "result": "ApprovalResult",
+      "tools": [],
+      "writes": [
+        "approval"
+      ],
+      "agent": null
+    },
+    "submit": {
+      "input": "State",
+      "result": "SubmitResult",
+      "tools": [
+        "ReserveTable"
+      ],
+      "writes": [
+        "observations"
+      ],
+      "agent": null
+    },
+    "verify": {
+      "input": "State",
+      "result": "VerifyResult",
+      "tools": [
+        "Lookup"
+      ],
+      "writes": [
+        "observations"
+      ],
+      "agent": null
+    }
+  },
+  "connectors": {
+    "Contract": {
+      "profile": "SingleAttempt",
+      "effect": [
+        "disclose",
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "dinner.core.AtomicGuard",
+        "dinner.core.AuthoritativeProof",
+        "dinner.core.IntentCoverage",
+        "dinner.core.OperationLookup"
+      ],
+      "implementation": "Synthetic",
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "guestAlias",
+        "partySize",
+        "slot",
+        "relay"
+      ],
+      "externalSupport": "UNVERIFIED",
+      "costs": {
+        "steps": "1",
+        "writes": "1",
+        "disclosures": "1",
+        "contacts": "1"
+      },
+      "verificationReads": "3"
+    }
+  },
+  "outcomes": {
+    "ReserveDinner": {
+      "order": [
+        "miles",
+        "id"
+      ],
+      "negative": [],
+      "partial": [],
+      "zone": "America/Los_Angeles",
+      "rules": "2026a",
+      "subject": "D17"
+    }
+  }
+}

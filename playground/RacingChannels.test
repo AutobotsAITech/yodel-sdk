@@ -1,0 +1,17 @@
+test RacingChannels for FindAndContact {
+    given TwoApprovedRoutesOneClaim
+    inject PauseBoth at BeforeReservation
+    run ReleaseBothWorkers
+    at BothReservationsDecided expect {
+        winners == 1
+        winnerApprovalUses == 1
+        loserApprovalUses == 0
+        duplicateHolds == 0
+    }
+    at WinnerAdmitted expect {
+        admissions == 1
+    }
+    at AdapterRecorded expect {
+        outboundAttempts == 1
+    }
+}

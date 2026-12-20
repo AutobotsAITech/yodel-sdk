@@ -1,0 +1,38 @@
+{
+  "subject": "P17",
+  "deadline": 7200,
+  "offers": [
+    {
+      "id": "A",
+      "item": "HeadphonesA",
+      "seller": "SellerA",
+      "quote": "QuoteA",
+      "stock": "StockA",
+      "brand": "Sony",
+      "approved": true,
+      "noiseCanceling": true,
+      "inStock": true,
+      "newItem": true,
+      "quantity": 1,
+      "price": 23000,
+      "tax": 1500,
+      "shipping": 500
+    },
+    {
+      "id": "B",
+      "item": "HeadphonesB",
+      "seller": "SellerB",
+      "quote": "QuoteB",
+      "stock": "StockB",
+      "brand": "Generic",
+      "approved": true,
+      "noiseCanceling": true,
+      "inStock": true,
+      "newItem": true,
+      "quantity": 1,
+      "price": 21000,
+      "tax": 1500,
+      "shipping": 500
+    }
+  ]
+}

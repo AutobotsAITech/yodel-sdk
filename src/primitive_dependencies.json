@@ -1,0 +1,22 @@
+{
+  "1594588d3c28a47088bd79f02ae59df1bb7da76459ba254d34c1510e202505e8": [
+    "market.pilot.OfferCatalog"
+  ],
+  "f043dfe726debe07669eaee5be240c19317c2ad82632703a1bb763d9c42076ff": [
+    "market.pilot.OfferCatalog",
+    "p.vendor",
+    "p.listing"
+  ],
+  "50af7d844192d23fae41d4c80c717ce39625733ed595fd507a2ed9e14e4829f1": [
+    "market.pilot.VendorReceipts",
+    "subject"
+  ],
+  "6190b7cbd29e0a164493de60bba7adfd10fa8ccae2ac3300748b6442a6074b65": [],
+  "e255ac594094e47bda8e20c8ef1ccc115f71b2716712668345138f4edcf32f9a": [],
+  "7985d9729aa9e5dde56d2e08c6555960b359237762990ab6a9600236740b970e": [],
+  "5e0e24cfc6e4f72a88c954d2004fa6a12178f1adafffe6be7da0c9a6e1ed7b4d": [],
+  "5edfa9c9ae05ebe4db83effbae552ec9e3474caae0a8207b2921c125145fb8bb": [],
+  "e8c83f8a1d279bfa1b81b61a85a4240ae373c7f2a428037ed00a291a6a37bb2b": [],
+  "6f66910dfb4bc3573d7196ba40a2b2e7218f75a599e633be0d67d75bf210fd41": [],
+  "4586d56621fc70c609e2497509529ee23b63652ed02a6020134777a88e8014b1": []
+}

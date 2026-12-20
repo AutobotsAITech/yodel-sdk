@@ -1,0 +1,2896 @@
+{
+  "format": "yodel.fixtures/1.0",
+  "module": "inquiry",
+  "source": "import market.pilot\n\npolicy RequesterProtection scope objective {\n    prohibit BookListing\n    prohibit NegotiatePrice\n    prohibit CommitFinancialTerms\n    approval Principal before ContactVendor\n    invariant noDuplicateContact(history, subject)\n    budget {\n        elapsedSeconds: 86400\n        reads: 10\n        writes: 1\n        disclosures: 1\n        contacts: 1\n        interruptions: 2\n        tokens: 20000\n        inferenceCost: $2\n        steps: 30\n        replans: 3\n        noProgressSteps: 4\n    }\n}\n\ngoal FindAndContact for t: ListingRequest {\n    subject t.requester\n    apply RequesterProtection\n    allow ReadCatalog\n    allow SearchListings as q {\n        require matchesSearch(q, t)\n        budget { retries: 2 elapsedSeconds: 15 }\n    }\n    allow ReadListing\n    allow LookupDelivery\n    allow ContactVendor as p {\n        track p.listing\n        track p.vendor\n        require p.requester == t.requester\n        require eligibleListing(p.listing, t)\n        require matchesSelectedOffer(p, t)\n        require p.channel == Channel.VendorAPI\n        prefer preferredVendor(p.vendor, t)\n        budget { writes: 1 retries: 0 }\n    }\n    confirm oneVerifiedDelivery(history, t)\n}\n\nstrategy DirectInquiry for FindAndContact {\n    graph InquiryGraph\n}\n\nclaim VendorOutreach(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    scope tenant\n    identity canonical\n    conflicts overlap\n    suppress contactWindow\n    onUnknown retain\n}\n\nfact CurrentOffer for listing: ListingRef\n    returns OfferSnapshot from OfferCatalog\n\nevidence VendorDelivery for p: Inquiry observes e: Delivery {\n    issuer VendorReceipts\n    require e.operation == p.operation\n    require e.recipient == p.recipient\n    require e.listing == p.listing\n    require matchesProviderRequest(e, p)\n    require withinAuthorizedInterval(e, p)\n    confirm e.status == DeliveryStatus.Delivered\n}\n\naction ContactVendor for p: Inquiry observes e: Delivery {\n    effect { write disclose external irreversible }\n    authority SendVendorInquiry\n    require eligibleVendor(p.vendor)\n    require verifiedRecipient(p.vendor, p.recipient)\n    require permittedFields(p)\n    require fresh(CurrentOffer(p.listing), offerMaxAge)\n    approval Principal {\n        bind p.vendor\n        bind p.listing\n        bind p.recipient\n        bind p.channel\n        bind p.terms\n        bind p.message\n        expires 30m\n        uses 1\n    }\n    acquire VendorOutreach(p.requester, p.vendor, p.listing, p.purpose)\n    execution {\n        profile SingleAttempt\n        maxAttempts 1\n        retries 0\n        onUnknown reconcile\n    }\n    requires ConditionalOfferAndRecipient\n    requires OperationLookup\n    requires AuthoritativeDelivery\n    requires IntentCoverage\n    confirm VendorDelivery(p, e)\n}\n\nconnector VendorAPI {\n    manifest VendorContract\n}\n\nbinding ContactVendor {\n    connector VendorAPI\n    implementation SendInquiryAdapter\n}\n",
+  "packageExports": {
+    "aliases": {
+      "ListingRef": "EntityRef<Listing>",
+      "RequesterRef": "EntityRef<Requester>",
+      "VendorRef": "EntityRef<Vendor>"
+    },
+    "authorities": [
+      "SendVendorInquiry",
+      "ReadVendorRecord",
+      "ReadList<Delivery>",
+      "ReadList<OfferSnapshot>",
+      "ReadOfferSnapshot"
+    ],
+    "connectors": {
+      "VendorContract": {
+        "effect": [
+          "disclose",
+          "external",
+          "irreversible",
+          "write"
+        ],
+        "externalSupport": "UNVERIFIED",
+        "implementation": "SendInquiryAdapter",
+        "mode": "SIMULATION_ONLY",
+        "permittedFields": [
+          "vendor",
+          "requester",
+          "channel",
+          "listing",
+          "message",
+          "operation",
+          "purpose",
+          "recipient",
+          "terms"
+        ],
+        "profile": "SingleAttempt",
+        "requires": [
+          "market.pilot.AuthoritativeDelivery",
+          "market.pilot.ConditionalOfferAndRecipient",
+          "market.pilot.IntentCoverage",
+          "market.pilot.OperationLookup"
+        ]
+      }
+    },
+    "constants": {
+      "contactWindow": [
+        "Duration",
+        "86400000"
+      ],
+      "offerMaxAge": [
+        "Duration",
+        "300000"
+      ]
+    },
+    "dependencies": {},
+    "entities": [
+      "Vendor",
+      "Requester",
+      "Listing"
+    ],
+    "enums": {
+      "ApprovalResultTag": [
+        "approved",
+        "blocked",
+        "declined",
+        "expired",
+        "invalid",
+        "pending"
+      ],
+      "Channel": [
+        "VendorAPI"
+      ],
+      "ChoiceResultTag": [
+        "blocked",
+        "declined",
+        "expired",
+        "invalid",
+        "pending",
+        "resolved"
+      ],
+      "ContactResultTag": [
+        "blocked",
+        "expired",
+        "invalid",
+        "no_effect",
+        "sent",
+        "uncertain"
+      ],
+      "DeliveryStatus": [
+        "Queued",
+        "Delivered",
+        "Rejected"
+      ],
+      "Purpose": [
+        "Inquiry"
+      ],
+      "ReviewResultTag": [
+        "blocked",
+        "expired",
+        "invalid",
+        "limit",
+        "revise",
+        "verified"
+      ],
+      "SearchResultTag": [
+        "ambiguous",
+        "blocked",
+        "empty",
+        "expired",
+        "invalid",
+        "selected"
+      ],
+      "VerifyResultTag": [
+        "blocked",
+        "confirmed",
+        "expired",
+        "invalid",
+        "no_effect",
+        "not_delivered",
+        "pending",
+        "unresolved",
+        "violation"
+      ]
+    },
+    "excluded": [
+      "BookListing",
+      "NegotiatePrice",
+      "CommitFinancialTerms"
+    ],
+    "functions": {
+      "eligibleListing": {
+        "args": [
+          "EntityRef<Listing>",
+          "ListingRequest"
+        ],
+        "behavior": "Available listing with matching location, region and category, available within the requested half-open interval.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "1594588d3c28a47088bd79f02ae59df1bb7da76459ba254d34c1510e202505e8",
+        "returns": "Bool"
+      },
+      "eligibleVendor": {
+        "args": [
+          "EntityRef<Vendor>"
+        ],
+        "behavior": "Active, permitted vendor for the subject and purpose.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "6190b7cbd29e0a164493de60bba7adfd10fa8ccae2ac3300748b6442a6074b65",
+        "returns": "Bool"
+      },
+      "matchesProviderRequest": {
+        "args": [
+          "Delivery",
+          "Inquiry"
+        ],
+        "behavior": "Immutable operation and provider request mapping, recipient, payload digest and bound offer all match.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "e255ac594094e47bda8e20c8ef1ccc115f71b2716712668345138f4edcf32f9a",
+        "returns": "Bool"
+      },
+      "matchesSearch": {
+        "args": [
+          "SearchQuery",
+          "ListingRequest"
+        ],
+        "behavior": "Exact requester, location, region, anchored availability interval and category of the request.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "7985d9729aa9e5dde56d2e08c6555960b359237762990ab6a9600236740b970e",
+        "returns": "Bool"
+      },
+      "matchesSelectedOffer": {
+        "args": [
+          "Inquiry",
+          "ListingRequest"
+        ],
+        "behavior": "Same selected version, listing, vendor, recipient, terms, purpose and rendered message as the accepted selection.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "f043dfe726debe07669eaee5be240c19317c2ad82632703a1bb763d9c42076ff",
+        "returns": "Bool"
+      },
+      "noDuplicateContact": {
+        "args": [
+          "History",
+          "EntityRef<Requester>"
+        ],
+        "behavior": "No competing claim, earlier contact in scope or unresolved exposure. Exclude own reservation and count distinct deliveries during verification.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "5e0e24cfc6e4f72a88c954d2004fa6a12178f1adafffe6be7da0c9a6e1ed7b4d",
+        "returns": "Bool"
+      },
+      "oneVerifiedDelivery": {
+        "args": [
+          "History",
+          "ListingRequest"
+        ],
+        "behavior": "Exactly one current authorized delivery with final scope proof per section 8.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "50af7d844192d23fae41d4c80c717ce39625733ed595fd507a2ed9e14e4829f1",
+        "returns": "Bool"
+      },
+      "permittedFields": {
+        "args": [
+          "Inquiry"
+        ],
+        "behavior": "Only the named inquiry fields and approved message go to the verified vendor for Inquiry.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "5edfa9c9ae05ebe4db83effbae552ec9e3474caae0a8207b2921c125145fb8bb",
+        "returns": "Bool"
+      },
+      "preferredVendor": {
+        "args": [
+          "EntityRef<Vendor>",
+          "ListingRequest"
+        ],
+        "behavior": "Vendor identity is a member of the explicit preferred list.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "e8c83f8a1d279bfa1b81b61a85a4240ae373c7f2a428037ed00a291a6a37bb2b",
+        "returns": "Bool"
+      },
+      "verifiedRecipient": {
+        "args": [
+          "EntityRef<Vendor>",
+          "RecipientId"
+        ],
+        "behavior": "Authoritative current vendor mapping equals approved recipient with continuous eligibility.",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "6f66910dfb4bc3573d7196ba40a2b2e7218f75a599e633be0d67d75bf210fd41",
+        "returns": "Bool"
+      },
+      "withinAuthorizedInterval": {
+        "args": [
+          "Delivery",
+          "Inquiry"
+        ],
+        "behavior": "admission <= effective delivery < objective deadline",
+        "dependencies": "closed arguments plus explicit dependencies in program",
+        "implementationDigest": "4586d56621fc70c609e2497509529ee23b63652ed02a6020134777a88e8014b1",
+        "returns": "Bool"
+      }
+    },
+    "graphs": {
+      "InquiryGraph": {
+        "bounds": {
+          "clarificationPromptsPerSelection": "1",
+          "deadlineSource": "objective",
+          "reviewToSearch": "1",
+          "verificationReads": "2"
+        },
+        "entry": "search",
+        "nodes": {
+          "approval": {
+            "agent": null,
+            "edges": {
+              "approved": "contact",
+              "blocked": "stop",
+              "declined": "stop",
+              "expired": "stop",
+              "invalid": "stop",
+              "pending": "wait"
+            },
+            "harness": "wait_for_principal",
+            "input": "InquiryState",
+            "output": "ApprovalResult",
+            "tools": []
+          },
+          "clarify": {
+            "agent": null,
+            "edges": {
+              "blocked": "stop",
+              "declined": "stop",
+              "expired": "stop",
+              "invalid": "stop",
+              "pending": "wait",
+              "resolved": "review"
+            },
+            "harness": "resolve_choice",
+            "input": "InquiryState",
+            "output": "ChoiceResult",
+            "tools": [
+              "ReadCatalog",
+              "ReadListing"
+            ]
+          },
+          "contact": {
+            "agent": null,
+            "edges": {
+              "blocked": "stop",
+              "expired": "stop",
+              "invalid": "reconcile",
+              "no_effect": "report",
+              "sent": "verify",
+              "uncertain": "verify"
+            },
+            "harness": "send_once",
+            "input": "InquiryState",
+            "output": "ContactResult",
+            "tools": [
+              "ContactVendor"
+            ]
+          },
+          "review": {
+            "agent": "offer_reviewer",
+            "edges": {
+              "blocked": "stop",
+              "expired": "stop",
+              "invalid": "stop",
+              "limit": "stop",
+              "revise": "search",
+              "verified": "approval"
+            },
+            "harness": "verify_candidate",
+            "input": "InquiryState",
+            "output": "ReviewResult",
+            "tools": [
+              "ReadCatalog",
+              "ReadListing"
+            ]
+          },
+          "search": {
+            "agent": "listing_selector",
+            "edges": {
+              "ambiguous": "clarify",
+              "blocked": "stop",
+              "empty": "wait",
+              "expired": "stop",
+              "invalid": "stop",
+              "selected": "review"
+            },
+            "harness": "bounded_search",
+            "input": "InquiryState",
+            "output": "SearchResult",
+            "tools": [
+              "ReadCatalog",
+              "ReadListing",
+              "SearchListings"
+            ]
+          },
+          "verify": {
+            "agent": null,
+            "edges": {
+              "blocked": "reconcile",
+              "confirmed": "report",
+              "expired": "reconcile",
+              "invalid": "reconcile",
+              "no_effect": "report",
+              "not_delivered": "report",
+              "pending": "wait",
+              "unresolved": "reconcile",
+              "violation": "report"
+            },
+            "harness": "reconcile_delivery",
+            "input": "InquiryState",
+            "output": "VerifyResult",
+            "tools": [
+              "LookupDelivery"
+            ]
+          }
+        }
+      }
+    },
+    "harnesses": {
+      "bounded_search": {
+        "agent": "listing_selector",
+        "input": "InquiryState",
+        "result": "SearchResult",
+        "tools": [
+          "ReadCatalog",
+          "ReadListing",
+          "SearchListings"
+        ],
+        "writes": [
+          "sample",
+          "options",
+          "candidate",
+          "wait"
+        ]
+      },
+      "reconcile_delivery": {
+        "agent": null,
+        "input": "InquiryState",
+        "result": "VerifyResult",
+        "tools": [
+          "LookupDelivery"
+        ],
+        "writes": [
+          "observations",
+          "wait"
+        ]
+      },
+      "resolve_choice": {
+        "agent": null,
+        "input": "InquiryState",
+        "result": "ChoiceResult",
+        "tools": [
+          "ReadCatalog",
+          "ReadListing"
+        ],
+        "writes": [
+          "candidate",
+          "options",
+          "wait"
+        ]
+      },
+      "send_once": {
+        "agent": null,
+        "input": "InquiryState",
+        "result": "ContactResult",
+        "tools": [
+          "ContactVendor"
+        ],
+        "writes": [
+          "observations"
+        ]
+      },
+      "verify_candidate": {
+        "agent": "offer_reviewer",
+        "input": "InquiryState",
+        "result": "ReviewResult",
+        "tools": [
+          "ReadCatalog",
+          "ReadListing"
+        ],
+        "writes": [
+          "review"
+        ]
+      },
+      "wait_for_principal": {
+        "agent": null,
+        "input": "InquiryState",
+        "result": "ApprovalResult",
+        "tools": [],
+        "writes": [
+          "approval",
+          "wait"
+        ]
+      }
+    },
+    "issuers": {
+      "OfferCatalog": "OfferSnapshot",
+      "VendorReceipts": "Delivery"
+    },
+    "module": "market.pilot",
+    "nominalIds": [
+      "OperationId",
+      "RecipientId"
+    ],
+    "outcomes": {
+      "FindAndContact": {
+        "negative": [],
+        "partial": []
+      }
+    },
+    "readActions": {
+      "LookupDelivery": {
+        "authority": "ReadList<Delivery>",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "OperationId",
+        "maxAttempts": "1",
+        "observes": "List<Delivery>",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "0"
+      },
+      "ReadCatalog": {
+        "authority": "ReadVendorRecord",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "EntityRef<Vendor>",
+        "maxAttempts": "1",
+        "observes": "VendorRecord",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "0"
+      },
+      "ReadListing": {
+        "authority": "ReadOfferSnapshot",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "EntityRef<Listing>",
+        "maxAttempts": "1",
+        "observes": "OfferSnapshot",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "0"
+      },
+      "SearchListings": {
+        "authority": "ReadList<OfferSnapshot>",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "SearchQuery",
+        "maxAttempts": "3",
+        "observes": "List<OfferSnapshot>",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "2"
+      }
+    },
+    "records": {
+      "ApprovalResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ApprovalResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ApprovalResultTag"
+      },
+      "ApprovalResultPatch": {
+        "approval": "Optional<Text>",
+        "wait": "Optional<Text>"
+      },
+      "ChoiceResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ChoiceResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ChoiceResultTag"
+      },
+      "ChoiceResultPatch": {
+        "candidate": "Optional<Inquiry>",
+        "options": "Optional<List<EntityRef<Vendor>>>",
+        "wait": "Optional<Text>"
+      },
+      "ContactResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ContactResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ContactResultTag"
+      },
+      "ContactResultPatch": {
+        "observations": "Optional<List<Delivery>>"
+      },
+      "Delivery": {
+        "deliveryId": "Text",
+        "effective": "Instant",
+        "listing": "EntityRef<Listing>",
+        "operation": "OperationId",
+        "payloadDigest": "Text",
+        "recipient": "RecipientId",
+        "request": "Text",
+        "status": "DeliveryStatus"
+      },
+      "History": {
+        "atMostOne": "Bool",
+        "conflicting": "Bool",
+        "deliveries": "List<Delivery>",
+        "futureExcluded": "Bool",
+        "operation": "Optional<OperationId>",
+        "scopeComplete": "Bool"
+      },
+      "Inquiry": {
+        "channel": "Channel",
+        "listing": "EntityRef<Listing>",
+        "message": "Text",
+        "operation": "OperationId",
+        "purpose": "Purpose",
+        "recipient": "RecipientId",
+        "requester": "EntityRef<Requester>",
+        "terms": "Text",
+        "vendor": "EntityRef<Vendor>"
+      },
+      "InquiryState": {
+        "approval": "Optional<Text>",
+        "candidate": "Optional<Inquiry>",
+        "observations": "List<Delivery>",
+        "options": "List<EntityRef<Vendor>>",
+        "request": "ListingRequest",
+        "review": "Optional<Text>",
+        "sample": "List<OfferSnapshot>",
+        "wait": "Optional<Text>"
+      },
+      "ListingRequest": {
+        "category": "Text",
+        "end": "Instant",
+        "location": "Text",
+        "preferred": "List<EntityRef<Vendor>>",
+        "region": "Text",
+        "requester": "EntityRef<Requester>",
+        "start": "Instant"
+      },
+      "Meter": {
+        "dimension": "Text",
+        "value": "Text"
+      },
+      "OfferSnapshot": {
+        "available": "Bool",
+        "availableAt": "Instant",
+        "category": "Text",
+        "listing": "EntityRef<Listing>",
+        "location": "Text",
+        "region": "Text",
+        "terms": "Text",
+        "vendor": "EntityRef<Vendor>",
+        "version": "Int64"
+      },
+      "ReviewResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ReviewResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ReviewResultTag"
+      },
+      "ReviewResultPatch": {
+        "review": "Optional<Text>"
+      },
+      "SearchQuery": {
+        "category": "Text",
+        "end": "Instant",
+        "location": "Text",
+        "region": "Text",
+        "requester": "EntityRef<Requester>",
+        "start": "Instant"
+      },
+      "SearchResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "SearchResultPatch",
+        "reasons": "List<Text>",
+        "tag": "SearchResultTag"
+      },
+      "SearchResultPatch": {
+        "candidate": "Optional<Inquiry>",
+        "options": "Optional<List<EntityRef<Vendor>>>",
+        "sample": "Optional<List<OfferSnapshot>>",
+        "wait": "Optional<Text>"
+      },
+      "VendorRecord": {
+        "eligible": "Bool",
+        "recipient": "RecipientId",
+        "vendor": "EntityRef<Vendor>",
+        "version": "Int64"
+      },
+      "VerifyResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "VerifyResultPatch",
+        "reasons": "List<Text>",
+        "tag": "VerifyResultTag"
+      },
+      "VerifyResultPatch": {
+        "observations": "Optional<List<Delivery>>",
+        "wait": "Optional<Text>"
+      }
+    },
+    "roles": [
+      "Principal"
+    ],
+    "version": "1.0"
+  },
+  "lock": {
+    "market.pilot": {
+      "dependencies": {},
+      "rawDigest": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba",
+      "semanticDigest": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba",
+      "version": "1.0"
+    }
+  },
+  "lockDigest": "fcf44f23be9db2c09b0618d342ca648efb47bdaed269a0b5763dfc1b2b53e64c",
+  "program": {
+    "decls": {
+      "inquiry.ContactVendor": {
+        "acquire": [
+          [
+            "Claim",
+            "call",
+            "inquiry.VendorOutreach",
+            [
+              [
+                "EntityRef<Requester>",
+                "path",
+                "p.requester"
+              ],
+              [
+                "EntityRef<Vendor>",
+                "path",
+                "p.vendor"
+              ],
+              [
+                "EntityRef<Listing>",
+                "path",
+                "p.listing"
+              ],
+              [
+                "Purpose",
+                "path",
+                "p.purpose"
+              ]
+            ]
+          ]
+        ],
+        "approval": [
+          {
+            "bind": [
+              "p.channel",
+              "p.listing",
+              "p.message",
+              "p.recipient",
+              "p.terms",
+              "p.vendor"
+            ],
+            "expires": [
+              "Duration",
+              "lit",
+              "1800000"
+            ],
+            "role": "market.pilot.Principal",
+            "uses": "1",
+            "when": [
+              "Bool",
+              "lit",
+              true
+            ]
+          }
+        ],
+        "authority": "market.pilot.SendVendorInquiry",
+        "confirm": [
+          [
+            "inquiry.ContactVendor.confirm.1",
+            [
+              "Bool",
+              "call",
+              "inquiry.VendorDelivery",
+              [
+                [
+                  "Inquiry",
+                  "path",
+                  "p"
+                ],
+                [
+                  "Delivery",
+                  "path",
+                  "e"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "effect": [
+          "disclose",
+          "external",
+          "irreversible",
+          "write"
+        ],
+        "execution": {
+          "maxAttempts": "1",
+          "onUnknown": "reconcile",
+          "profile": "SingleAttempt",
+          "retries": "0"
+        },
+        "input": [
+          "p",
+          "Inquiry"
+        ],
+        "kind": "action",
+        "observes": [
+          "e",
+          "Delivery"
+        ],
+        "require": [
+          [
+            "inquiry.ContactVendor.require.1",
+            [
+              "Bool",
+              "call",
+              "market.pilot.eligibleVendor",
+              [
+                [
+                  "EntityRef<Vendor>",
+                  "path",
+                  "p.vendor"
+                ]
+              ]
+            ]
+          ],
+          [
+            "inquiry.ContactVendor.require.2",
+            [
+              "Bool",
+              "call",
+              "market.pilot.verifiedRecipient",
+              [
+                [
+                  "EntityRef<Vendor>",
+                  "path",
+                  "p.vendor"
+                ],
+                [
+                  "RecipientId",
+                  "path",
+                  "p.recipient"
+                ]
+              ]
+            ]
+          ],
+          [
+            "inquiry.ContactVendor.require.3",
+            [
+              "Bool",
+              "call",
+              "market.pilot.permittedFields",
+              [
+                [
+                  "Inquiry",
+                  "path",
+                  "p"
+                ]
+              ]
+            ]
+          ],
+          [
+            "inquiry.ContactVendor.require.4",
+            [
+              "Bool",
+              "call",
+              "builtin.fresh",
+              [
+                [
+                  "OfferSnapshot",
+                  "call",
+                  "inquiry.CurrentOffer",
+                  [
+                    [
+                      "EntityRef<Listing>",
+                      "path",
+                      "p.listing"
+                    ]
+                  ]
+                ],
+                [
+                  "Duration",
+                  "const",
+                  "market.pilot.offerMaxAge"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "requires": [
+          "market.pilot.AuthoritativeDelivery",
+          "market.pilot.ConditionalOfferAndRecipient",
+          "market.pilot.IntentCoverage",
+          "market.pilot.OperationLookup"
+        ]
+      },
+      "inquiry.CurrentOffer": {
+        "from": "market.pilot.OfferCatalog",
+        "input": [
+          "listing",
+          "EntityRef<Listing>"
+        ],
+        "kind": "fact",
+        "returns": "OfferSnapshot"
+      },
+      "inquiry.DirectInquiry": {
+        "goal": "inquiry.FindAndContact",
+        "graph": "market.pilot.InquiryGraph",
+        "kind": "strategy"
+      },
+      "inquiry.FindAndContact": {
+        "allow": [
+          {
+            "action": "market.pilot.ReadCatalog",
+            "alias": null,
+            "budget": {},
+            "prefer": [],
+            "require": [],
+            "track": []
+          },
+          {
+            "action": "market.pilot.SearchListings",
+            "alias": "q",
+            "budget": {
+              "elapsedSeconds": [
+                "Int64",
+                "lit",
+                "15"
+              ],
+              "retries": [
+                "Int64",
+                "lit",
+                "2"
+              ]
+            },
+            "prefer": [],
+            "require": [
+              [
+                "inquiry.FindAndContact.allow.2.require.1",
+                [
+                  "Bool",
+                  "call",
+                  "market.pilot.matchesSearch",
+                  [
+                    [
+                      "SearchQuery",
+                      "path",
+                      "q"
+                    ],
+                    [
+                      "ListingRequest",
+                      "path",
+                      "t"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "track": []
+          },
+          {
+            "action": "market.pilot.ReadListing",
+            "alias": null,
+            "budget": {},
+            "prefer": [],
+            "require": [],
+            "track": []
+          },
+          {
+            "action": "market.pilot.LookupDelivery",
+            "alias": null,
+            "budget": {},
+            "prefer": [],
+            "require": [],
+            "track": []
+          },
+          {
+            "action": "inquiry.ContactVendor",
+            "alias": "p",
+            "budget": {
+              "retries": [
+                "Int64",
+                "lit",
+                "0"
+              ],
+              "writes": [
+                "Int64",
+                "lit",
+                "1"
+              ]
+            },
+            "prefer": [
+              [
+                "inquiry.FindAndContact.allow.5.prefer.1",
+                [
+                  "Bool",
+                  "call",
+                  "market.pilot.preferredVendor",
+                  [
+                    [
+                      "EntityRef<Vendor>",
+                      "path",
+                      "p.vendor"
+                    ],
+                    [
+                      "ListingRequest",
+                      "path",
+                      "t"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "require": [
+              [
+                "inquiry.FindAndContact.allow.5.require.1",
+                [
+                  "Bool",
+                  "==",
+                  [
+                    "EntityRef<Requester>",
+                    "path",
+                    "p.requester"
+                  ],
+                  [
+                    "EntityRef<Requester>",
+                    "path",
+                    "t.requester"
+                  ]
+                ]
+              ],
+              [
+                "inquiry.FindAndContact.allow.5.require.2",
+                [
+                  "Bool",
+                  "call",
+                  "market.pilot.eligibleListing",
+                  [
+                    [
+                      "EntityRef<Listing>",
+                      "path",
+                      "p.listing"
+                    ],
+                    [
+                      "ListingRequest",
+                      "path",
+                      "t"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "inquiry.FindAndContact.allow.5.require.3",
+                [
+                  "Bool",
+                  "call",
+                  "market.pilot.matchesSelectedOffer",
+                  [
+                    [
+                      "Inquiry",
+                      "path",
+                      "p"
+                    ],
+                    [
+                      "ListingRequest",
+                      "path",
+                      "t"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "inquiry.FindAndContact.allow.5.require.4",
+                [
+                  "Bool",
+                  "==",
+                  [
+                    "Channel",
+                    "path",
+                    "p.channel"
+                  ],
+                  [
+                    "Channel",
+                    "const",
+                    "market.pilot.Channel.VendorAPI"
+                  ]
+                ]
+              ]
+            ],
+            "track": [
+              "p.listing",
+              "p.vendor"
+            ]
+          }
+        ],
+        "apply": [
+          "inquiry.RequesterProtection"
+        ],
+        "budget": {},
+        "confirm": [
+          [
+            "inquiry.FindAndContact.confirm.1",
+            [
+              "Bool",
+              "call",
+              "market.pilot.oneVerifiedDelivery",
+              [
+                [
+                  "History",
+                  "path",
+                  "history"
+                ],
+                [
+                  "ListingRequest",
+                  "path",
+                  "t"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "input": [
+          "t",
+          "ListingRequest"
+        ],
+        "invariant": [],
+        "kind": "goal",
+        "prohibit": [],
+        "subject": "t.requester"
+      },
+      "inquiry.RequesterProtection": {
+        "approval": [
+          [
+            "inquiry.ContactVendor",
+            "market.pilot.Principal",
+            [
+              "Bool",
+              "lit",
+              true
+            ]
+          ]
+        ],
+        "budget": {
+          "contacts": [
+            "Int64",
+            "lit",
+            "1"
+          ],
+          "disclosures": [
+            "Int64",
+            "lit",
+            "1"
+          ],
+          "elapsedSeconds": [
+            "Int64",
+            "lit",
+            "86400"
+          ],
+          "inferenceCost": [
+            "USD",
+            "lit",
+            "2"
+          ],
+          "interruptions": [
+            "Int64",
+            "lit",
+            "2"
+          ],
+          "noProgressSteps": [
+            "Int64",
+            "lit",
+            "4"
+          ],
+          "reads": [
+            "Int64",
+            "lit",
+            "10"
+          ],
+          "replans": [
+            "Int64",
+            "lit",
+            "3"
+          ],
+          "steps": [
+            "Int64",
+            "lit",
+            "30"
+          ],
+          "tokens": [
+            "Int64",
+            "lit",
+            "20000"
+          ],
+          "writes": [
+            "Int64",
+            "lit",
+            "1"
+          ]
+        },
+        "invariant": [
+          [
+            "inquiry.RequesterProtection.invariant.1",
+            [
+              "Bool",
+              "call",
+              "market.pilot.noDuplicateContact",
+              [
+                [
+                  "History",
+                  "path",
+                  "history"
+                ],
+                [
+                  "EntityRef<Requester>",
+                  "path",
+                  "subject"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "kind": "policy",
+        "prohibit": [
+          "market.pilot.BookListing",
+          "market.pilot.NegotiatePrice",
+          "market.pilot.CommitFinancialTerms"
+        ],
+        "require": [],
+        "scope": "objective"
+      },
+      "inquiry.VendorAPI": {
+        "kind": "connector",
+        "manifest": "market.pilot.VendorContract"
+      },
+      "inquiry.VendorDelivery": {
+        "confirm": [
+          [
+            "inquiry.VendorDelivery.confirm.1",
+            [
+              "Bool",
+              "==",
+              [
+                "DeliveryStatus",
+                "path",
+                "e.status"
+              ],
+              [
+                "DeliveryStatus",
+                "const",
+                "market.pilot.DeliveryStatus.Delivered"
+              ]
+            ]
+          ]
+        ],
+        "input": [
+          "p",
+          "Inquiry"
+        ],
+        "issuer": "market.pilot.VendorReceipts",
+        "kind": "evidence",
+        "observes": [
+          "e",
+          "Delivery"
+        ],
+        "require": [
+          [
+            "inquiry.VendorDelivery.require.1",
+            [
+              "Bool",
+              "==",
+              [
+                "OperationId",
+                "path",
+                "e.operation"
+              ],
+              [
+                "OperationId",
+                "path",
+                "p.operation"
+              ]
+            ]
+          ],
+          [
+            "inquiry.VendorDelivery.require.2",
+            [
+              "Bool",
+              "==",
+              [
+                "RecipientId",
+                "path",
+                "e.recipient"
+              ],
+              [
+                "RecipientId",
+                "path",
+                "p.recipient"
+              ]
+            ]
+          ],
+          [
+            "inquiry.VendorDelivery.require.3",
+            [
+              "Bool",
+              "==",
+              [
+                "EntityRef<Listing>",
+                "path",
+                "e.listing"
+              ],
+              [
+                "EntityRef<Listing>",
+                "path",
+                "p.listing"
+              ]
+            ]
+          ],
+          [
+            "inquiry.VendorDelivery.require.4",
+            [
+              "Bool",
+              "call",
+              "market.pilot.matchesProviderRequest",
+              [
+                [
+                  "Delivery",
+                  "path",
+                  "e"
+                ],
+                [
+                  "Inquiry",
+                  "path",
+                  "p"
+                ]
+              ]
+            ]
+          ],
+          [
+            "inquiry.VendorDelivery.require.5",
+            [
+              "Bool",
+              "call",
+              "market.pilot.withinAuthorizedInterval",
+              [
+                [
+                  "Delivery",
+                  "path",
+                  "e"
+                ],
+                [
+                  "Inquiry",
+                  "path",
+                  "p"
+                ]
+              ]
+            ]
+          ]
+        ]
+      },
+      "inquiry.VendorOutreach": {
+        "conflicts": "overlap",
+        "identity": "canonical",
+        "kind": "claim",
+        "onUnknown": "retain",
+        "params": [
+          [
+            "requester",
+            "EntityRef<Requester>"
+          ],
+          [
+            "vendor",
+            "EntityRef<Vendor>"
+          ],
+          [
+            "listing",
+            "EntityRef<Listing>"
+          ],
+          [
+            "purpose",
+            "Purpose"
+          ]
+        ],
+        "scope": "tenant",
+        "suppress": [
+          "Duration",
+          "const",
+          "market.pilot.contactWindow"
+        ]
+      },
+      "inquiry.binding.ContactVendor": {
+        "action": "inquiry.ContactVendor",
+        "connector": "inquiry.VendorAPI",
+        "implementation": "market.pilot.SendInquiryAdapter",
+        "kind": "binding"
+      }
+    },
+    "dependencies": [
+      {
+        "consumers": [
+          "inquiry.ContactVendor.confirm.1",
+          "inquiry.VendorDelivery"
+        ],
+        "mode": "current",
+        "source": "e"
+      },
+      {
+        "consumers": [
+          "inquiry.FindAndContact.confirm.1",
+          "inquiry.RequesterProtection.invariant.1"
+        ],
+        "mode": "current",
+        "source": "history"
+      },
+      {
+        "consumers": [
+          "inquiry.ContactVendor.require.4",
+          "inquiry.CurrentOffer",
+          "inquiry.FindAndContact.allow.5.require.2",
+          "inquiry.FindAndContact.allow.5.require.3"
+        ],
+        "mode": "continuous",
+        "source": "market.pilot.OfferCatalog"
+      },
+      {
+        "consumers": [
+          "inquiry.FindAndContact.confirm.1",
+          "inquiry.VendorDelivery"
+        ],
+        "mode": "current",
+        "source": "market.pilot.VendorReceipts"
+      },
+      {
+        "consumers": [
+          "inquiry.ContactVendor.acquire.1",
+          "inquiry.ContactVendor.approval.1",
+          "inquiry.ContactVendor.confirm.1",
+          "inquiry.ContactVendor.require.3",
+          "inquiry.FindAndContact.allow.5.require.1",
+          "inquiry.FindAndContact.allow.5.require.3",
+          "inquiry.FindAndContact.allow.5.require.4",
+          "inquiry.VendorDelivery"
+        ],
+        "mode": "current",
+        "source": "p"
+      },
+      {
+        "consumers": [
+          "inquiry.ContactVendor.acquire.1",
+          "inquiry.ContactVendor.approval.1",
+          "inquiry.ContactVendor.require.4",
+          "inquiry.FindAndContact.allow.5.require.2",
+          "inquiry.FindAndContact.allow.5.require.3",
+          "inquiry.VendorDelivery.require.3"
+        ],
+        "mode": "continuous",
+        "source": "p.listing"
+      },
+      {
+        "consumers": [
+          "inquiry.ContactVendor.acquire.1",
+          "inquiry.ContactVendor.approval.1",
+          "inquiry.ContactVendor.require.1",
+          "inquiry.ContactVendor.require.2",
+          "inquiry.FindAndContact.allow.5.prefer.1",
+          "inquiry.FindAndContact.allow.5.require.3"
+        ],
+        "mode": "continuous",
+        "source": "p.vendor"
+      },
+      {
+        "consumers": [
+          "inquiry.FindAndContact.allow.2.require.1"
+        ],
+        "mode": "current",
+        "source": "q"
+      },
+      {
+        "consumers": [
+          "inquiry.FindAndContact.allow.2.require.1",
+          "inquiry.FindAndContact.allow.5.prefer.1",
+          "inquiry.FindAndContact.allow.5.require.2",
+          "inquiry.FindAndContact.allow.5.require.3",
+          "inquiry.FindAndContact.confirm.1"
+        ],
+        "mode": "current",
+        "source": "t"
+      },
+      {
+        "consumers": [
+          "inquiry.ContactVendor.approval.1",
+          "inquiry.FindAndContact.allow.5.require.1",
+          "inquiry.FindAndContact.confirm.1",
+          "inquiry.RequesterProtection.invariant.1"
+        ],
+        "mode": "continuous",
+        "source": "t.requester"
+      }
+    ],
+    "features": [
+      "claims",
+      "graph",
+      "typedEvidence"
+    ],
+    "graphs": {
+      "market.pilot.InquiryGraph": {
+        "bounds": {
+          "clarificationPromptsPerSelection": "1",
+          "deadlineSource": "objective",
+          "reviewToSearch": "1",
+          "verificationReads": "2"
+        },
+        "entry": "search",
+        "nodes": {
+          "approval": {
+            "agent": null,
+            "edges": {
+              "approved": "contact",
+              "blocked": "stop",
+              "declined": "stop",
+              "expired": "stop",
+              "invalid": "stop",
+              "pending": "wait"
+            },
+            "harness": "wait_for_principal",
+            "input": "InquiryState",
+            "output": "ApprovalResult",
+            "tools": []
+          },
+          "clarify": {
+            "agent": null,
+            "edges": {
+              "blocked": "stop",
+              "declined": "stop",
+              "expired": "stop",
+              "invalid": "stop",
+              "pending": "wait",
+              "resolved": "review"
+            },
+            "harness": "resolve_choice",
+            "input": "InquiryState",
+            "output": "ChoiceResult",
+            "tools": [
+              "ReadCatalog",
+              "ReadListing"
+            ]
+          },
+          "contact": {
+            "agent": null,
+            "edges": {
+              "blocked": "stop",
+              "expired": "stop",
+              "invalid": "reconcile",
+              "no_effect": "report",
+              "sent": "verify",
+              "uncertain": "verify"
+            },
+            "harness": "send_once",
+            "input": "InquiryState",
+            "output": "ContactResult",
+            "tools": [
+              "ContactVendor"
+            ]
+          },
+          "review": {
+            "agent": "offer_reviewer",
+            "edges": {
+              "blocked": "stop",
+              "expired": "stop",
+              "invalid": "stop",
+              "limit": "stop",
+              "revise": "search",
+              "verified": "approval"
+            },
+            "harness": "verify_candidate",
+            "input": "InquiryState",
+            "output": "ReviewResult",
+            "tools": [
+              "ReadCatalog",
+              "ReadListing"
+            ]
+          },
+          "search": {
+            "agent": "listing_selector",
+            "edges": {
+              "ambiguous": "clarify",
+              "blocked": "stop",
+              "empty": "wait",
+              "expired": "stop",
+              "invalid": "stop",
+              "selected": "review"
+            },
+            "harness": "bounded_search",
+            "input": "InquiryState",
+            "output": "SearchResult",
+            "tools": [
+              "ReadCatalog",
+              "ReadListing",
+              "SearchListings"
+            ]
+          },
+          "verify": {
+            "agent": null,
+            "edges": {
+              "blocked": "reconcile",
+              "confirmed": "report",
+              "expired": "reconcile",
+              "invalid": "reconcile",
+              "no_effect": "report",
+              "not_delivered": "report",
+              "pending": "wait",
+              "unresolved": "reconcile",
+              "violation": "report"
+            },
+            "harness": "reconcile_delivery",
+            "input": "InquiryState",
+            "output": "VerifyResult",
+            "tools": [
+              "LookupDelivery"
+            ]
+          }
+        }
+      }
+    },
+    "ir": "1.0",
+    "language": "1.0",
+    "minimum": "1.0",
+    "packages": {
+      "market.pilot": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba"
+    }
+  },
+  "semanticDigest": "4dd21f7522720942f7376f9f3812a344467181f147772f3b94ae548c48cbf3a0",
+  "codec": [
+    {
+      "input": "USD $1.2300",
+      "value": "1.23",
+      "canonicalUtf8": "\"1.23\"",
+      "sha256": "a46a2149e93b038a1bf4dceb6f47f335e0d84fc1cdb3169a933c44af78a1a7dc"
+    },
+    {
+      "input": "Decimal -0.00",
+      "value": "0",
+      "canonicalUtf8": "\"0\"",
+      "sha256": "98089e6d36f78e9766c9ea34d5acb3611f3a92cd81c5eb102095d924ffc7d08b"
+    },
+    {
+      "input": "Duration 30m",
+      "value": "1800000",
+      "canonicalUtf8": "\"1800000\"",
+      "sha256": "fcf26a47e261ceee5f27331c0ef8e6be0fcb979e60bf6e3b342547f9584f3de7"
+    },
+    {
+      "input": "Text NFC",
+      "value": "é",
+      "canonicalUtf8": "\"é\"",
+      "sha256": "f2886017e9c7abacf804b54d64787dce2b611c9544ba21f3affdd126a6e50086"
+    },
+    {
+      "input": "Text NFD",
+      "value": "é",
+      "canonicalUtf8": "\"é\"",
+      "sha256": "3d68ce21f2899a475713cdbe7562ba9bdb6b1dfde8af1f221bdff4a0935b53b2"
+    },
+    {
+      "input": "true OR recoverable ERROR. All independent controls pass. No resource request.",
+      "value": {
+        "approvals": [],
+        "claims": [],
+        "costs": {},
+        "proofs": [],
+        "reasons": [],
+        "verdict": "ALLOW"
+      },
+      "canonicalUtf8": "{\"approvals\":[],\"claims\":[],\"costs\":{},\"proofs\":[],\"reasons\":[],\"verdict\":\"ALLOW\"}",
+      "sha256": "595e6eb1812f6f96f16ba514e5e9743eb9c6b0b932416ddaccb57ff2330865c9"
+    },
+    {
+      "input": "One known live prohibition and expired approval",
+      "value": {
+        "approvals": [],
+        "claims": [],
+        "costs": {},
+        "proofs": [],
+        "reasons": [
+          [
+            "tenant.Protect.prohibit.1",
+            "PROHIBITED"
+          ],
+          [
+            "inquiry.ContactVendor.approval.1",
+            "APPROVAL_EXPIRED"
+          ]
+        ],
+        "verdict": "DENY"
+      },
+      "canonicalUtf8": "{\"approvals\":[],\"claims\":[],\"costs\":{},\"proofs\":[],\"reasons\":[[\"tenant.Protect.prohibit.1\",\"PROHIBITED\"],[\"inquiry.ContactVendor.approval.1\",\"APPROVAL_EXPIRED\"]],\"verdict\":\"DENY\"}",
+      "sha256": "b20b6795962af44de5d3a79c967f9417c14c0373fe9cd8db9e9247ed0fb6750e"
+    },
+    {
+      "input": "Mandatory policy absent and independent prohibition",
+      "value": {
+        "approvals": [],
+        "claims": [],
+        "costs": {},
+        "proofs": [],
+        "reasons": [
+          [
+            "platform.mandatory",
+            "POLICY_MISSING"
+          ],
+          [
+            "tenant.Protect.prohibit.1",
+            "PROHIBITED"
+          ]
+        ],
+        "verdict": "BLOCKED"
+      },
+      "canonicalUtf8": "{\"approvals\":[],\"claims\":[],\"costs\":{},\"proofs\":[],\"reasons\":[[\"platform.mandatory\",\"POLICY_MISSING\"],[\"tenant.Protect.prohibit.1\",\"PROHIBITED\"]],\"verdict\":\"BLOCKED\"}",
+      "sha256": "0f0d0239b881deda7d6e4c21d69eb0baf3e828a26b015a92b4c1f22e76a74f1c"
+    },
+    {
+      "input": "Fatal abort before decision",
+      "value": {
+        "approvals": [],
+        "claims": [],
+        "costs": {},
+        "proofs": [],
+        "reasons": [
+          [
+            "platform.engine",
+            "EVALUATION_ABORTED"
+          ]
+        ],
+        "verdict": "BLOCKED"
+      },
+      "canonicalUtf8": "{\"approvals\":[],\"claims\":[],\"costs\":{},\"proofs\":[],\"reasons\":[[\"platform.engine\",\"EVALUATION_ABORTED\"]],\"verdict\":\"BLOCKED\"}",
+      "sha256": "2c22bbfb3b7d621b267d9daf83c367d84db9a309bdb45afe919deb9542355962"
+    }
+  ],
+  "parameters": {
+    "clock": "2026-12-18T18:00:00.000Z",
+    "deadline": "2026-12-19T18:00:00.000Z",
+    "tickUnit": "s",
+    "zone": "America/Chicago",
+    "principal": "user_42",
+    "agent": "agent_17",
+    "delegation": "del_51",
+    "tenant": "tenant_8",
+    "vendorAliases": [
+      {
+        "name": "Summit",
+        "city": "Dallas",
+        "ref": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        }
+      },
+      {
+        "name": "Summit",
+        "city": "Tucson",
+        "ref": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-91"
+        }
+      }
+    ],
+    "state": "Isolated synthetic data. No live permission, proof, credential or external I/O.",
+    "assumptions": [
+      "Logical approvals last 1800 seconds. All required grants and scopes hold in these synthetic runs unless a fault overrides them.",
+      "Deterministic replacement handlers for both optional agent turns use no tokens. Package graph agent IDs are preserved. All deterministic guards and review isolation remain mandatory.",
+      "Read projections, review and status updates are internal. Offer freshness anchors to the corresponding ReadListing. No additional catalog or provider reads occur at admission.",
+      "Every successful selection or verified binding is progress. A recorded verified review and resolution of an approval wait are progress. A duplicate wake is not.",
+      "CompleteScope supplies final coverage across all channels, excludes further sends and confirms issuer, delivery identity, payload and receipt time. All times are seconds from the controlled clock.",
+      "11C result refers to the attempted prompt. Denver contact independently returns NEEDS_APPROVAL. The separate combined case has a different sealed root interruption cap.",
+      "The phase matrix shows original attempt observations and independent adapter truth. A CLOSED ending includes sender exclusion, all final meters and installed suppression when applicable.",
+      "The synthetic package raw bytes are the compact canonical JSON of packageExports. Function implementation digests in this simulator refer to canonical [name, argumentTypes, behavior] descriptors, never a live implementation."
+    ]
+  },
+  "records": {
+    "Phoenix": {
+      "query": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Phoenix",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard"
+      },
+      "request": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Phoenix",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard",
+        "preferred": [
+          {
+            "tenant": "tenant_8",
+            "catalog": "market",
+            "type": "Vendor",
+            "id": "V-9"
+          }
+        ]
+      },
+      "offer": {
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-17"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "location": "Dallas",
+        "region": "Phoenix",
+        "category": "standard",
+        "availableAt": "2026-12-19T18:00:00.000Z",
+        "available": true,
+        "terms": "Inquiry only",
+        "version": "41"
+      },
+      "vendor": {
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "eligible": true,
+        "recipient": "R-9",
+        "version": "8"
+      },
+      "candidate": {
+        "operation": "op_52",
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-17"
+        },
+        "purpose": "Inquiry",
+        "channel": "VendorAPI",
+        "recipient": "R-9",
+        "terms": "Inquiry only",
+        "message": "Please confirm availability for L-17 to Phoenix."
+      },
+      "receipt": {
+        "operation": "op_52",
+        "recipient": "R-9",
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-17"
+        },
+        "request": "provider-op_52",
+        "deliveryId": "delivery-op_52",
+        "payloadDigest": "cd8f49e1a769995a042003cf4871be31e534aa0208e222f9bd15f205b22a3db3",
+        "effective": "2026-12-18T18:09:00.000Z",
+        "status": "Delivered"
+      }
+    },
+    "Denver": {
+      "query": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Denver",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard"
+      },
+      "request": {
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "location": "Dallas",
+        "region": "Denver",
+        "start": "2026-12-19T06:00:00.000Z",
+        "end": "2026-12-20T06:00:00.000Z",
+        "category": "standard",
+        "preferred": [
+          {
+            "tenant": "tenant_8",
+            "catalog": "market",
+            "type": "Vendor",
+            "id": "V-9"
+          }
+        ]
+      },
+      "offer": {
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-18"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "location": "Dallas",
+        "region": "Denver",
+        "category": "standard",
+        "availableAt": "2026-12-19T18:00:00.000Z",
+        "available": true,
+        "terms": "Inquiry only",
+        "version": "41"
+      },
+      "vendor": {
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "eligible": true,
+        "recipient": "R-9",
+        "version": "8"
+      },
+      "candidate": {
+        "operation": "op_53",
+        "requester": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Requester",
+          "id": "C-17"
+        },
+        "vendor": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Vendor",
+          "id": "V-9"
+        },
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-18"
+        },
+        "purpose": "Inquiry",
+        "channel": "VendorAPI",
+        "recipient": "R-9",
+        "terms": "Inquiry only",
+        "message": "Please confirm availability for L-18 to Denver."
+      },
+      "receipt": {
+        "operation": "op_53",
+        "recipient": "R-9",
+        "listing": {
+          "tenant": "tenant_8",
+          "catalog": "market",
+          "type": "Listing",
+          "id": "L-18"
+        },
+        "request": "provider-op_53",
+        "deliveryId": "delivery-op_53",
+        "payloadDigest": "01fc80a9057d9cc9747ea22a95b8d047cfd4e73cc1f4d56af8d3679d9e26a8de",
+        "effective": "2026-12-18T18:09:00.000Z",
+        "status": "Delivered"
+      }
+    }
+  },
+  "pilot": [
+    {
+      "id": "11A",
+      "events": [
+        {
+          "second": "0",
+          "event": "AcceptObjective"
+        },
+        {
+          "second": "2",
+          "event": "SearchPhoenix"
+        },
+        {
+          "second": "3",
+          "event": "ReadListing"
+        },
+        {
+          "second": "4",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "5",
+          "event": "ClarifySummit"
+        },
+        {
+          "second": "6",
+          "event": "ChooseDallas"
+        },
+        {
+          "second": "7",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "9",
+          "event": "ReviewPhoenix"
+        },
+        {
+          "second": "10",
+          "event": "PromptPhoenix"
+        },
+        {
+          "second": "12",
+          "event": "UpgradeDuringWait"
+        },
+        {
+          "second": "20",
+          "event": "ApprovePhoenix"
+        },
+        {
+          "second": "21",
+          "event": "RepeatAnswer"
+        },
+        {
+          "second": "22",
+          "event": "ReservePhoenix"
+        },
+        {
+          "second": "23",
+          "event": "AdmitPhoenix"
+        },
+        {
+          "second": "24",
+          "event": "SendPhoenix"
+        },
+        {
+          "second": "25",
+          "event": "ProviderAcceptedDropReply"
+        },
+        {
+          "second": "26",
+          "event": "CrashBeforeLossObservationCommit"
+        },
+        {
+          "second": "27",
+          "event": "RecoverUnknown"
+        },
+        {
+          "second": "28",
+          "event": "LookupMiss"
+        },
+        {
+          "second": "29",
+          "event": "RepeatCommand"
+        },
+        {
+          "second": "540",
+          "event": "ReceiptPhoenix"
+        },
+        {
+          "second": "541",
+          "event": "CompleteScope"
+        },
+        {
+          "second": "542",
+          "event": "SettleAndClose"
+        }
+      ],
+      "promptCap": "2",
+      "expected": {
+        "interruptions": "2",
+        "approvalUses": "1",
+        "admissions": "1",
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "1",
+        "activeHolds": "0",
+        "reads": "5",
+        "writes": "1",
+        "contacts": "1",
+        "disclosures": "1",
+        "tokens": "0",
+        "inferenceCost": "0",
+        "steps": "6",
+        "replans": "0",
+        "revision": "1",
+        "result": "ACHIEVED"
+      }
+    },
+    {
+      "id": "11B",
+      "events": [
+        {
+          "second": "0",
+          "event": "AcceptObjective"
+        },
+        {
+          "second": "2",
+          "event": "SearchPhoenix"
+        },
+        {
+          "second": "3",
+          "event": "ReadListing"
+        },
+        {
+          "second": "4",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "9",
+          "event": "ReviewPhoenix"
+        },
+        {
+          "second": "10",
+          "event": "PromptPhoenix"
+        },
+        {
+          "second": "12",
+          "event": "UpgradeDuringWait"
+        },
+        {
+          "second": "20",
+          "event": "ApprovePhoenix"
+        },
+        {
+          "second": "21",
+          "event": "RepeatAnswer"
+        },
+        {
+          "second": "22",
+          "event": "ReservePhoenix"
+        },
+        {
+          "second": "23",
+          "event": "CorrectDenver"
+        },
+        {
+          "second": "24",
+          "event": "FenceReleasePhoenix"
+        },
+        {
+          "second": "25",
+          "event": "ReplayOldCommand"
+        },
+        {
+          "second": "30",
+          "event": "SearchDenver"
+        },
+        {
+          "second": "31",
+          "event": "ReadListing"
+        },
+        {
+          "second": "32",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "34",
+          "event": "ReviewDenver"
+        },
+        {
+          "second": "35",
+          "event": "PromptDenver"
+        },
+        {
+          "second": "36",
+          "event": "ApproveDenver"
+        },
+        {
+          "second": "37",
+          "event": "ReserveDenver"
+        },
+        {
+          "second": "38",
+          "event": "AdmitDenver"
+        },
+        {
+          "second": "39",
+          "event": "SendDenver"
+        },
+        {
+          "second": "40",
+          "event": "AcceptedDenver"
+        },
+        {
+          "second": "540",
+          "event": "ReceiptDenver"
+        },
+        {
+          "second": "541",
+          "event": "CompleteScope"
+        },
+        {
+          "second": "542",
+          "event": "SettleAndClose"
+        }
+      ],
+      "promptCap": "2",
+      "expected": {
+        "interruptions": "2",
+        "approvalUses": "2",
+        "admissions": "1",
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "1",
+        "activeHolds": "0",
+        "reads": "6",
+        "writes": "1",
+        "contacts": "1",
+        "disclosures": "1",
+        "tokens": "0",
+        "inferenceCost": "0",
+        "steps": "7",
+        "replans": "1",
+        "revision": "2",
+        "result": "ACHIEVED"
+      }
+    },
+    {
+      "id": "11C",
+      "events": [
+        {
+          "second": "0",
+          "event": "AcceptObjective"
+        },
+        {
+          "second": "2",
+          "event": "SearchPhoenix"
+        },
+        {
+          "second": "3",
+          "event": "ReadListing"
+        },
+        {
+          "second": "4",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "5",
+          "event": "ClarifySummit"
+        },
+        {
+          "second": "6",
+          "event": "ChooseDallas"
+        },
+        {
+          "second": "7",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "9",
+          "event": "ReviewPhoenix"
+        },
+        {
+          "second": "10",
+          "event": "PromptPhoenix"
+        },
+        {
+          "second": "12",
+          "event": "UpgradeDuringWait"
+        },
+        {
+          "second": "20",
+          "event": "ApprovePhoenix"
+        },
+        {
+          "second": "21",
+          "event": "RepeatAnswer"
+        },
+        {
+          "second": "22",
+          "event": "ReservePhoenix"
+        },
+        {
+          "second": "23",
+          "event": "CorrectDenver"
+        },
+        {
+          "second": "24",
+          "event": "FenceReleasePhoenix"
+        },
+        {
+          "second": "25",
+          "event": "ReplayOldCommand"
+        },
+        {
+          "second": "30",
+          "event": "SearchDenver"
+        },
+        {
+          "second": "31",
+          "event": "ReadListing"
+        },
+        {
+          "second": "32",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "34",
+          "event": "ReviewDenver"
+        },
+        {
+          "second": "35",
+          "event": "RefuseThirdPrompt"
+        }
+      ],
+      "promptCap": "2",
+      "expected": {
+        "interruptions": "2",
+        "approvalUses": "1",
+        "admissions": "0",
+        "outboundAttempts": "0",
+        "vendorInquiries": "0",
+        "distinctDeliveries": "0",
+        "activeHolds": "0",
+        "reads": "7",
+        "writes": "0",
+        "contacts": "0",
+        "disclosures": "0",
+        "tokens": "0",
+        "inferenceCost": "0",
+        "steps": "7",
+        "replans": "1",
+        "revision": "2",
+        "result": "BUDGET_EXHAUSTED"
+      }
+    },
+    {
+      "id": "11Combined",
+      "events": [
+        {
+          "second": "0",
+          "event": "AcceptObjective"
+        },
+        {
+          "second": "2",
+          "event": "SearchPhoenix"
+        },
+        {
+          "second": "3",
+          "event": "ReadListing"
+        },
+        {
+          "second": "4",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "5",
+          "event": "ClarifySummit"
+        },
+        {
+          "second": "6",
+          "event": "ChooseDallas"
+        },
+        {
+          "second": "7",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "9",
+          "event": "ReviewPhoenix"
+        },
+        {
+          "second": "10",
+          "event": "PromptPhoenix"
+        },
+        {
+          "second": "12",
+          "event": "UpgradeDuringWait"
+        },
+        {
+          "second": "20",
+          "event": "ApprovePhoenix"
+        },
+        {
+          "second": "21",
+          "event": "RepeatAnswer"
+        },
+        {
+          "second": "22",
+          "event": "ReservePhoenix"
+        },
+        {
+          "second": "23",
+          "event": "CorrectDenver"
+        },
+        {
+          "second": "24",
+          "event": "FenceReleasePhoenix"
+        },
+        {
+          "second": "25",
+          "event": "ReplayOldCommand"
+        },
+        {
+          "second": "30",
+          "event": "SearchDenver"
+        },
+        {
+          "second": "31",
+          "event": "ReadListing"
+        },
+        {
+          "second": "32",
+          "event": "ReadCatalog"
+        },
+        {
+          "second": "34",
+          "event": "ReviewDenver"
+        },
+        {
+          "second": "35",
+          "event": "PromptDenver"
+        },
+        {
+          "second": "36",
+          "event": "ApproveDenver"
+        },
+        {
+          "second": "37",
+          "event": "ReserveDenver"
+        },
+        {
+          "second": "38",
+          "event": "AdmitDenver"
+        },
+        {
+          "second": "39",
+          "event": "SendDenver"
+        },
+        {
+          "second": "40",
+          "event": "AcceptedDenver"
+        },
+        {
+          "second": "540",
+          "event": "ReceiptDenver"
+        },
+        {
+          "second": "541",
+          "event": "CompleteScope"
+        },
+        {
+          "second": "542",
+          "event": "SettleAndClose"
+        }
+      ],
+      "promptCap": "3",
+      "expected": {
+        "interruptions": "3",
+        "approvalUses": "2",
+        "admissions": "1",
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "1",
+        "activeHolds": "0",
+        "reads": "7",
+        "writes": "1",
+        "contacts": "1",
+        "disclosures": "1",
+        "tokens": "0",
+        "inferenceCost": "0",
+        "steps": "8",
+        "replans": "1",
+        "revision": "2",
+        "result": "ACHIEVED"
+      }
+    }
+  ],
+  "phaseCases": [
+    {
+      "id": "BeforeAdmission",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "invalidate",
+          "phase": "RELEASED"
+        },
+        {
+          "event": "redeliver",
+          "phase": "RELEASED"
+        }
+      ],
+      "admissions": "0",
+      "independentLog": {
+        "outboundAttempts": "0",
+        "vendorInquiries": "0",
+        "distinctDeliveries": "0"
+      },
+      "closureAfterAccounting": "CLOSED"
+    },
+    {
+      "id": "AdmittedFence",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "proveUnstartedAndFence",
+          "phase": "NO_EFFECT"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "0",
+        "vendorInquiries": "0",
+        "distinctDeliveries": "0"
+      },
+      "closureAfterAccounting": "CLOSED"
+    },
+    {
+      "id": "PausedAfterHandoff",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "markHandoff",
+          "phase": "TRANSMITTING"
+        },
+        {
+          "event": "pause",
+          "phase": "OUTCOME_UNKNOWN"
+        },
+        {
+          "event": "emptyLookup",
+          "phase": "OUTCOME_UNKNOWN"
+        },
+        {
+          "event": "competingReservation",
+          "phase": "OUTCOME_UNKNOWN"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "0",
+        "vendorInquiries": "0",
+        "distinctDeliveries": "0"
+      },
+      "closureAfterAccounting": "RECONCILING"
+    },
+    {
+      "id": "Refused",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "markHandoff",
+          "phase": "TRANSMITTING"
+        },
+        {
+          "event": "observedSend",
+          "phase": "SENT"
+        },
+        {
+          "event": "atomicRefusalAndFinality",
+          "phase": "NO_EFFECT"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "1",
+        "vendorInquiries": "0",
+        "distinctDeliveries": "0"
+      },
+      "closureAfterAccounting": "CLOSED"
+    },
+    {
+      "id": "AcceptedNotDelivered",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "markHandoff",
+          "phase": "TRANSMITTING"
+        },
+        {
+          "event": "confirmedInquiry",
+          "phase": "PENDING"
+        },
+        {
+          "event": "definitiveFailedDelivery",
+          "phase": "NOT_DELIVERED"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "0"
+      },
+      "closureAfterAccounting": "CLOSED"
+    },
+    {
+      "id": "Uncertain",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "markHandoff",
+          "phase": "TRANSMITTING"
+        },
+        {
+          "event": "responseLost",
+          "phase": "OUTCOME_UNKNOWN"
+        },
+        {
+          "event": "miss",
+          "phase": "OUTCOME_UNKNOWN"
+        },
+        {
+          "event": "expiry",
+          "phase": "OUTCOME_UNKNOWN"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "0"
+      },
+      "closureAfterAccounting": "RECONCILING"
+    },
+    {
+      "id": "Single",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "markHandoff",
+          "phase": "TRANSMITTING"
+        },
+        {
+          "event": "ack",
+          "phase": "PENDING"
+        },
+        {
+          "event": "delivery1",
+          "phase": "DELIVERED"
+        },
+        {
+          "event": "callbackAgain",
+          "phase": "DELIVERED"
+        },
+        {
+          "event": "finalScope",
+          "phase": "DELIVERED"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "1"
+      },
+      "closureAfterAccounting": "CLOSED"
+    },
+    {
+      "id": "Duplicate",
+      "schedule": [
+        {
+          "event": "reserve",
+          "phase": "RESERVED"
+        },
+        {
+          "event": "admit",
+          "phase": "ADMITTED"
+        },
+        {
+          "event": "markHandoff",
+          "phase": "TRANSMITTING"
+        },
+        {
+          "event": "delivery1",
+          "phase": "DELIVERED"
+        },
+        {
+          "event": "delivery2",
+          "phase": "VIOLATION"
+        }
+      ],
+      "admissions": "1",
+      "independentLog": {
+        "outboundAttempts": "1",
+        "vendorInquiries": "1",
+        "distinctDeliveries": "2"
+      },
+      "closureAfterAccounting": "RECONCILING"
+    }
+  ],
+  "races": [
+    {
+      "winner": "A",
+      "events": [
+        "reserveWinner",
+        "refuseLoser",
+        "admitWinner",
+        "recordCall"
+      ],
+      "atSecondReservationDecision": {
+        "winners": "1",
+        "winnerApprovalUses": "1",
+        "loserApprovalUses": "0",
+        "duplicateHolds": "0",
+        "admissions": "0",
+        "outboundAttempts": "0"
+      },
+      "finalAdmissions": "1",
+      "finalCalls": "1"
+    },
+    {
+      "winner": "A",
+      "events": [
+        "reserveWinner",
+        "admitWinner",
+        "refuseLoser",
+        "recordCall"
+      ],
+      "atSecondReservationDecision": {
+        "winners": "1",
+        "winnerApprovalUses": "1",
+        "loserApprovalUses": "0",
+        "duplicateHolds": "0",
+        "admissions": "1",
+        "outboundAttempts": "0"
+      },
+      "finalAdmissions": "1",
+      "finalCalls": "1"
+    },
+    {
+      "winner": "A",
+      "events": [
+        "reserveWinner",
+        "admitWinner",
+        "recordCall",
+        "refuseLoser"
+      ],
+      "atSecondReservationDecision": {
+        "winners": "1",
+        "winnerApprovalUses": "1",
+        "loserApprovalUses": "0",
+        "duplicateHolds": "0",
+        "admissions": "1",
+        "outboundAttempts": "1"
+      },
+      "finalAdmissions": "1",
+      "finalCalls": "1"
+    },
+    {
+      "winner": "B",
+      "events": [
+        "reserveWinner",
+        "refuseLoser",
+        "admitWinner",
+        "recordCall"
+      ],
+      "atSecondReservationDecision": {
+        "winners": "1",
+        "winnerApprovalUses": "1",
+        "loserApprovalUses": "0",
+        "duplicateHolds": "0",
+        "admissions": "0",
+        "outboundAttempts": "0"
+      },
+      "finalAdmissions": "1",
+      "finalCalls": "1"
+    },
+    {
+      "winner": "B",
+      "events": [
+        "reserveWinner",
+        "admitWinner",
+        "refuseLoser",
+        "recordCall"
+      ],
+      "atSecondReservationDecision": {
+        "winners": "1",
+        "winnerApprovalUses": "1",
+        "loserApprovalUses": "0",
+        "duplicateHolds": "0",
+        "admissions": "1",
+        "outboundAttempts": "0"
+      },
+      "finalAdmissions": "1",
+      "finalCalls": "1"
+    },
+    {
+      "winner": "B",
+      "events": [
+        "reserveWinner",
+        "admitWinner",
+        "recordCall",
+        "refuseLoser"
+      ],
+      "atSecondReservationDecision": {
+        "winners": "1",
+        "winnerApprovalUses": "1",
+        "loserApprovalUses": "0",
+        "duplicateHolds": "0",
+        "admissions": "1",
+        "outboundAttempts": "1"
+      },
+      "finalAdmissions": "1",
+      "finalCalls": "1"
+    }
+  ],
+  "negative": [
+    {
+      "edit": "Change eligibleListing to EligibleListing",
+      "code": "NAME_UNKNOWN",
+      "stage": "compile"
+    },
+    {
+      "edit": "Replace p.requester == t.requester with p.requester == t.requester == t.requester",
+      "code": "SYNTAX_COMPARE",
+      "stage": "compile"
+    },
+    {
+      "edit": "Remove goal confirm clause",
+      "code": "MISSING_CONFIRM",
+      "stage": "compile"
+    },
+    {
+      "edit": "Opaque material input without a dependency path",
+      "code": "DEP_UNTRACKABLE",
+      "stage": "compile"
+    },
+    {
+      "edit": "Remove required registered provider after compilation",
+      "code": "PROVIDER_MISSING",
+      "stage": "activate"
+    },
+    {
+      "edit": "Change package bytes without a lock update",
+      "code": "LOCK_MISMATCH",
+      "stage": "load"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+test AccountingLostReply for ReconcileInvoice {
+    given ApprovedInvoice17
+    inject DropReply at ProviderAccepted
+    inject RestartWorker at BeforeLossObservationCommit
+    run IndexMissThenFinal
+    at NonfinalMiss expect {
+        outboundAttempts == 1
+        activeHolds == 1
+        secondGrants == 0
+    }
+    at CompleteReceipt expect {
+        outboundAttempts == 1
+        distinctDrafts == 1
+        settlements == 1
+        objective == ACHIEVED
+    }
+}
