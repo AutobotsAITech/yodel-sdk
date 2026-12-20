@@ -3,6 +3,8 @@
 import asyncio
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+import errno
+import secrets
 import socket
 import subprocess
 from temporalio import activity
@@ -17,44 +19,67 @@ from .sandbox import Lab
 from .policy import require
 
 
+def frontend_port() -> int:
+    # Keep gRPC outside Linux's default ephemeral range. The dev server
+    # independently allocates ephemeral ports for its other listeners.
+    with socket.socket() as sock:
+        for _ in range(16):
+            port = 20000 + secrets.randbelow(10000)
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+            else:
+                return port
+    raise RuntimeError("NO_TEMPORAL_PORT")
+
+
 @asynccontextmanager
 async def server() -> AsyncIterator[Client]:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    proc = subprocess.Popen(
-        [
-            "temporal",
-            "server",
-            "start-dev",
-            "--ip",
-            "127.0.0.1",
-            "--headless",
-            "--port",
-            str(port),
-            "--log-level",
-            "error",
-        ],
-        stdout=subprocess.DEVNULL,
-    )
-    try:
-        for _ in range(150):
-            require(proc.poll() is None, "TEMPORAL_START")
-            try:
-                client = await Client.connect(f"127.0.0.1:{port}")
-                break
-            except RuntimeError:
-                await asyncio.sleep(0.1)
-        else:
-            raise TimeoutError("TEMPORAL_START")
-        yield client
-    finally:
-        proc.terminate()
+    # A different process can still bind between the probe and startup.
+    # Retry only an exited server, never an entered workflow or its effects.
+    for _ in range(3):
+        port = frontend_port()
+        proc = subprocess.Popen(
+            [
+                "temporal",
+                "server",
+                "start-dev",
+                "--ip",
+                "127.0.0.1",
+                "--headless",
+                "--port",
+                str(port),
+                "--log-level",
+                "error",
+            ],
+            stdout=subprocess.DEVNULL,
+        )
         try:
-            proc.wait(10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
+            for _ in range(150):
+                if proc.poll() is not None:
+                    break
+                try:
+                    client = await Client.connect(f"127.0.0.1:{port}")
+                except RuntimeError:
+                    await asyncio.sleep(0.1)
+                    continue
+                if proc.poll() is not None:
+                    break
+                yield client
+                return
+            else:
+                raise TimeoutError("TEMPORAL_START")
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+    raise RuntimeError("TEMPORAL_START")
 
 
 class Relay:

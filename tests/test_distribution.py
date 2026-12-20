@@ -293,3 +293,26 @@ class Drills(LabCase):
                 stop=version,
             )
         )
+
+
+class TemporalStartup(unittest.IsolatedAsyncioTestCase):
+    async def test_port_collision_before_worker_only(self):
+        from unittest.mock import AsyncMock, patch, MagicMock
+        from host.temporal import server
+
+        failed, ready = MagicMock(), MagicMock()
+        failed.poll.return_value = 1
+        ready.poll.return_value = None
+        connect = AsyncMock()
+        with (
+            patch(
+                "host.temporal.subprocess.Popen", side_effect=[failed, ready]
+            ) as launch,
+            patch("host.temporal.Client.connect", connect),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "worker failure"):
+                async with server():
+                    raise RuntimeError("worker failure")
+        self.assertEqual(launch.call_count, 2)
+        connect.assert_awaited_once()
+        ready.terminate.assert_called_once()
