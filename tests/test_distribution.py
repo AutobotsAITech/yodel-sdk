@@ -19,6 +19,37 @@ from yodel import digest, vectors
 
 
 class Distribution(unittest.TestCase):
+    def test_performance_task_selection(self):
+        import json
+        from unittest.mock import patch
+        import load_release
+        import yodel
+
+        targets = yodel.decode(yodel.read(yodel.ROOT / "ops", "targets.json"))
+        trials = [targets["mixed"]["seconds"]] * targets["trials"]
+        soak = [targets["soakSeconds"]]
+        for task, seconds in [
+            ("load-smoke", [4]),
+            ("load-test", trials),
+            ("soak-test", soak),
+            ("release", trials + soak),
+        ]:
+            with (
+                self.subTest(task=task),
+                tempfile.TemporaryDirectory() as tmp,
+                patch.object(load_release, "outage") as outage,
+                patch.object(load_release, "recovery") as recovery,
+                patch.object(load_release, "mixed") as mixed,
+                patch("builtins.print"),
+            ):
+                root = Path(tmp)
+                load_release.run(root, targets, task)
+                self.assertEqual([c.args[-1] for c in mixed.call_args_list], seconds)
+                self.assertEqual(outage.call_count, int(task != "soak-test"))
+                self.assertEqual(recovery.call_count, outage.call_count)
+                report = json.loads((root / "measurements.json").read_text())
+                self.assertEqual(report["diagnostic"], task != "release")
+
     def test_refund(self):
         self.assertEqual(vectors.run("X05")["decision"]["verdict"], "NEEDS_APPROVAL")
 
@@ -118,6 +149,63 @@ class Distribution(unittest.TestCase):
 
 
 class Drills(LabCase):
+    def test_virtual_time_outage_and_hold(self):
+        """Advance the trusted gateway clock, leaving real I/O and locks intact."""
+        import yodel
+
+        targets = yodel.decode(yodel.read(yodel.ROOT / "ops", "targets.json"))
+        outage = targets["outage"]["seconds"]
+        horizon = targets["soakSeconds"]
+        anchor = 3
+        restored, settled = self.reserve("outage")
+        missing, held = self.reserve("hold")
+        for claim, op in [(restored, settled), (missing, held)]:
+            self.fault(claim, "drop")
+            self.assertEqual(
+                self.g.dispatch(self.gateway, op, anchor)["phase"], "OUTCOME_UNKNOWN"
+            )
+            self.fault(claim, "miss")
+
+        # Reopen the gateway so deadlines must come from the ledger.
+        with closing(
+            Gateway(self.dep, self.ep.gateway, self.ep.reader, self.ep.evidence)
+        ) as g:
+            elapsed = 60
+            while elapsed <= horizon:
+                now = anchor + elapsed
+                self.assertEqual(g.work(self.gateway, now - 1), [])
+                expected = [held] if elapsed > outage else [settled, held]
+                self.assertCountEqual(g.pending(self.gateway, now), expected)
+                if elapsed == outage:
+                    self.fault(restored, "clear")
+                g.work(self.gateway, now)
+                view = g.inspect(self.token, held, now)
+                self.assertEqual(view["phase"], "OUTCOME_UNKNOWN")
+                self.assertEqual(
+                    view["owner"], "reconciler" if elapsed < 900 else "supervisor"
+                )
+                self.assertEqual(view["escalation"], anchor + 900)
+                self.assertEqual(
+                    g.inspect(self.token, settled, now)["phase"],
+                    "VERIFIED" if elapsed >= outage else "OUTCOME_UNKNOWN",
+                )
+                self.stages.append(
+                    dict(
+                        elapsed=elapsed,
+                        owner=view["owner"],
+                        nextReview=view["nextReview"],
+                    )
+                )
+                elapsed = {60: 300, 300: 900}.get(elapsed, elapsed + 900)
+                self.assertEqual(view["nextReview"], anchor + elapsed)
+
+        self.assertEqual(self.stages[-1]["elapsed"], horizon)
+        history = self.lab.history()
+        for source in ["calls", "effects"]:
+            self.assertCountEqual(
+                [r["operation"] for r in history[source]], [settled, held]
+            )
+
     def switch(self, scope, target, stopped=True, version=0):
         with store.connect(self.lab.admin) as db:
             db.execute("SET ROLE yodel_safety")

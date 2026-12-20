@@ -33,8 +33,12 @@ def inherited(name, version, seed, quick):
     script = {"offline": "verify", "host": "verify_host", "sdk": "verify_sdk"}[name]
     args = ["--milestone", version, "--seed", str(seed)]
     folder = ARTIFACTS / version
-    if quick and name != "offline":
-        folder = ARTIFACTS / ("diagnostic/sdk" if name == "sdk" else "diagnostic")
+    if quick:
+        folder = (
+            ARTIFACTS
+            / "diagnostic"
+            / {"offline": "offline", "host": "", "sdk": "sdk"}[name]
+        )
         args.append("--functional")
     execute(script, *args)
     manifest = read(folder / "manifest.json")
@@ -322,19 +326,12 @@ def main():
         run(profile, lambda: playground(profile, plan, args.milestone))
     if release:
         run("references", lambda: delivery.references(root, args.functional))
-        if args.functional:
-            import load_release
-
-            run(
-                "load-smoke",
-                lambda: load_release.run(root / "load", plan["targets"], True),
-            )
     if args.functional:
-        checks["load"] = "diagnostic"
+        checks["load"] = "skipped"
     else:
         import load_release
 
-        run("load", lambda: load_release.run(root / "load", plan["targets"], False))
+        run("load", lambda: load_release.run(root / "load", plan["targets"]))
     run("external-inputs", lambda: external(root, plan, checks))
 
     if release:

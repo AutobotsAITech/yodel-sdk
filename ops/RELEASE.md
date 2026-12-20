@@ -103,6 +103,33 @@ Keys and passwords in the disposable lab are generated per invocation.
 The pinned database and development workflow server are for the isolated lab.
 Review dependency advisories and refresh pins before any wider deployment.
 
+## Regular CI and manual performance tasks
+
+Pull requests and pushes to main run `make verify M=1.0 LOAD=0` after setup.
+This includes the virtual-time drill and skips benchmarks, load trials and the
+soak. Run `make time-travel` to repeat just the drill after bootstrapping.
+The test advances the gateway's trusted clock across review boundaries with
+real PostgreSQL and a synthetic provider. It checks recovery after five minutes,
+escalation at 15 minutes and a two-hour unresolved hold with no duplicate send.
+The test does not change the system clock or sleep through the outage.
+
+Use **Actions → Performance tasks → Run workflow** or run one task locally.
+Run on an isolated machine for meaningful measurements.
+
+| Task | Local command | Scope |
+| --- | --- | --- |
+| load-smoke | `make load-smoke` | Short outage, one crash per boundary and four seconds of mixed traffic |
+| load-test | `make load-test` | Five-minute outage, 100 crashes per boundary and three 30-minute trials |
+| soak-test | `make soak-test` | Two hours of sustained mixed traffic only |
+| host | `make verify M=0.7 LOAD=1` | Host suites and load cohorts |
+| sdk | `make verify M=0.8.2 LOAD=1` | SDK suites, cold starts and 500 AP operations |
+
+The first three tasks write checkout diagnostics to
+`artifacts/diagnostic/<task>/`. The host and SDK gates write their own milestone
+reports. The complete packaged release gate below repeats the real-time trials.
+Latency, throughput, memory growth and queue depth require wall-clock measurements.
+Standalone diagnostics and virtual-time results cannot satisfy that gate.
+
 ## Qualification and evidence
 
 Run from the original build checkout. Use one run at a time. Keep the build
@@ -129,7 +156,7 @@ contact the approved lab. A missing destination leaves the gate blocked.
 
 Read `artifacts/1.0/manifest.json`, the predeclared `plan.json`, each profile
 report and the linked files. Check the archive and wheel hashes against
-SHA256SUMS. `LOAD=0` runs a shortened load diagnostic and writes its summary
+SHA256SUMS. `LOAD=0` marks load as skipped and writes its functional summary
 under `artifacts/diagnostic/1.0/`. A case filter is also diagnostic. A missing,
 stale, failed or incomplete result is a no-go. A successful simulation never
 authorizes business effects.

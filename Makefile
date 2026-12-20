@@ -1,14 +1,21 @@
 .DEFAULT_GOAL := bootstrap
 M ?= 0.8.2
 SEED ?= 1729
-# LOAD=0 skips the host load gate and writes diagnostic evidence instead.
+# LOAD=0 runs functional checks only. Full release qualification stays explicit.
 LOAD ?= 1
 PY = .venv/bin/python
 export PYTHONPATH := $(CURDIR)/python
 export PYTHONNOUSERSITE := 1
 export CARGO_NET_OFFLINE := true
 
-.PHONY: qualify bootstrap build lint verify replay test wheel distribution release-cache
+.PHONY: qualify bootstrap build lint verify replay test wheel distribution release-cache \
+        time-travel load-smoke load-test soak-test
+
+time-travel: build
+	$(PY) -m unittest discover -v -s tests -p test_distribution.py -k virtual_time
+
+load-smoke load-test soak-test: build
+	$(PY) tests/load_release.py $@
 
 release-cache:
 	$(PY) tools/cache.py
@@ -57,11 +64,11 @@ else ifneq ($(filter 0.8 0.8.1 0.8.2,$(M)),)
 	$(PY) tests/verify_sdk.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else ifneq ($(filter 0.4 0.5 0.6 0.7,$(M)),)
 ifeq ($(CASE),)
-	$(PY) tests/verify.py --milestone 0.3 --seed "$(SEED)"
+	$(PY) tests/verify.py --milestone 0.3 --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 endif
 	$(PY) tests/verify_host.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else
-	$(PY) tests/verify.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)"
+	$(PY) tests/verify.py --milestone "$(M)" --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 endif
 
 replay: build
