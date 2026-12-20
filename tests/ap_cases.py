@@ -52,7 +52,7 @@ def approve(job, v):
     job.approve(token, review, 1)
 
 
-def execute(env):
+def execute(env, evidence=None):
     v = env.variant
     with env.job() as job:
         if v == "instruction":
@@ -157,6 +157,19 @@ def execute(env):
             require(
                 job.state["holds"] == 1 and job.state["status"] == "UNKNOWN", "NONFINAL"
             )
+            if evidence is not None:
+                from host.inspector import Inspector
+                from contextlib import closing
+
+                with closing(Inspector(job.dep)) as inspector:
+                    view = inspector.timeline(job.actor, job.op, 63)
+                    require(
+                        view["unresolved"]
+                        and view["nextWake"]
+                        and view["phase"] == "OUTCOME_UNKNOWN",
+                        "AP_HOLD",
+                    )
+                    evidence["held"] = view
             duplicate = job.g.submit(
                 job.actor,
                 dict(id=job.key, objective=job.key, subject=job.key, expected=0),
@@ -192,7 +205,7 @@ def exercise(lab, case, v, changes, alternate=False, prefix="", evidence=None):
     p = dict(BASE, **changes)
     p["number"] += ("-" + key.upper().replace(".", "-")) if p["number"] else ""
     env = Environment(lab, key, p, v, alternate)
-    state = execute(env)
+    state = execute(env, evidence)
     if evidence is not None:
         with env.job() as reopened:
             evidence["claim"] = reopened.claim

@@ -135,6 +135,34 @@ def transition(
     return result
 
 
+def admission_generation(db: store.DB, objective: str, item: Data) -> int:
+    # Use a separate statement after lock acquisition so a waiter observes the
+    # committed stop under READ COMMITTED, even if it began before the operator.
+    db.execute("SELECT pg_advisory_xact_lock_shared(713005)")
+    row = store.one(
+        db,
+        """SELECT coalesce(max(generation),0) generation, bool_or(stopped) stopped FROM (
+             SELECT DISTINCT ON (tenant,scope,target) generation,stopped
+             FROM yodel.admission_controls WHERE (tenant,scope,target) IN (
+               ('','global',''),(current_user::text,'tenant',''),
+               (current_user::text,'objective',%s),(current_user::text,'provider',%s),
+               (current_user::text,'skill',%s),(current_user::text,'withdrawal',%s))
+             ORDER BY tenant,scope,target,generation DESC
+           ) active""",
+        (objective, identifier(item["kind"]), identifier(item["skill"]), item["kind"]),
+    )
+    require(not row["stopped"], "STOPPED")
+    return int(row["generation"])
+
+
+def check_generation(db: store.DB, doc: Data) -> None:
+    require(
+        admission_generation(db, doc["objective"], doc["material"])
+        == doc.get("admissionGeneration", 0),
+        "FENCED",
+    )
+
+
 def valid(
     dep: Deployment, db: store.DB, row: Data, policy: Data, now: int, *, used: bool
 ) -> None:
@@ -151,6 +179,7 @@ def valid(
         ),
         "REVIEW_MISMATCH",
     )
+    check_generation(db, doc)
     require(doc["policy"] == digest(policy), "POLICY_CHANGED")
     require(not policy["stops"] and now < policy["leaseUntil"], "STOPPED")
     require(doc["start"] <= now < doc["deadline"], "EXPIRED")
@@ -240,19 +269,30 @@ class Host:
     def activate(self, token: Data, kind: str, now: int) -> Data:
         self.identity(token, "inspect", now)
         with store.transaction(self.db):
-            policy = store.policy(self.db)
+            policy = store.policy(self.db, exclusive=True)
             compose(policy).check("inspect")
             require(
                 identifier(kind) in self.dep.contracts and kind in self.dep.installed,
                 "UNREGISTERED",
             )
-            return guarantee(
+            report = guarantee(
                 self.dep.contracts[kind],
                 self.dep.installed[kind],
                 self.dep.tenant,
                 now,
                 policy["attestedUntil"],
             )
+            # A negative activation observation invalidates the old grants
+            # even if the same proof bytes are restored on a different worker.
+            if not report["eligible"]:
+                self.db.execute("SELECT pg_advisory_xact_lock_shared(713005)")
+                self.db.execute(
+                    """INSERT INTO yodel.admission_controls
+                    (tenant,scope,target,stopped,operator_name,evidence)
+                    VALUES(current_user,'withdrawal',%s,false,current_user,%s)""",
+                    (kind, digest(report)),
+                )
+            return report
 
     def inspect(self, token: Data, operation: str, now: int) -> Data:
         actor = self.identity(token, "inspect", now)
@@ -385,6 +425,7 @@ class Host:
                                 and command["review"] == fingerprint(doc),
                                 "APPROVAL_MISMATCH",
                             )
+                            check_generation(db, doc)
                             require(not control["stops"], "STOPPED")
                             require(
                                 now < doc["deadline"]
@@ -458,6 +499,7 @@ class Host:
             not policy["stops"] and now < min(item["deadline"], policy["leaseUntil"]),
             "STOPPED",
         )
+        generation = admission_generation(db, objective, item)
         require(command["expected"] == 0, "VERSION_CONFLICT")
         created = db.execute(
             "INSERT INTO objectives(id,principal,agent) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
@@ -554,6 +596,7 @@ class Host:
             subject=subject,
             version=current["version"],
             roles=roles,
+            admissionGeneration=generation,
             policy=digest(policy),
             binding=digest(report),
             start=now,

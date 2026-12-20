@@ -8,10 +8,20 @@ export PYTHONPATH := $(CURDIR)/python
 export PYTHONNOUSERSITE := 1
 export CARGO_NET_OFFLINE := true
 
-.PHONY: qualify bootstrap build lint verify replay test wheel
+.PHONY: qualify bootstrap build lint verify replay test wheel distribution release-cache
+
+release-cache:
+	$(PY) tools/cache.py
+
+distribution: build
+	$(PY) tools/distribution.py build
 
 qualify: build
+ifeq ($(M),1.0)
+	$(PY) tools/distribution.py qualify --profile "$(PROFILE)" --seed "$(SEED)"
+else
 	$(PY) tests/qualify.py --milestone "$(M)" --profile "$(PROFILE)" --seed "$(SEED)"
+endif
 
 wheel: build
 	$(PY) tools/wheel.py
@@ -28,8 +38,8 @@ build:
 lint:
 	cargo fmt --check
 	cargo clippy --locked --offline --all-targets -- -D warnings
-	.venv/bin/ruff format --check python tests packages fixtures/inquiry
-	.venv/bin/ruff check python tests packages fixtures/inquiry
+	.venv/bin/ruff format --check python tests tools packages fixtures/inquiry
+	.venv/bin/ruff check python tests tools packages fixtures/inquiry
 	.venv/bin/mypy python
 
 test: build
@@ -38,7 +48,9 @@ test: build
 
 verify: build lint
 	cargo test --locked --offline --release
-ifeq ($(M),0.9)
+ifeq ($(M),1.0)
+	$(PY) tools/distribution.py verify --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
+else ifeq ($(M),0.9)
 	$(PY) tests/verify_release.py --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else ifneq ($(filter 0.8 0.8.1 0.8.2,$(M)),)
 	$(PY) tools/wheel.py

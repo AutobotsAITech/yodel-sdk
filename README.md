@@ -13,6 +13,11 @@ and an offline playground. A separate sandbox uses PostgreSQL and Temporal to
 test workflows across restarts. **All examples use synthetic data and providers.**
 They cannot place real orders, book tables, or move money.
 
+Start with [restaurant reservations](examples/dinner), [online shopping](examples/shopping)
+and [purchase returns](examples/returns). The [v1.0 release guide](ops/RELEASE.md)
+covers the checksummed Linux archive, offline install, PostgreSQL and Temporal
+profile, release decisions, security reporting and rollback.
+
 ## Why use a DSL to manage agents?
 
 “Spend up to $300 and ask me first above $250” sounds simple. What happens

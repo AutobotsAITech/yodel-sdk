@@ -54,7 +54,8 @@ jobs:
           LOAD: ${{ inputs.load_gate && '1' || '0' }}
       # Rebuild the prior revision and repeat both installed playground profiles.
       # External evidence and multi-hour release trials belong to the release lab.
-      - run: make verify M=0.9 LOAD=0
+      - run: make release-cache
+      - run: make verify M=1.0 LOAD=0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -64,5 +65,6 @@ jobs:
             artifacts/0.7
             artifacts/0.8.2
             artifacts/0.9
+            artifacts/1.0
             artifacts/dist
             artifacts/diagnostic

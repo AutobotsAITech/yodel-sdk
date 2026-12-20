@@ -1,0 +1,14 @@
+services:
+  simulation:
+    image: yodel-simulation:1.0.0
+    build:
+      context: ../artifacts/dist
+      dockerfile: ../../ops/Dockerfile
+      network: none
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
