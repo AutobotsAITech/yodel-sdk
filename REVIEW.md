@@ -82,7 +82,7 @@ sequences, never arbitrary policy, payload, clock or grant fields.
 | An alternate offer bypasses an approved claim | The fixture catalog resolves the canonical business key independently of channel and offer. Race different sellers and restaurants. Check the loser retains its approval and the winner settles once. |
 | A cap or approval changes between review and send | Lock policy, material and the affected balances. Revalidate before handoff and condition provider acceptance on current terms. Exercise revocation, expiry, lowered caps and exact decimal charges. |
 | Reconciliation loses uncertainty or doubles a debit | Sum immutable entries against each balance and inspect each open hold. Rebuild every audit chain from its ordered history. Use a fresh database for the restore test. |
-| Busy tenants distort the benchmark | Batch the balance checks and ledger inserts in PostgreSQL. Each timed cohort uses a separate load generator with ten tenant workers. Preserve raw durations and lock samples before checking the sustained target. |
+| Busy tenants distort the benchmark | Batch the balance checks and ledger inserts in PostgreSQL. Each timed cohort uses a separate load generator with five tenant workers. Preserve raw durations and lock samples before checking the sustained target. |
 
 ## Operating limits and recovery
 

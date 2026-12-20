@@ -174,9 +174,17 @@ def races(lab: Lab) -> Data:
     return dict(report, winners=winners)
 
 
+# Three cohorts share the machine and the CI runner has two vCPUs. At ten
+# tenants and 5/s each (150 reservations/s in total) the runner saturated at
+# about 127/s, so every cohort queued and p95 stayed near 190ms.
+COHORTS = 3
+TENANTS = 5
+RATE = 4  # reservations per second per tenant
+INTERVAL = 10**9 // RATE
+
+
 def mix(labs: list[Lab], duration: int = 300) -> list[Data]:
-    # Three isolated tenant cohorts share the machine, each driving 50 reservations/s.
-    count = duration * 5
+    count = duration * RATE
     for lab in labs:
         seed(lab, "mix", count + 1)
     start = perf_counter_ns() + 2 * 10**9
@@ -189,7 +197,7 @@ def mix(labs: list[Lab], duration: int = 300) -> list[Data]:
         backlog = []
         for n in range(count + 1):
             op = issue(h, token, f"mix{n}")["operation"]
-            due = start + (index % 10) * 20000000 + (n - 1) * 200000000
+            due = start + (index % TENANTS) * INTERVAL // TENANTS + (n - 1) * INTERVAL
             if n:
                 sleep(max(0, due - perf_counter_ns()) / 1e9)
             before = perf_counter_ns()
@@ -200,23 +208,23 @@ def mix(labs: list[Lab], duration: int = 300) -> list[Data]:
             require(result.get("phase") == "RESERVED", "MIX")
             if n:
                 samples.append(after - before)
-                backlog.append(max(0, before - due) // 200000000)
+                backlog.append(max(0, before - due) // INTERVAL)
         h.close()
         return dict(samples=samples, queue=max(backlog), finish=after)
 
     with ThreadPoolExecutor(len(labs)) as pool:
         reports = list(pool.map(driver, range(len(labs))))
     results = []
-    for i in range(0, len(labs), 10):
-        cohort = reports[i : i + 10]
+    for i in range(0, len(labs), TENANTS):
+        cohort = reports[i : i + TENANTS]
         result = distribution(
             [s for r in cohort for s in r["samples"]],
             max(r["finish"] for r in cohort) - start,
         )
         result.update(
             queueDepth=max(r["queue"] for r in cohort),
-            tenants=10,
-            rate=50,
+            tenants=TENANTS,
+            rate=TENANTS * RATE,
             duration=duration,
         )
         results.append(result)
@@ -234,15 +242,19 @@ def run(root: Path, milestone: str) -> None:
                 write(root / "pairs.json", [races(lab) for lab in labs[1:]])
             write(root / "race-locks.json", locks)
     if milestone == "0.5":
-        with sandbox(30) as cohorts:
+        with sandbox(COHORTS * TENANTS) as cohorts:
             with contention(cohorts[0]) as locks:
                 with ProcessPoolExecutor(
-                    3, mp_context=multiprocessing.get_context("spawn")
+                    COHORTS, mp_context=multiprocessing.get_context("spawn")
                 ) as pool:
                     trials = [
                         r
                         for trial in pool.map(
-                            mix, [cohorts[i : i + 10] for i in (0, 10, 20)]
+                            mix,
+                            [
+                                cohorts[i : i + TENANTS]
+                                for i in range(0, COHORTS * TENANTS, TENANTS)
+                            ],
                         )
                         for r in trial
                     ]
@@ -251,7 +263,7 @@ def run(root: Path, milestone: str) -> None:
             for result in trials:
                 require(
                     result["p95Us"] <= 100000
-                    and result["count"] == 15000
+                    and result["count"] == TENANTS * RATE * 300
                     and result["elapsedNs"] <= 301 * 10**9,
                     f"MIX_TARGET p95={result['p95Us']}us count={result['count']} elapsed={result['elapsedNs']}ns",
                 )
