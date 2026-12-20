@@ -1,80 +1,184 @@
 # YODEL
 
-YODEL compiles bounded workflows and runs them against synthetic records. The packaged
-playground runs offline. It cannot book a real table, place an order or issue a refund.
+YODEL is a domain-specific language (DSL) and runtime for controlling how AI
+agents use tools. In a `.yodel` file, you define the goal, which actions an
+agent may take, when it needs approval, and what evidence proves success.
 
-An **approval** is consent to exact terms until expiry. An **attempt** is one
-transmission to the simulator. A **verified outcome** requires matching authoritative
-evidence and coverage of the whole business intent.
+For example, a shopping agent can choose headphones, but the buyer sets the
+spending limit. YODEL checks the proposed order against that limit before
+checkout and checks the merchant's receipt before marking the purchase complete.
 
-## Start here
+This repository includes a Rust compiler and evaluator, a [Python SDK](SDK.md),
+and an offline playground. A separate sandbox uses PostgreSQL and Temporal to
+test workflows across restarts. **All examples use synthetic data and providers.**
+They cannot place real orders, book tables, or move money.
 
-Try [dinner](examples/dinner/README.md), [shopping](examples/shopping/README.md)
-and [returns](examples/returns/README.md) in order. The [simulation guide](examples/README.md)
-explains inspection, replay and reset.
+## Why use a DSL to manage agents?
 
-Build a native wheel with `make wheel` after bootstrap. To install without a
-package index, copy the wheel to a fresh directory on the same platform and run
-`uv venv --offline --python 3.12 && uv pip install --offline --no-index ./yodel_sdk-*.whl`.
-Activate the environment before running the demos. The installed CLI and SDK
-need no host dependencies to simulate workflows.
+“Spend up to $300 and ask me first above $250” sounds simple. What happens
+if shipping changes after approval? If the order goes through but the reply
+gets lost, should the agent try again? With these rules only in a prompt,
+every tool call depends on the model interpreting them correctly.
 
+YODEL separates the agent's proposal from the decision to act. The agent can
+use judgment to select an offer. The host checks the proposal against compiled
+rules, and only the trusted gateway can send the request. Keeping those rules
+in a file lets you review a policy change in Git, test boundary cases, and
+replay a decision against the same inputs.
 
-Install Rust through rustup, Python 3.12.8, uv and make. The first bootstrap populates
-the dependency caches and builds the Rust binary. With caches populated, use
-`UV_OFFLINE=1 make bootstrap` on a disconnected machine.
+### One purchase, two price thresholds
+
+In the [shopping module](packages/shopping/module.yodel), `p` is the proposed
+order. These lines from the `BuyHeadphones` goal distinguish a hard limit on
+the delivered total from a brand preference.
+
+```text
+require p.quantity == 1
+require p.total <= $300
+prefer p.brand in ["Sony","Bose"]
+```
+
+The `Checkout` action defines when the buyer must approve the order and which
+terms that approval covers.
+
+```text
+approval Principal when p.total > $250 {
+    bind p.id bind p.version bind p.seller bind p.item bind p.quote bind p.stock
+    bind p.brand bind p.newItem bind p.approved bind p.inStock bind p.noiseCanceling
+    bind p.quantity bind p.price bind p.tax bind p.shipping bind p.total
+    expires 30m uses 1
+}
+```
+
+Approval is good for one use within 30 minutes. A change to any bound field,
+including shipping, invalidates that approval. Even a fresh approval cannot
+override the $300 limit.
+
+## Try the offline playground
+
+Install [rustup](https://rustup.rs/), [uv](https://docs.astral.sh/uv/), and
+Make. Run the following from the repository root. The first build uses
+Python 3.12.8 and downloads pinned dependencies. The demos then run offline
+without a database, model API key, or provider account.
 
 ```sh
 make bootstrap
 export PATH="$PWD:$PATH"
-yodel demo dinner --case DIN01 --seed 1729
-yodel demo dinner --case DIN06 --seed 1729
 yodel demo shopping --case BUY03 --seed 1729 --step
-yodel demo returns --case RET01 --seed 1729
 ```
 
-Each command prints JSON with a run ID, decision, adapter log and commands to inspect and
-replay the run. Use the ID in place of RUN_ID below. Stepping moves the inspection
-cursor through the sealed simulation. Reset returns to the first checkpoint.
+Look for `ApprovalRequired` in the JSON. The delivered price is $250.01,
+the verdict is `NEEDS_APPROVAL`, and the `adapter` log is empty. Replace
+`RUN_ID` below with the value of `run` in that output.
 
 ```sh
 yodel step --run RUN_ID
-yodel reset --run RUN_ID
 yodel inspect --run RUN_ID
 yodel replay --run RUN_ID
-yodel demo dinner --list
-yodel demo shopping --case BUY03 --variant decline
+yodel reset --run RUN_ID
 ```
 
-### 1. Reserve dinner
+The `step` command advances to `CompleteReceipt`, which shows one order for
+$250.01 after scripted approval. Use `inspect` to see the full history,
+`replay` to check the decisions without sending another request, and `reset`
+to return to the first checkpoint.
 
-Book a table for four on Friday between 7 and 8 PM. Would you send a second request
-if the restaurant accepted the first one and the reply disappeared? In DIN06, the
-first lookup is inconclusive at one minute. One hold remains open. Five minutes after
-the attempt, one reservation at Bella Italia is verified for 7:30 PM. Compare the
-adapter's single call and acceptance with the two lookups. Try DIN07 with
-`--variant missing` to see unresolved exposure after all three lookups.
+Compare the [shopping scenarios](examples/shopping/README.md) with the same rules.
 
-### 2. Buy headphones
+| Command | Delivered total | Result |
+| --- | ---: | --- |
+| `yodel demo shopping --case BUY01` | $250.00 | One order without a prompt |
+| `yodel demo shopping --case BUY03 --variant decline` | $250.01 | The buyer declines and no request is sent |
+| `yodel explain --fixture BUY02 --variant above` | $300.01 | The offer fails the hard limit |
 
-Buy one new pair for up to USD 300 delivered. Would a cent of additional shipping
-change the decision? BUY01 can order at USD 250. BUY03 starts with zero orders and
-asks for approval at USD 250.01. The approve variant records one matching commitment.
-Run `yodel explain --fixture BUY02 --variant above` to see why USD 300.01 is ineligible.
+## More examples
 
-### 3. Return shoes
+### Recover a reservation after a lost reply
 
-Return the shoes for the full USD 80 on the original payment method. Does parcel
-delivery establish a refund? RET01 settles the return opening, then waits. On day
-three the store has the shoes. Only the posted payment record on day five satisfies
-the goal. The adapter log has one return request and no refund write.
+```sh
+yodel demo dinner --case DIN01 --seed 1729
+yodel demo dinner --case DIN06 --seed 1729
+yodel demo dinner --case DIN07 --variant missing
+```
+
+In [DIN01](examples/dinner/README.md), Bella Italia immediately confirms a
+table for four at 7:30 PM. In DIN06 the restaurant accepts the booking, but
+the reply disappears. The [reservation action](packages/dinner/module.yodel)
+specifies how to handle that uncertainty.
+
+```text
+execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+```
+
+YODEL checks the original booking instead of sending a second request.
+The first lookup at one minute leaves the hold open. At five minutes the
+second lookup confirms one reservation. In DIN07 all three lookups fail to
+resolve the outcome, so the hold stays open.
+
+### Verify a refund after the shoes arrive
+
+```sh
+yodel demo returns --case RET01 --seed 1729
+yodel demo returns --case RET06
+```
+
+In [RET01](examples/returns/README.md), the merchant opens the return and
+receives the shoes on day three. The goal stays `PENDING`. The
+[proof rule](packages/returns/module.yodel) names the payment ledger as the
+issuer and checks the credit against the original payment and order line.
+
+```text
+confirm e.posted and e.original and e.net == $80 and e.payment == p.payment and e.line == p.line
+```
+
+On day five the ledger shows the full $80 and the goal becomes `ACHIEVED`.
+RET06 shows how two distinct $40 credits satisfy the same rule even when
+the first transaction appears twice.
+
+### Reconcile an invoice without granting payment authority
+
+```sh
+yodel check accounting.ap
+yodel simulate --fixture AP01
+yodel explain --fixture AP05
+```
+
+The [accounts payable workflow](packages/accounting.ap/README.md) uses two
+scripted agents to extract invoice details and investigate discrepancies.
+The [workflow graph](packages/accounting.ap/graphs/InvoiceReconciliationGraph.json)
+gives neither agent direct access to tools. Separate steps can create a draft
+bill or open a review case. The [policy](packages/accounting.ap/module.yodel)
+limits the workflow to one write and 8,000 tokens. It prohibits initiating
+payments, posting entries, and changing bank details.
+
+The offline commands evaluate individual proposals. AP01 allows a draft.
+AP05 rejects a draft whose amount no longer matches the recorded amount.
+
+For more cases, run `yodel demo dinner --list` or see the
+[simulation guide](examples/README.md).
+
+## Install the playground from a wheel
+
+With the toolchain and dependencies cached, you can rebuild on a disconnected
+machine with `UV_OFFLINE=1 make bootstrap`.
+
+After bootstrap, run `make wheel` and copy the wheel from `artifacts/dist/`
+to a fresh directory on the same platform with Python 3.12 and uv available.
+To install without a package index, run these commands there.
+
+```sh
+uv venv --offline --python 3.12
+uv pip install --offline --no-index ./yodel_sdk-*.whl
+. .venv/bin/activate
+```
 
 ## Author and diagnose
 
-Each directory under `packages/` has a module, a Python builder, locked exports
-(including the graph), world data and a test. The builders are trusted build inputs.
-The CLI loads data only. The Python package is under `python/yodel`. Run the following
-commands from the checkout.
+Start with the [SDK guide](SDK.md) and [accounting builder](packages/accounting.ap/builder.py)
+to see how to define agents, their inputs and outputs, and the workflow graph
+in Python. For a smaller example, compare the [shopping rules](packages/shopping/module.yodel)
+with the [approval test](packages/shopping/BUY03.test). Builders are trusted
+build inputs. The CLI loads data only. Run these commands from the checkout.
 
 ```sh
 yodel check
@@ -94,7 +198,7 @@ for review. The typed Python equivalents are `compile`, `evaluate`, `authorize`,
 the SDK is a trusted host operation. User fields go through intake. No command
 returns a dispatch grant.
 
-For the deliberately broken example in each package, compare `broken.test` to its
+In the dinner, shopping, and returns packages, compare `broken.test` to its
 numbered sibling. The broken assertion expects PENDING at the final proof.
 Restore ACHIEVED there. The diagnostic suite checks that each broken variant fails.
 `playground/expected.json` holds independent projections. Review any intentional
