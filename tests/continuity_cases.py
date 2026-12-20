@@ -282,10 +282,37 @@ class Continuity(LabCase):
     def test_SIM08_negative_controls(self):
         for name, (case, v) in PACKAGES.items():
             offline = simulate(case, v)
-            for reason in ["checkpoints", "divergence", "lock", "variant", "accepted"]:
+            call = next(e for e in offline["adapter"] if e["kind"] == "call")
+            accepted = next(e for e in offline["adapter"] if e["kind"] == "accepted")
+            original = [
+                dict(kind=name, target=call["recipient"], operation="op", accepted=True)
+            ]
+            records = [
+                dict(
+                    operation="op",
+                    target=call["recipient"],
+                    commitment=accepted["commitment"],
+                )
+            ]
+            for reason in [
+                "checkpoints",
+                "divergence",
+                "lock",
+                "variant",
+                "accepted",
+                "recipient",
+                "consequence",
+                "commitment",
+            ]:
                 bad = deepcopy(offline)
-                effects = [{}]
-                if reason == "checkpoints":
+                calls, effects = deepcopy(original), deepcopy(records)
+                if reason == "recipient":
+                    calls[0]["target"] = "wrong"
+                elif reason == "consequence":
+                    effects[0]["operation"] = "wrong"
+                elif reason == "commitment":
+                    effects[0]["commitment"] = "999"
+                elif reason == "checkpoints":
                     bad["events"].pop()
                 elif reason == "divergence":
                     bad["events"][0]["counters"]["settlements"] += 1
@@ -294,8 +321,8 @@ class Continuity(LabCase):
                 else:
                     bad[reason] = "invalid"
                 with self.assertRaisesRegex(Refused, case + "." + v + " " + reason):
-                    compare(offline, bad, [{}], effects)
-                compare(offline, offline, [{}], [{}])
+                    compare(offline, bad, calls, effects)
+                compare(offline, offline, original, records)
                 self.stages.append(dict(package=name, detected=reason))
 
     def book_inquiry(self, key, region):

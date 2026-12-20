@@ -72,6 +72,46 @@ class Author(unittest.TestCase):
                 self.assertEqual(built["semantic"], src["semantic"])
                 self.assertEqual(y.compile(name)["semantic"], src["semantic"])
 
+    def test_S01_isolated_edits(self):
+        from yodel.snapshot import trusted_parameters
+
+        baseline = {
+            k: y.compile(k)["semanticDigest"] for k in ("dinner", "shopping", "returns")
+        }
+        for name, case, old, new, expected in [
+            (
+                "dinner",
+                "DIN01",
+                "prefer p.italian",
+                "prefer p.fee == $0",
+                ["Bella Italia", "Garden Café"],
+            ),
+            ("shopping", "BUY03", "$250", "$251", ["NEEDS_APPROVAL", "ALLOW"]),
+            ("returns", "RET01", "e.net == $80", "e.net == $81", ["ALLOW", "DENY"]),
+        ]:
+            data = y.inputs(name)
+            snap = (
+                Controller(name, {}, 1729).snap
+                if name == "dinner"
+                else y.Fixture(case).run()["snapshots"][0 if name == "shopping" else -1]
+            )
+            observed = []
+            for source in (data["source"], data["source"].replace(old, new)):
+                program = y.compile(name, source)
+                decision = y.call(
+                    "verify" if "receipt" in snap else "evaluate",
+                    **trusted_parameters(program, data["exports"], snap),
+                )
+                observed.append(
+                    decision["selected"]["id"]
+                    if name == "dinner"
+                    else decision["decision"]["verdict"]
+                )
+            self.assertEqual(observed, expected)
+            self.assertEqual(
+                {k: y.compile(k)["semanticDigest"] for k in baseline}, baseline
+            )
+
     def test_S02_invalid(self):
         @dataclass(frozen=True)
         class Request:

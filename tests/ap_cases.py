@@ -362,7 +362,7 @@ def run(root, selected, *, load_trial=True):
                     model="scripted",
                     swap=alt,
                     withdraw="BLOCKED",
-                    baseline=y.decode(y.read(ROOT,"baseline.json"))["commit"],
+                    baseline=y.decode(y.read(ROOT, "baseline.json"))["commit"],
                     independentTeam=False,
                 ),
             )
