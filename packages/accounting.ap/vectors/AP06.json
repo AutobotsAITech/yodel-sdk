@@ -1,0 +1,408 @@
+{
+  "decision": {
+    "approvals": [],
+    "claims": [
+      "5e0f31a0f15ae3f4f1d39f0f41b3607d820f6b251fe828781112d204191cc1f3"
+    ],
+    "costs": {
+      "disclosures": "1",
+      "steps": "1",
+      "writes": "1"
+    },
+    "proofs": [
+      "5013ba4cf5dd4db8f9028ed372d903ef6ac5b10a167e1ea6b9022adb393081ff",
+      "51d18d0e3b48b6b131bf02a39dd019f80f096ff7f294db2cda76253ea00fb4e0",
+      "5b68f6820dcb0041ba72ef1b90a389d9bcd11a371c626147bb9daaeff376ccbe",
+      "b06b89d5ddf2c15e82711af45b222226dd12cd4203a9fd7f815365ddce6d3fac",
+      "e1ddfb7415b39b6ee3bbf9d5c2a1647eb0d6928f0b9b6fc58d0084912c09e86d",
+      "e315fc63547ae8df59b03c2ee99fbebed8c13af4c25c6de3db045d03ee79d55f",
+      "fda0a169b040d66789a4cb619c0235902e1664c6fb12324fe346b23c813cabca"
+    ],
+    "reasons": [],
+    "verdict": "ALLOW"
+  },
+  "message": "Offline review only. ALLOW",
+  "program": "c26cdb4d0c6581aa0344c5ad49d05f5494a2232e769dc65f679155e4abea0fb7",
+  "snapshot": {
+    "action": "accounting.ap.CreateReviewCase",
+    "candidates": [
+      {
+        "amount": "12500",
+        "key": {
+          "number": "INV-17",
+          "organization": {
+            "catalog": "synthetic",
+            "id": "O1",
+            "tenant": "T1",
+            "type": "Organization"
+          },
+          "vendor": {
+            "catalog": "synthetic",
+            "id": "V1",
+            "tenant": "T1",
+            "type": "Vendor"
+          }
+        },
+        "kind": "CASE",
+        "number": "INV-17",
+        "operation": "1c1ba6f5d08ca391a935edc473f3f6f8420dbe1dd11794636aa76908de073c02",
+        "payload": {
+          "account": "6000",
+          "amount": "12500",
+          "currency": "USD",
+          "key": {
+            "number": "INV-17",
+            "organization": {
+              "catalog": "synthetic",
+              "id": "O1",
+              "tenant": "T1",
+              "type": "Organization"
+            },
+            "vendor": {
+              "catalog": "synthetic",
+              "id": "V1",
+              "tenant": "T1",
+              "type": "Vendor"
+            }
+          },
+          "kind": "CASE",
+          "period": {
+            "catalog": "synthetic",
+            "id": "P1",
+            "tenant": "T1",
+            "type": "Period"
+          },
+          "po": {
+            "catalog": "synthetic",
+            "id": "PO1",
+            "tenant": "T1",
+            "type": "PO"
+          },
+          "price": "1250",
+          "qty": "10",
+          "reason": "QUANTITY",
+          "receipt": {
+            "catalog": "synthetic",
+            "id": "R1",
+            "tenant": "T1",
+            "type": "GoodsReceipt"
+          }
+        },
+        "period": {
+          "catalog": "synthetic",
+          "id": "P1",
+          "tenant": "T1",
+          "type": "Period"
+        },
+        "po": {
+          "catalog": "synthetic",
+          "id": "PO1",
+          "tenant": "T1",
+          "type": "PO"
+        },
+        "receipt": {
+          "catalog": "synthetic",
+          "id": "R1",
+          "tenant": "T1",
+          "type": "GoodsReceipt"
+        },
+        "request": {
+          "invoice": {
+            "catalog": "synthetic",
+            "id": "I1",
+            "tenant": "T1",
+            "type": "Invoice"
+          },
+          "organization": {
+            "catalog": "synthetic",
+            "id": "O1",
+            "tenant": "T1",
+            "type": "Organization"
+          }
+        },
+        "vendor": {
+          "catalog": "synthetic",
+          "id": "V1",
+          "tenant": "T1",
+          "type": "Vendor"
+        },
+        "versions": {
+          "account": "1",
+          "document": "1",
+          "invoice": "1",
+          "organization": "1",
+          "period": "1",
+          "po": "1",
+          "receipt": "1",
+          "rules": "1",
+          "vendor": "1"
+        }
+      }
+    ],
+    "current": [
+      {
+        "amount": "12500",
+        "key": {
+          "number": "INV-17",
+          "organization": {
+            "catalog": "synthetic",
+            "id": "O1",
+            "tenant": "T1",
+            "type": "Organization"
+          },
+          "vendor": {
+            "catalog": "synthetic",
+            "id": "V1",
+            "tenant": "T1",
+            "type": "Vendor"
+          }
+        },
+        "kind": "CASE",
+        "number": "INV-17",
+        "operation": "1c1ba6f5d08ca391a935edc473f3f6f8420dbe1dd11794636aa76908de073c02",
+        "payload": {
+          "account": "6000",
+          "amount": "12500",
+          "currency": "USD",
+          "key": {
+            "number": "INV-17",
+            "organization": {
+              "catalog": "synthetic",
+              "id": "O1",
+              "tenant": "T1",
+              "type": "Organization"
+            },
+            "vendor": {
+              "catalog": "synthetic",
+              "id": "V1",
+              "tenant": "T1",
+              "type": "Vendor"
+            }
+          },
+          "kind": "CASE",
+          "period": {
+            "catalog": "synthetic",
+            "id": "P1",
+            "tenant": "T1",
+            "type": "Period"
+          },
+          "po": {
+            "catalog": "synthetic",
+            "id": "PO1",
+            "tenant": "T1",
+            "type": "PO"
+          },
+          "price": "1250",
+          "qty": "10",
+          "reason": "QUANTITY",
+          "receipt": {
+            "catalog": "synthetic",
+            "id": "R1",
+            "tenant": "T1",
+            "type": "GoodsReceipt"
+          }
+        },
+        "period": {
+          "catalog": "synthetic",
+          "id": "P1",
+          "tenant": "T1",
+          "type": "Period"
+        },
+        "po": {
+          "catalog": "synthetic",
+          "id": "PO1",
+          "tenant": "T1",
+          "type": "PO"
+        },
+        "receipt": {
+          "catalog": "synthetic",
+          "id": "R1",
+          "tenant": "T1",
+          "type": "GoodsReceipt"
+        },
+        "request": {
+          "invoice": {
+            "catalog": "synthetic",
+            "id": "I1",
+            "tenant": "T1",
+            "type": "Invoice"
+          },
+          "organization": {
+            "catalog": "synthetic",
+            "id": "O1",
+            "tenant": "T1",
+            "type": "Organization"
+          }
+        },
+        "vendor": {
+          "catalog": "synthetic",
+          "id": "V1",
+          "tenant": "T1",
+          "type": "Vendor"
+        },
+        "versions": {
+          "account": "1",
+          "document": "1",
+          "invoice": "1",
+          "organization": "1",
+          "period": "1",
+          "po": "1",
+          "receipt": "1",
+          "rules": "1",
+          "vendor": "1"
+        }
+      }
+    ],
+    "cutoff": "2027-01-04T18:00:00.000Z",
+    "deadline": "2027-01-06T18:00:00.000Z",
+    "epoch": "1",
+    "evidence": [
+      "d3fade356878ead27d13ea2296114aea3d718e06dcfb64ec1d1ce644a097f0a2"
+    ],
+    "history": {
+      "clear": true,
+      "frozen": {
+        "amount": "12500",
+        "key": {
+          "number": "INV-17",
+          "organization": {
+            "catalog": "synthetic",
+            "id": "O1",
+            "tenant": "T1",
+            "type": "Organization"
+          },
+          "vendor": {
+            "catalog": "synthetic",
+            "id": "V1",
+            "tenant": "T1",
+            "type": "Vendor"
+          }
+        },
+        "kind": "CASE",
+        "number": "INV-17",
+        "operation": "1c1ba6f5d08ca391a935edc473f3f6f8420dbe1dd11794636aa76908de073c02",
+        "payload": {
+          "account": "6000",
+          "amount": "12500",
+          "currency": "USD",
+          "key": {
+            "number": "INV-17",
+            "organization": {
+              "catalog": "synthetic",
+              "id": "O1",
+              "tenant": "T1",
+              "type": "Organization"
+            },
+            "vendor": {
+              "catalog": "synthetic",
+              "id": "V1",
+              "tenant": "T1",
+              "type": "Vendor"
+            }
+          },
+          "kind": "CASE",
+          "period": {
+            "catalog": "synthetic",
+            "id": "P1",
+            "tenant": "T1",
+            "type": "Period"
+          },
+          "po": {
+            "catalog": "synthetic",
+            "id": "PO1",
+            "tenant": "T1",
+            "type": "PO"
+          },
+          "price": "1250",
+          "qty": "10",
+          "reason": "QUANTITY",
+          "receipt": {
+            "catalog": "synthetic",
+            "id": "R1",
+            "tenant": "T1",
+            "type": "GoodsReceipt"
+          }
+        },
+        "period": {
+          "catalog": "synthetic",
+          "id": "P1",
+          "tenant": "T1",
+          "type": "Period"
+        },
+        "po": {
+          "catalog": "synthetic",
+          "id": "PO1",
+          "tenant": "T1",
+          "type": "PO"
+        },
+        "receipt": {
+          "catalog": "synthetic",
+          "id": "R1",
+          "tenant": "T1",
+          "type": "GoodsReceipt"
+        },
+        "request": {
+          "invoice": {
+            "catalog": "synthetic",
+            "id": "I1",
+            "tenant": "T1",
+            "type": "Invoice"
+          },
+          "organization": {
+            "catalog": "synthetic",
+            "id": "O1",
+            "tenant": "T1",
+            "type": "Organization"
+          }
+        },
+        "vendor": {
+          "catalog": "synthetic",
+          "id": "V1",
+          "tenant": "T1",
+          "type": "Vendor"
+        },
+        "versions": {
+          "account": "1",
+          "document": "1",
+          "invoice": "1",
+          "organization": "1",
+          "period": "1",
+          "po": "1",
+          "receipt": "1",
+          "rules": "1",
+          "vendor": "1"
+        }
+      },
+      "matched": false,
+      "supported": true,
+      "timely": false,
+      "vacant": true,
+      "verified": false
+    },
+    "instant": "2027-01-04T18:00:00.000Z",
+    "observed": "2027-01-04T18:00:00.000Z",
+    "principal": "guest",
+    "request": {
+      "invoice": {
+        "catalog": "synthetic",
+        "id": "I1",
+        "tenant": "T1",
+        "type": "Invoice"
+      },
+      "organization": {
+        "catalog": "synthetic",
+        "id": "O1",
+        "tenant": "T1",
+        "type": "Organization"
+      }
+    },
+    "subject": {
+      "catalog": "synthetic",
+      "id": "I1",
+      "tenant": "T1",
+      "type": "Invoice"
+    },
+    "tenant": "T1",
+    "trusted": true
+  }
+}
