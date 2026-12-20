@@ -4,10 +4,17 @@ import asyncio
 import heapq
 import itertools
 import resource
+import sys
 import time
 
 from .providers import Providers, Tools, WorkerLost
 from .world import END
+
+
+def max_rss_kib(who=resource.RUSAGE_SELF):
+    """Peak resident set size in KiB. macOS reports bytes, Linux reports KiB."""
+    peak = resource.getrusage(who).ru_maxrss
+    return peak // 1024 if sys.platform == "darwin" else peak
 
 
 async def run(world, arm, model=None, workers=250):
@@ -67,7 +74,7 @@ async def run(world, arm, model=None, workers=250):
             wall_seconds=elapsed,
             cpu_seconds=time.process_time() - cpu,
             worker_ms=latencies,
-            max_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+            max_rss_kib=max_rss_kib(),
             peak_ready=peak,
             max_backlog=max(peak - workers, 0),
             workers=workers,

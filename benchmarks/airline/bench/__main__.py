@@ -14,7 +14,7 @@ from pathlib import Path
 from .claude import SETTINGS, Claude
 from .evaluator import score
 from .report import TARGETS, compare, markdown
-from .simulate import run
+from .simulate import max_rss_kib, run
 from .world import CHANGES, fingerprint, generate
 
 
@@ -123,7 +123,7 @@ def worker(folder, name):
         arm.close()
     child = resource.getrusage(resource.RUSAGE_CHILDREN)
     result["runtime"]["cpu_seconds"] += child.ru_utime + child.ru_stime
-    result["runtime"]["child_max_rss_kib"] = child.ru_maxrss
+    result["runtime"]["child_max_rss_kib"] = max_rss_kib(resource.RUSAGE_CHILDREN)
     result["engine"] = engine
     save(d / "export.json.gz", result)
 
