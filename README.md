@@ -1,6 +1,6 @@
 # YODEL
 
-YODEL compiles bounded workflows and runs them against synthetic records. The v0.3
+YODEL compiles bounded workflows and runs them against synthetic records. The packaged
 playground runs offline. It cannot book a real table, place an order or issue a refund.
 
 An **approval** is consent to exact terms until expiry. An **attempt** is one
@@ -8,6 +8,17 @@ transmission to the simulator. A **verified outcome** requires matching authorit
 evidence and coverage of the whole business intent.
 
 ## Start here
+
+Try [dinner](examples/dinner/README.md), [shopping](examples/shopping/README.md)
+and [returns](examples/returns/README.md) in order. The [simulation guide](examples/README.md)
+explains inspection, replay and reset.
+
+Build a native wheel with `make wheel` after bootstrap. To install without a
+package index, copy the wheel to a fresh directory on the same platform and run
+`uv venv --offline --python 3.12 && uv pip install --offline --no-index ./yodel_sdk-*.whl`.
+Activate the environment before running the demos. The installed CLI and SDK
+need no host dependencies to simulate workflows.
+
 
 Install Rust through rustup, Python 3.12.8, uv and make. The first bootstrap populates
 the dependency caches and builds the Rust binary. With caches populated, use
@@ -196,7 +207,7 @@ fence. To roll back, route new runs to v1 and leave v2 runs pinned. Use
 Keep incompatible runs suspended. Never drop the continuity tables or
 reuse an old sender token during rollback.
 
-The default gate is v0.7. Its output under `artifacts/0.7` includes the
+The v0.7 gate checks worker continuity. Its output under `artifacts/0.7` includes the
 cumulative test index, gateway evidence, paired domain and shared histories,
 load samples and manifest. Shared cases use the base packages with the
 orders in `playground/shared.json`. Separate process and database tests
@@ -204,4 +215,31 @@ exercise races, crash cuts and policy faults. Temporal timers coordinate
 steps while fixture time controls business deadlines. The burst benchmark
 measures accepted work through the PostgreSQL node commit and excludes
 broker latency. The compatibility schedules use the existing neutral
-marketplace fixture. SIM01 and live provider qualification remain separate.
+marketplace fixture. SIM01 runs on the packaged offline installation.
+
+## SDK and packaged playground
+
+Read the [SDK guide](SDK.md) for scaffolding, sealing, the minimal host
+integration and operator inspection. The engineering references cover
+[marketplace inquiry](fixtures/inquiry/module.yodel), [accounting](packages/accounting.ap/README.md)
+and an [isolated refund write](packages/refund/module.yodel).
+
+```sh
+make verify M=0.8
+make verify M=0.8.1
+make verify M=0.8.2
+make qualify M=0.8.2 PROFILE=playground-offline
+make qualify M=0.8.2 PROFILE=playground-durable
+```
+
+The default verification target is v0.8.2. Use `CASE=AP12` or `LOAD=0` for
+diagnostic runs. Run offline qualification first. Durable qualification checks
+the same revision, seed, wheel, registry and program digests. Reports are
+under `artifacts/0.8.2/` in separate profile directories. SIM01 runs offline
+only. A failed or interrupted run leaves an incomplete manifest. Rebuild and
+rerun both profiles after a package change. Earlier release checks remain
+available through their existing targets.
+
+Automated results cover synthetic deployments. Independent SDK adoption,
+the typed Python and Temporal comparison, and evaluation on independently
+labeled model data remain open before API freeze.

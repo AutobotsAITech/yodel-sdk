@@ -1,0 +1,6 @@
+{
+ "organization":"O1","invoice":"I1","vendor":"V1","number":"INV-17","po":"PO1","receipt":"R1","period":"P1","account":"6000",
+ "currency":"USD","qty":10,"ordered":10,"received":10,"price":125000,"approvedPrice":125000,"amount":1250000,"approvedTotal":1250000,
+ "active":true,"opened":true,"approved":true,"complete":true,"tax":0,"poVendor":"V1","receiptPO":"PO1",
+ "versions":{"organization":"1","invoice":"1","document":"1","vendor":"1","po":"1","receipt":"1","period":"1","account":"1","rules":"1"}
+}

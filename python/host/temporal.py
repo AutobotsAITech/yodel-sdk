@@ -82,7 +82,7 @@ class Relay:
         runtime.publish(row["id"])
         status = runtime.advance(ref)
         runtime.publish(row["id"])
-        return status == "DONE"
+        return status in {"DONE", "TERMINATED"}
 
     def worker(self) -> Worker:
         return Worker(
@@ -105,7 +105,7 @@ class Relay:
             current = store.one(
                 db,
                 """SELECT ref,seq FROM runs JOIN intents USING(tenant,id,seq,fence)
-                WHERE tenant=current_user AND id=%s AND kind='step' AND status='ACTIVE'""",
+                WHERE tenant=current_user AND id=%s AND kind='step' AND status IN ('ACTIVE','TERMINATED')""",
                 (key,),
             )
             await handle.signal(Objective.deliver, current["ref"])

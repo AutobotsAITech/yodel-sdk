@@ -10,7 +10,7 @@ import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yodel
-from yodel import Data, inquiry
+from yodel import Data, inquiry, vectors
 from yodel.faults import CONTRACTS, run_contract
 from yodel.replay import RUNS, load, save, write
 from yodel.simulation import registry, simulate
@@ -21,11 +21,7 @@ def offline(event: str, args: tuple) -> None:
         ("socket.", "sqlite3.", "smtplib.", "http.client.")
     ) or event in {"os.system", "os.exec", "ctypes.dlopen"}:
         raise PermissionError(f"OFFLINE {event}")
-    if (
-        event == "subprocess.Popen"
-        and Path(args[0])
-        != Path(__file__).resolve().parents[1] / "target/release/yodel-core"
-    ):
+    if event == "subprocess.Popen" and Path(args[0]) != yodel.CORE:
         raise PermissionError("OFFLINE executable")
 
 
@@ -64,6 +60,25 @@ def summary(record: Data, run: str, index: int | None = None) -> Data:
 
 def execute(args: argparse.Namespace) -> Data:
     cmd = args.command
+    from yodel import project
+
+    if cmd == "init":
+        return project.init(args.name)
+    if cmd == "generate":
+        return project.generate(args.kind, args.name)
+    if cmd == "check" and not args.package and Path("yodel.toml").exists():
+        root = project.project()
+        if not (root / "module.yodel").exists():
+            raise ValueError("INCOMPLETE project")
+        exports, lock = yodel.closure(root)
+        return yodel.call(
+            "compile",
+            module=project.tomllib.loads(yodel.read(root, "yodel.toml").decode())["id"],
+            file="module.yodel",
+            source=yodel.read(root, "module.yodel").decode(),
+            exports=exports,
+            lock=lock,
+        )
     if cmd == "check":
         result: Data = {}
         for name in [args.package] if args.package else [*DEFAULTS, "inquiry"]:
@@ -106,14 +121,21 @@ def execute(args: argparse.Namespace) -> Data:
         return summary(record, args.run)
     cases = registry()
     if args.list:
-        return {
-            k: list(v["variants"])
-            for k, v in cases.items()
-            if not args.package or args.package == v["name"]
-        } | (
-            {}
-            if args.package
-            else {n: list(range(6 if n == "RacingChannels" else 1)) for n in CONTRACTS}
+        return (
+            {"profile": "Simulation"}
+            | {
+                k: list(v["variants"])
+                for k, v in cases.items()
+                if not args.package or args.package == v["name"]
+            }
+            | (
+                {}
+                if args.package
+                else {
+                    n: list(range(6 if n == "RacingChannels" else 1)) for n in CONTRACTS
+                }
+                | {k: list(v["variants"]) for k, v in vectors.catalog().items()}
+            )
         )
     case = args.case or DEFAULTS.get(args.package)
     if cmd == "test" and not case:
@@ -140,6 +162,9 @@ def execute(args: argparse.Namespace) -> Data:
         raise ValueError("Choose a package or --fixture")
     if args.package and (case not in cases or args.package != cases[case]["name"]):
         raise ValueError("PACKAGE_CASE")
+    if case in vectors.catalog():
+        record = vectors.run(case, args.variant)
+        return summary(record, save(record))
     if case in CONTRACTS:
         record = run_contract(case, int(args.variant or 0))
     elif case == "inquiry":
@@ -182,6 +207,10 @@ def main() -> None:
         p.add_argument("--variant")
         p.add_argument("--list", action="store_true")
         p.add_argument("--step", action="store_true")
+    sub.add_parser("init").add_argument("name")
+    p = sub.add_parser("generate")
+    p.add_argument("kind", choices=["entity", "action", "goal", "connector", "agent"])
+    p.add_argument("name")
     p = sub.add_parser("check")
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")

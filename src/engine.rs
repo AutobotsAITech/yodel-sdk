@@ -231,6 +231,35 @@ impl Context<'_> {
                     }
                     return Ok(current.clone());
                 }
+                let function = &self.exports["functions"][name.rsplit('.').next().unwrap()];
+                if let Some(tests) = function["behavior"]["all"].as_array() {
+                    let operand = |v: &V| -> Eval {
+                        if v.is_boolean() {
+                            return Ok(v.clone());
+                        }
+                        let mut path = s(v).split('.');
+                        let root = path.next().ok_or(Error)?;
+                        let mut val = if root == "history" {
+                            &self.vars["history"]
+                        } else {
+                            let i = root
+                                .strip_prefix("arg")
+                                .and_then(|k| k.parse::<usize>().ok())
+                                .ok_or(Error)?;
+                            args.get(i).ok_or(Error)?
+                        };
+                        for field in path {
+                            val = val.get(field).ok_or(Unknown)?;
+                        }
+                        Ok(val.clone())
+                    };
+                    for test in tests {
+                        if operand(&test[0])? != operand(&test[1])? {
+                            return Ok(json!(false));
+                        }
+                    }
+                    return Ok(json!(true));
+                }
                 let first = args.first().unwrap_or(&V::Null);
                 let second = args.get(1).unwrap_or(&V::Null);
                 let snap = self.snap;
@@ -325,7 +354,18 @@ fn decide(r: &V) -> Res {
     let exports = &r["exports"];
     let snap = &r["snapshot"];
     let (_, goal) = named(decls, "goal")?;
-    let (action_id, action) = named(decls, "action")?;
+    let (action_id, action) = if let Some(key) = snap.get("action") {
+        obj(decls)
+            .iter()
+            .find(|(id, d)| d["kind"] == "action" && key == *id)
+            .ok_or("NOT_ALLOWED")?
+    } else {
+        named(decls, "action")?
+    };
+    let (module, local) = action_id.rsplit_once('.').ok_or("ACTION")?;
+    let connector = &decls[s(&decls[format!("{module}.binding.{local}")]["connector"])];
+    let manifest = &exports["connectors"][s(&connector["manifest"]).rsplit('.').next().unwrap()];
+    ensure(manifest.is_object(), "MANIFEST")?;
     let allow = arr(&goal["allow"])
         .iter()
         .find(|a| a["action"] == *action_id)
@@ -387,10 +427,7 @@ fn decide(r: &V) -> Res {
         ctx.checks(&mut dec, &owner["require"]);
     }
     if let Some(amounts) = snap.get("remaining") {
-        let costs = &obj(&exports["connectors"])
-            .values()
-            .next()
-            .ok_or("MANIFEST")?;
+        let costs = manifest;
         for (meter, value) in obj(amounts) {
             let required = if meter == "reads" {
                 s(&costs["verificationReads"])
@@ -486,7 +523,15 @@ fn decide(r: &V) -> Res {
             snap["deadline"]
         ]));
         if r["op"] == "verify" {
-            let (id, evidence) = named(decls, "evidence")?;
+            let (id, evidence) = obj(decls)
+                .iter()
+                .find(|(id, d)| {
+                    d["kind"] == "evidence"
+                        && arr(&action["confirm"])
+                            .iter()
+                            .any(|r| r[1][1] == "call" && r[1][2] == **id)
+                })
+                .ok_or("PROOF_PATH")?;
             let record = &snap["receipt"];
             if record.is_null()
                 || snap["issuer"] != evidence["issuer"]
@@ -590,11 +635,7 @@ fn decide(r: &V) -> Res {
                     dec.check(role, f, snap, &snap["evidence"])
                 }
             }
-            if let Some(c) = obj(&exports["connectors"])
-                .values()
-                .next()
-                .and_then(|m| m.get("costs"))
-            {
+            if let Some(c) = manifest.get("costs") {
                 costs = c.clone()
             }
         }

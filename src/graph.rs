@@ -59,6 +59,15 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
                 && tags.iter().all(|t| edges.contains_key(s(t))),
             &format!("RESULT_TAG {name}"),
         )?;
+        let state = if let Some(schema) = h.get("state") {
+            ensure(
+                h["clear"] == "controller" && !arr(&h["checks"]).is_empty(),
+                "PATCH_RIGHTS",
+            )?;
+            &ex["records"][s(schema)]
+        } else {
+            state
+        };
         let patch = obj(&ex["records"][s(&output["patch"])]);
         ensure(
             patch.len() == arr(&h["writes"]).len()
@@ -78,6 +87,9 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
                 "EDGE",
             )?
         }
+    }
+    if nodes.contains_key("wait") {
+        return bounded(g, decls);
     }
     let mut queue = VecDeque::from([State {
         node: s(&g["entry"]).into(),
@@ -183,6 +195,10 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
         }
     }
     ensure(
+        nodes.keys().all(|k| seen.iter().any(|st| st.node == *k)),
+        "UNREACHABLE",
+    )?;
+    ensure(
         feasible,
         &format!(
             "INFEASIBLE minimum prompts {min} cap {}",
@@ -206,9 +222,15 @@ pub fn path(request: &V) -> Res {
     let mut due = false;
     let mut admitted = false;
     let mut prompts = 0;
+    let bound = |key: &str| {
+        let b = &g["bounds"][key];
+        b.as_u64().or_else(|| s(b).parse().ok()).unwrap_or(0)
+    };
+    let mut replans = 0;
+    let mut clarifications = 0;
     let steps = arr(&request["path"]);
     ensure(
-        !steps.is_empty() && steps.len() <= g["bounds"]["steps"].as_u64().unwrap_or(0) as usize,
+        !steps.is_empty() && steps.len() <= bound("steps") as usize,
         "STEPS",
     )?;
     for step in steps {
@@ -242,11 +264,17 @@ pub fn path(request: &V) -> Res {
             }
         }
         if target == "wait" {
+            if node == "clarify" {
+                clarifications += 1;
+                ensure(clarifications <= bound("clarifications"), "PROMPT_LIMIT")?;
+            }
             origin = node;
             generation += 1
         }
         if target == s(&g["entry"]) {
             ensure(!admitted, "SECOND_ADMISSION")?;
+            replans += 1;
+            ensure(replans <= bound("replans"), "REPLAN_LIMIT")?;
             reviewed = false;
             due = false
         }
@@ -268,9 +296,131 @@ pub fn path(request: &V) -> Res {
         }
         node = target;
     }
-    ensure(
-        prompts <= g["bounds"]["approvals"].as_u64().unwrap_or(0),
-        "PROMPT_LIMIT",
-    )?;
+    ensure(prompts <= bound("approvals"), "PROMPT_LIMIT")?;
     Ok(json!({"node":node,"admitted":admitted,"reviewed":reviewed,"generation":generation}))
+}
+
+/// Explicit wait graphs. Finite abstract states include the wait origin,
+/// review obligation and exposure, so a wake cannot bypass a guard.
+fn bounded(g: &V, decls: &V) -> Result<(), String> {
+    let nodes = obj(&g["nodes"]);
+    let entry = s(&g["entry"]);
+    for k in [
+        "steps",
+        "elapsedSeconds",
+        "verificationReads",
+        "approvals",
+        "replans",
+        "clarifications",
+    ] {
+        let n = s(&g["bounds"][k])
+            .parse::<u32>()
+            .map_err(|_| "GRAPH_BOUND")?;
+        ensure(
+            n > 0
+                && n <= match k {
+                    "steps" => 128,
+                    "elapsedSeconds" => cap(decls, "elapsedSeconds"),
+                    _ => 64,
+                },
+            "GRAPH_BOUND",
+        )?;
+    }
+    let mut queue = VecDeque::from([(entry, "", false, false, false, false, 0u32)]);
+    let mut seen = BTreeSet::new();
+    let mut feasible = false;
+    while let Some((node, origin, reviewed, due, admitted, existing, steps)) = queue.pop_front() {
+        if !seen.insert((node, origin, reviewed, due, admitted, existing)) {
+            continue;
+        }
+        let n = &nodes[node];
+        let writes = arr(&n["tools"]).iter().any(|t| {
+            obj(decls).iter().any(|(id, d)| {
+                id.ends_with(&format!(".{}", s(t)))
+                    && arr(&d["effect"]).iter().any(|x| x == "write")
+            })
+        });
+        ensure(
+            !writes || (reviewed && !due && !admitted && !existing),
+            "REVIEW_BYPASS",
+        )?;
+        for (tag, target) in obj(&n["edges"]) {
+            let to = s(target);
+            if to == "stop" {
+                continue;
+            }
+            if node == "wait" && tag != "changed" {
+                let expected = match tag.as_str() {
+                    "answer" => "clarify",
+                    "decision" => "approve",
+                    "probe" => "reconcile",
+                    "index" => "verify",
+                    _ => return Err("WAIT_ORIGIN".into()),
+                };
+                ensure(to == expected, "WAIT_ORIGIN")?;
+                if to != origin {
+                    continue;
+                }
+            }
+            if to == entry {
+                ensure(
+                    matches!(tag.as_str(), "changed" | "resolved"),
+                    "UNBOUNDED_RETURN",
+                )?;
+                if admitted && node == "wait" {
+                    continue;
+                }
+                ensure(!admitted, "SECOND_ADMISSION")?;
+                continue;
+            }
+            let mut review = reviewed;
+            let mut need = due;
+            if node == "review" {
+                ensure(
+                    matches!(
+                        (tag.as_str(), to),
+                        ("high", "approve") | ("ready", "refresh")
+                    ),
+                    "REVIEW_BYPASS",
+                )?;
+                review = true;
+                need = tag == "high";
+            }
+            if node == "approve" && tag == "approved" {
+                ensure(review && need, "REVIEW_BYPASS")?;
+                need = false;
+            }
+            if writes {
+                ensure(matches!(to, "verify" | "reconcile"), "VERIFY_BYPASS")?;
+            }
+            if to == "report" {
+                ensure(
+                    node == "verify" && tag == "proven" && (admitted || existing),
+                    "VERIFY_BYPASS",
+                )?;
+                feasible |=
+                    admitted && steps < s(&g["bounds"]["steps"]).parse().unwrap_or_default();
+                continue;
+            }
+            ensure(nodes.contains_key(to), "EDGE")?;
+            ensure(
+                !admitted || matches!(to, "wait" | "verify" | "reconcile"),
+                "SECOND_ADMISSION",
+            )?;
+            queue.push_back((
+                to,
+                if to == "wait" { node } else { "" },
+                review,
+                need,
+                admitted || writes,
+                existing || tag == "existing",
+                steps + 1,
+            ))
+        }
+    }
+    ensure(
+        nodes.keys().all(|k| seen.iter().any(|st| st.0 == k)),
+        "UNREACHABLE",
+    )?;
+    ensure(feasible, "INFEASIBLE")
 }

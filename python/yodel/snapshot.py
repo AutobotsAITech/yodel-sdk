@@ -8,6 +8,8 @@ from . import Data, call, compile, closure, directory
 
 
 def check_value(v: Any, ty: str, ex: Data, tenant: str) -> None:
+    if ty in ex["aliases"]:
+        ty = ex["aliases"][ty]
     if ty.startswith("Optional<"):
         if v is not None:
             check_value(v, ty[9:-1], ex, tenant)
@@ -82,7 +84,7 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
         "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence".split()
     )
     optional = set(
-        "guardMissing spendCap current coverage remaining receipt issuer approval closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit".split()
+        "action guardMissing spendCap current coverage remaining receipt issuer approval closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit".split()
     )
     # The compatibility pilot accepts extra catalog fields. TODO: let packages
     # declare snapshot extensions instead of matching the module name.
@@ -93,6 +95,10 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
         raise ValueError("SNAPSHOT_FIELDS")
     goal = declaration(bundle, "goal")
     action = declaration(bundle, "action")
+    if "action" in snapshot:
+        action = bundle["semantic"]["decls"].get(snapshot["action"], {})
+        if action.get("kind") != "action":
+            raise ValueError("NOT_ALLOWED")
     tenant = snapshot["tenant"]
     for flag in "guardMissing closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted trusted search".split():
         if flag in snapshot and type(snapshot[flag]) is not bool:

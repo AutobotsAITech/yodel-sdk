@@ -1,0 +1,230 @@
+{
+  "entry": "load",
+  "nodes": {
+    "load": {
+      "harness": "LoadHarness",
+      "agent": null,
+      "tools": [
+        "LoadPacket",
+        "InspectLedger"
+      ],
+      "input": "APState",
+      "output": "LoadResult",
+      "edges": {
+        "ok": "extract",
+        "ambiguous": "clarify",
+        "unsupported": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "extract": {
+      "harness": "ExtractHarness",
+      "agent": "ExtractInvoice",
+      "tools": [],
+      "input": "DocumentView",
+      "output": "ExtractResult",
+      "edges": {
+        "extracted": "match",
+        "ambiguous": "clarify",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "match": {
+      "harness": "MatchHarness",
+      "agent": null,
+      "tools": [],
+      "input": "APState",
+      "output": "MatchResult",
+      "edges": {
+        "vacantMatch": "review",
+        "mismatch": "investigate",
+        "existing": "verify",
+        "conflict": "stop",
+        "incomplete": "clarify",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "investigate": {
+      "harness": "InvestigateHarness",
+      "agent": "Investigate",
+      "tools": [],
+      "input": "MismatchView",
+      "output": "InvestigateResult",
+      "edges": {
+        "supported": "review",
+        "ambiguous": "clarify",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "clarify": {
+      "harness": "ClarifyHarness",
+      "agent": null,
+      "tools": [],
+      "input": "APState",
+      "output": "ClarifyResult",
+      "edges": {
+        "pending": "wait",
+        "resolved": "load",
+        "declined": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "review": {
+      "harness": "ReviewHarness",
+      "agent": null,
+      "tools": [],
+      "input": "APState",
+      "output": "ReviewResult",
+      "edges": {
+        "high": "approve",
+        "ready": "refresh",
+        "changed": "load",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "approve": {
+      "harness": "ApproveHarness",
+      "agent": null,
+      "tools": [],
+      "input": "APState",
+      "output": "ApproveResult",
+      "edges": {
+        "pending": "wait",
+        "approved": "refresh",
+        "declined": "stop",
+        "changed": "load",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "refresh": {
+      "harness": "RefreshHarness",
+      "agent": null,
+      "tools": [
+        "LoadPacket",
+        "InspectLedger"
+      ],
+      "input": "APState",
+      "output": "RefreshResult",
+      "edges": {
+        "draft": "draft",
+        "exception": "file",
+        "existing": "verify",
+        "changed": "load",
+        "conflict": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "draft": {
+      "harness": "DraftHarness",
+      "agent": null,
+      "tools": [
+        "CreateDraftBill"
+      ],
+      "input": "APState",
+      "output": "DraftResult",
+      "edges": {
+        "ack": "verify",
+        "uncertain": "reconcile",
+        "noEffect": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "file": {
+      "harness": "FileHarness",
+      "agent": null,
+      "tools": [
+        "CreateReviewCase"
+      ],
+      "input": "APState",
+      "output": "FileResult",
+      "edges": {
+        "ack": "verify",
+        "uncertain": "reconcile",
+        "noEffect": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "verify": {
+      "harness": "VerifyHarness",
+      "agent": null,
+      "tools": [
+        "InspectLedger"
+      ],
+      "input": "APState",
+      "output": "VerifyResult",
+      "edges": {
+        "proven": "report",
+        "pending": "wait",
+        "uncertain": "reconcile",
+        "conflict": "stop",
+        "noEffect": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "reconcile": {
+      "harness": "ReconcileHarness",
+      "agent": null,
+      "tools": [
+        "InspectLedger"
+      ],
+      "input": "APState",
+      "output": "ReconcileResult",
+      "edges": {
+        "observed": "verify",
+        "pending": "wait",
+        "finalNone": "stop",
+        "hold": "stop",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    },
+    "wait": {
+      "harness": "WaitHarness",
+      "agent": null,
+      "tools": [],
+      "input": "APState",
+      "output": "WaitResult",
+      "edges": {
+        "answer": "clarify",
+        "decision": "approve",
+        "index": "verify",
+        "probe": "reconcile",
+        "changed": "load",
+        "blocked": "stop",
+        "expired": "stop",
+        "invalid": "stop"
+      }
+    }
+  },
+  "bounds": {
+    "replans": 1,
+    "clarifications": 1,
+    "approvals": 2,
+    "verificationReads": 2,
+    "elapsedSeconds": 172800,
+    "steps": 30
+  }
+}

@@ -1,6 +1,9 @@
 """Run the same sealed schedules on Temporal, replay histories with no activities."""
 
 import asyncio
+from contextlib import asynccontextmanager
+import multiprocessing
+from temporalio.client import Client
 from time import perf_counter_ns
 from temporalio.worker import Replayer
 from host import store
@@ -15,27 +18,40 @@ from yodel.simulation import Controller, record
 from yodel.oracle import assert_run
 from yodel.replay import write
 from yodel.simulation import simulate, registry
+from packaged import normalize
 
 
-def normalize(record):
-    return [
-        dict(
-            event=e["event"],
-            at=e["at"],
-            node=e["node"],
-            objective=e["objective"],
-            state=e["state"],
-            verdict=e["decision"]["verdict"],
-            selected=e["selected"],
-            commitment=e["commitment"] if e["objective"] == "ACHIEVED" else None,
-            counters=e["counters"],
-            message=e["message"],
-            payment=e.get("payment"),
-            nextStep=e["nextStep"],
-            corrects=e.get("corrects"),
-        )
-        for e in record["events"]
-    ]
+def run_worker(lab, target, ready, stop):
+    async def serve():
+        client = await Client.connect(target)
+        async with Relay(lab, client).worker():
+            ready.set()
+            await asyncio.to_thread(stop.wait)
+
+    asyncio.run(serve())
+
+
+@asynccontextmanager
+async def peer(lab, client):
+    # Distinct Temporal runtimes and database connections, sharing only the queue.
+    ctx = multiprocessing.get_context("spawn")
+    ready, stop = ctx.Event(), ctx.Event()
+    process = ctx.Process(
+        target=run_worker,
+        args=(lab, client.service_client.config.target_host, ready, stop),
+    )
+    process.start()
+    try:
+        require(await asyncio.to_thread(ready.wait, 15), "WORKER_START")
+        yield process
+    finally:
+        if process.is_alive():
+            stop.set()
+        await asyncio.to_thread(process.join, 10)
+        if process.is_alive():
+            process.kill()
+            process.join()
+            raise TimeoutError("WORKER_STOP")
 
 
 def compare(offline, durable, calls, effects):
@@ -57,6 +73,23 @@ def compare(offline, durable, calls, effects):
             sum(x["kind"] == kind for x in offline["adapter"]) == len(rows),
             case + " " + kind,
         )
+    expected_calls = [e for e in offline["adapter"] if e["kind"] == "call"]
+    expected_effects = [e for e in offline["adapter"] if e["kind"] == "accepted"]
+    require(
+        [(c["kind"], c["target"]) for c in calls]
+        == [(c["actor"], c["recipient"]) for c in expected_calls],
+        case + " recipient",
+    )
+    require(
+        [(e["operation"], e["target"]) for e in effects]
+        == [(c["operation"], c["target"]) for c in calls if c["accepted"]],
+        case + " consequence",
+    )
+    require(
+        [e["commitment"] for e in effects]
+        == [e["commitment"] for e in expected_effects],
+        case + " commitment",
+    )
     require(durable["refs"] == offline["refs"], case + " references")
 
 
@@ -131,8 +164,34 @@ async def paired(root, seed, only=None, shared=False):
                     )
                     require(status in {"ACTIVE", "DONE"}, key + " " + status)
 
-            async with relay.worker():
-                await batch(until, list(active.items()))
+            async with peer(lab, client) as worker:
+                crash_keys = [
+                    k
+                    for k in active
+                    if k.startswith("DIN06.") or k.startswith("RET01.")
+                ]
+                await batch(until, [(k, active[k]) for k in crash_keys])
+                async with relay.worker():
+                    await batch(
+                        until,
+                        [(k, h) for k, h in active.items() if k not in crash_keys],
+                    )
+                if crash_keys:
+                    before = {k: runtime.inspect(k, token) for k in crash_keys}
+                    require(
+                        all(
+                            view["wake"] in {"recover", "update", "proof"}
+                            for view in before.values()
+                        ),
+                        "CRASH_BOUNDARY",
+                    )
+                    worker.kill()
+                    worker.join(10)
+                    require(worker.exitcode == -9, "CRASH")
+                    write(
+                        root / "worker-crash.json",
+                        dict(exit=worker.exitcode, at=before),
+                    )
             migrations = {}
             for key in active:
                 view = runtime.inspect(key, token)
@@ -151,7 +210,7 @@ async def paired(root, seed, only=None, shared=False):
                     if key.startswith("RET"):
                         runtime.migrate(key, "rollback", "v1", 2)
                     migrations[key] = perf_counter_ns() - start
-            async with relay.worker():
+            async with peer(lab, client), relay.worker():
                 await batch(until, [(key, h, False) for key, h in active.items()])
             history = lab.history()
             write(root / "provider.json", history)
@@ -205,6 +264,7 @@ async def paired(root, seed, only=None, shared=False):
                         from copy import deepcopy
                         from host.policy import Refused
 
+                        witnesses = {}
                         for reason in [
                             "checkpoints",
                             "divergence",
@@ -226,8 +286,11 @@ async def paired(root, seed, only=None, shared=False):
                                 compare(offline, bad, calls, effects + extra)
                             except Refused as err:
                                 require(reason in str(err), key + " wrong witness")
+                                witnesses[reason] = str(err)
+                                compare(offline, durable, calls, effects)
                             else:
                                 raise AssertionError(key + " missed " + reason)
+                        write(root / key / "negative.json", witnesses)
                     if shared:
                         last = durable["events"][-1]
                         require(
@@ -284,6 +347,7 @@ async def paired(root, seed, only=None, shared=False):
                     write(
                         root / key / "pair.json",
                         dict(
+                            refs=durable["refs"],
                             scenario=scenario,
                             seed=seed,
                             offline=normalize(offline),

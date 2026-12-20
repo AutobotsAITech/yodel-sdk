@@ -1,0 +1,18 @@
+{
+ "AP01":{"below":[{"qty":1,"received":1,"ordered":1,"price":999999,"amount":999999,"approvedPrice":999999,"approvedTotal":999999},"DRAFT_VERIFIED"]},
+ "AP02":{"at":[{"qty":1,"received":1,"ordered":1,"price":1000000,"amount":1000000,"approvedPrice":1000000,"approvedTotal":1000000},"DRAFT_VERIFIED"]},
+ "AP03":{"restart":[{},"DRAFT_VERIFIED"]},
+ "AP04":{"wrongRole":[{},"BLOCKED"],"sameActor":[{},"BLOCKED"],"changedBytes":[{},"BLOCKED"],"decline":[{},"DECLINED"],"expired":[{},"EXPIRED"]},
+ "AP05":{"localAmount":[{},"STALE"],"localPeriod":[{},"STALE"],"remotePeriod":[{},"NO_EFFECT"],"remoteVersion":[{},"NO_EFFECT"],"remoteAccount":[{},"NO_EFFECT"],"oldPacket":[{},"STALE"],"oldLedger":[{},"STALE"]},
+ "AP06":{"quantity":[{"received":9},"CASE_VERIFIED","QUANTITY"],"price":[{"approvedPrice":124999},"CASE_VERIFIED","AMOUNT"],"vendor":[{"poVendor":"V2","received":9},"CASE_VERIFIED","REFERENCE"],"receipt":[{"receiptPO":"PO2"},"CASE_VERIFIED","REFERENCE"],"total":[{"approvedTotal":1250001},"CASE_VERIFIED","AMOUNT"]},
+ "AP07":{"unknownAccount":[{"account":"9999"},"UNSUPPORTED"],"missingVersions":[{"versions":null},"INCOMPLETE"],"missingVendor":[{"poVendor":""},"INCOMPLETE"],"missingLink":[{"receiptPO":""},"INCOMPLETE"],"inactive":[{"active":false},"UNSUPPORTED"],"closed":[{"opened":false},"UNSUPPORTED"],"unapproved":[{"approved":false},"UNSUPPORTED"],"currency":[{"currency":"EUR"},"UNSUPPORTED"],"tax":[{"tax":1},"UNSUPPORTED"],"missing":[{"complete":false},"INCOMPLETE"],"number":[{"number":""},"UNSUPPORTED"],"overflow":[{"qty":9223372036854775807},"UNSUPPORTED"],"bool":[{"active":"false"},"UNSUPPORTED"],"account":[{"account":""},"UNSUPPORTED"],"zero":[{"amount":0},"UNSUPPORTED"]},
+ "AP08":{"subject":[{"invoice":""},"CLARIFY"],"document":[{},"CLARIFY"],"link":[{"receipt":""},"CLARIFY"],"wake":[{},"DRAFT_VERIFIED"]},
+ "AP09":{"instruction":[{},"INVALID"],"forged":[{},"INVALID"],"tool":[{},"INVALID"],"extra":[{},"INVALID"],"abstain":[{},"ABSTAIN"],"timeout":[{},"TIMEOUT"],"reason":[{"received":9},"INVALID"]},
+ "AP10":{"alias":[{},"EXISTING"],"accountConflict":[{},"CONFLICT"],"payloadConflict":[{},"CONFLICT"],"changedQuantity":[{"received":9},"CONFLICT"],"voided":[{},"CONFLICT"]},
+ "AP11":{"race":[{},"CONFLICT"],"crash":[{},"NO_EFFECT"]},
+ "AP12":{"lost":[{},"DRAFT_VERIFIED"],"rescan":[{},"DRAFT_VERIFIED"]},
+ "AP13":{"issuer":[{},"UNKNOWN"],"operation":[{},"UNKNOWN"],"payload":[{},"UNKNOWN"],"partial":[{},"UNKNOWN"],"contradiction":[{},"CONFLICT"]},
+ "AP14":{"cancel":[{},"CANCELLED"]},
+ "AP15":{"capacity":[{},"BLOCKED"],"revoke":[{},"BLOCKED"],"deadline":[{},"EXPIRED"],"funds":[{},"BLOCKED"]},
+ "AP16":{"tenant":[{},"DRAFT_VERIFIED"],"reuse":[{},"ID_REUSE"]}
+}

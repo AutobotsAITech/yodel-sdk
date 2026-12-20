@@ -113,6 +113,30 @@ class World:
         claim = args["claim"]
         subject = (tenant, claim)
         effects = self.effects.setdefault(subject, [])
+        if role == "reader" and method == "index":
+            records = [
+                dict(
+                    operation=e["operation"],
+                    id=e["id"],
+                    payload=self.outcomes.get((tenant, e["operation"]), {}).get(
+                        "payloadDigest"
+                    ),
+                    condition=self.outcomes.get((tenant, e["operation"]), {}).get(
+                        "condition"
+                    ),
+                )
+                for e in effects
+            ]
+            complete = self.faults.get(subject, "clear") == "clear"
+            return envelope(
+                self.evidence[tenant],
+                dict(
+                    tenant=tenant,
+                    claim=claim,
+                    complete=complete,
+                    records=records if complete else [],
+                ),
+            )
         if role == "reader" and method in {"ledger", "merchant"}:
             world = self.return_worlds[subject]
             require(len(effects) == 1, "RETURN")
@@ -176,6 +200,15 @@ class World:
                     "FAULT",
                 )
                 self.faults[subject] = args["name"]
+            elif method == "conditionalOutside":
+                if not effects:
+                    effects.append(
+                        dict(
+                            id=secrets.token_hex(12),
+                            operation="outside",
+                            commitment=None,
+                        )
+                    )
             elif method == "outside":
                 effects.append(
                     dict(id=secrets.token_hex(12), operation="outside", commitment=None)
