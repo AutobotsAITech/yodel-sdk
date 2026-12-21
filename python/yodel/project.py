@@ -39,7 +39,7 @@ def init(name: str) -> Data:
     create(
         root,
         {
-            "yodel.toml": f'id = "{name}"\nversion = "1.0.0"\nmodules = []\nfeatures = []\nsdk = ">=0.8,<1"\n'.encode(),
+            "yodel.toml": f'id = "{name}"\nversion = "1.0.0"\nmodules = []\nfeatures = []\nsdk = ">=0.1,<0.2"\n'.encode(),
             "yodel.lock": b"{}\n",
         },
     )

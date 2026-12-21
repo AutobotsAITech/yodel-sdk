@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := bootstrap
-M ?= 0.8.2
+M ?= 1.0
 SEED ?= 1729
 # LOAD=0 runs functional checks only. Full release qualification stays explicit.
 LOAD ?= 1

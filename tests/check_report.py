@@ -83,8 +83,8 @@ def verify(root, allowed, owner, now):
     dist = root.parent / "dist"
     require(
         not binding["dirty"]
-        and sha(dist / "yodel-1.0.0-linux-x86_64.tar.gz") == binding["archive"]
-        and sha(dist / "yodel_sdk-1.0.0-py3-none-linux_x86_64.whl") == binding["build"],
+        and sha(dist / "yodel-0.1.0-linux-x86_64.tar.gz") == binding["archive"]
+        and sha(dist / "yodel_sdk-0.1.0-py3-none-linux_x86_64.whl") == binding["build"],
         "STALE_RELEASE",
     )
     verify_files(root, report["evidence"])

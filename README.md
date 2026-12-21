@@ -14,9 +14,10 @@ reporting success.
 [Read the SDK guide](SDK.md) ·
 [See a tool integration](examples/protect.py)
 
-**Project status.** This release uses synthetic providers. You can test
-workflows offline or across restarts in the PostgreSQL and Temporal sandbox.
-Neither environment can place real orders, book tables, or move money.
+**Project status.** v0.1 is the first public release. It ships with
+synthetic providers only. You can test workflows offline or across restarts
+in the PostgreSQL and Temporal sandbox. Neither environment can place real
+orders, book tables, or move money. The API may change before v1.0.
 YODEL is licensed under the [Apache License 2.0](LICENSE).
 
 ## How YODEL fits into your application
@@ -234,6 +235,78 @@ Restore ACHIEVED there. The diagnostic suite checks that each broken variant fai
 fixture changes and update the corresponding file hash in `playground/registry.lock`.
 Program and lock hashes cover different data. Preserve the canonical fixture attachment unchanged.
 
+## Run durable workflows on PostgreSQL and Temporal
+
+The offline playground keeps everything in memory. The sandbox host runs the
+same policies through a PostgreSQL gateway and Temporal workers, so you can
+watch a workflow survive lost replies, restarts and crashed workers.
+
+Install PostgreSQL 14 or newer with its server and client programs, and put
+`pg_config` or the PostgreSQL bin directory on PATH. For durable cases, also
+put the Temporal CLI on PATH. CI uses version 1.6.2. Run as an ordinary user
+on macOS or Linux. No existing database, service account or provider is needed.
+
+```sh
+export PYTHONPATH="$PWD/python"
+.venv/bin/python -m host dinner --lose-reply
+.venv/bin/python -m host shopping --lose-reply
+.venv/bin/python -m host returns --case RET06
+.venv/bin/python -m host dinner --case DIN06
+.venv/bin/python -m host shopping --case BUY05 --variant price
+```
+
+The first two commands use the PostgreSQL gateway alone. Each approves
+synthetic terms, reserves capacity and polls the gateway outbox. With a lost
+reply, follow the operation from OUTCOME_UNKNOWN through the one-minute miss to
+the five-minute proof. Compare the provider's call, business effect and, for
+checkout, the separate payment record. Omit `--lose-reply` for immediate
+settlement.
+
+Passing `--case` runs a fixture case on Temporal workers as well. In RET06 a
+verified merchant opening settles the return request, and the payment ledger
+must independently establish USD 80 net against the original line,
+destination and capture. The ledger replays one USD 40 transaction, then
+posts a different one. No agent tool can post credit.
+
+Each invocation starts a private PostgreSQL cluster, a disposable headless
+Temporal server on loopback and a separate Unix socket provider under a
+temporary directory, and removes them on exit. The fixtures supply the
+authoritative clock, catalog, credentials and approvals. Keep these
+capabilities in the trusted harness, and never point the sandbox at live
+accounts or production data. The offline CLI has no database or provider
+dependency at runtime.
+
+### Operating the sandbox
+
+Each invocation creates isolated fixture worlds. Keep the same lab alive
+when restarting workers. Use `host.runtime.Runtime.inspect(key, token)` to
+see the sequence, manifest, approval or evidence wait, deadline, references
+and remaining lookups. Call `control(key, token, "pause", seq)` or
+`control(key, token, "resume", seq)` with the current sequence and the
+original authorized principal. A paused run retains its counters. A stale
+delivery cannot advance a new sequence. Publish the pending intent again
+after a relay crash. Recovery reads an admitted operation through the
+gateway. Never clear its claim to force another transmission.
+
+Apply the [migrations](migrations) in numeric order. The tables are scoped by
+tenant login. Use `Catalog.confirm` after registration and drain outstanding
+assessments in batches. A gap or invalidated dependency blocks admission.
+Repair missing versions from the signed feed and obtain a fresh review for
+material changes. Inspect the immutable checkpoints and mappings alongside
+the independent calls when diagnosing a discrepancy.
+
+Workers support two state mappings, v1 and v2, that share a canonical JSON
+encoding and package graph. The migration transaction checks the decision
+and advances the ownership fence. To roll back, route new runs to v1 and
+leave v2 runs pinned. Use `migrate(key, migration_id, "v1", fence)` for a
+validated reverse mapping. Keep incompatible runs suspended. Never drop the
+continuity tables or reuse an old sender token during rollback.
+
+The [SDK guide](SDK.md) covers scaffolding, sealing, the minimal host
+integration and operator inspection. The engineering references cover
+[marketplace inquiry](fixtures/inquiry/module.yodel), [accounting](packages/accounting.ap/README.md)
+and an [isolated refund write](packages/refund/module.yodel).
+
 ## Benchmarks
 
 ### Evaluation report
@@ -285,174 +358,48 @@ The [benchmark report](benchmarks/workflows/README.md) compares native YODEL
 and Python on matching receipts to overlapping writes, recovering after
 restarts and coordinating dependent commits and releases.
 
-## Verification
+## Verification and release
 
-The [v1.0 release guide](ops/RELEASE.md) covers the checksummed Linux archive,
-offline install, PostgreSQL and Temporal profile, release decisions, security
-reporting and rollback. Run `make time-travel` after setup for the fast outage
-and hold drill. [Performance tasks](ops/RELEASE.md#regular-ci-and-manual-performance-tasks)
-are manual.
+Run the unit suites on any supported platform after `make bootstrap`. On
+macOS, set `TMPDIR=/private/tmp` if the default temporary directory is
+rejected.
 
 ```sh
 make test
-make verify M=0.1
-make verify M=0.2
-make verify M=0.3
-make verify M=0.3 CASE=DIN06 SEED=1729
-make replay RUN=artifacts/0.3/DIN06/1729/lost/offline/run.json
+make time-travel
 ```
 
-Verification is cumulative. A case filter is diagnostic only. Results are local to
-`artifacts/<version>/manifest.json` with the build revision, hashes, parity matrix,
-negative witnesses, phase schedules, race records, benchmarks and replay commands.
-The CI job archives its offline report. Use [the review notes](REVIEW.md) for scope,
-failure diagnosis, measurement details and rollback.
+`make time-travel` advances the gateway's trusted clock across review
+boundaries with real PostgreSQL and a synthetic provider. It checks recovery
+after five minutes, escalation at 15 minutes and a two-hour unresolved hold
+with no duplicate send.
 
-## PostgreSQL sandbox for v0.4 and v0.5
-
-Install PostgreSQL 14 or newer with its server and client programs. Put
-`pg_config` or the PostgreSQL bin directory on PATH. Run as an ordinary user
-on macOS or Linux. No existing database, service account or provider is needed.
-Run `make bootstrap` again after upgrading from v0.3.
+The release gate builds the checksummed archive and wheel, installs them into
+a fresh directory, rebuilds the core independently and runs the full case
+matrix in both the offline and durable profiles. It also replays recorded
+decisions in both directions against the previous compatible revision, so it
+needs a full Git clone. The gate runs on Linux x86-64 with PostgreSQL 14 or
+newer and Temporal CLI 1.6.2. CI runs the functional gate on every pull
+request and push to `main`.
 
 ```sh
-PYTHONPATH=python .venv/bin/python -m host dinner --lose-reply
-PYTHONPATH=python .venv/bin/python -m host shopping --lose-reply
-make verify M=0.4
-make verify M=0.5
-make verify M=0.5 CASE=T2
+make release-cache
+make verify LOAD=0
+make qualify PROFILE=playground-offline
+make qualify PROFILE=playground-durable
+make verify
 ```
 
-Both demos approve synthetic terms, reserve capacity, and poll the gateway
-outbox. With a lost reply, follow the operation from OUTCOME_UNKNOWN through
-the one-minute miss to the five-minute proof. Compare the provider's call,
-business effect and, for checkout, separate payment record. Omit
-`--lose-reply` for immediate settlement.
+`LOAD=0` skips the load trials and soak and writes a diagnostic summary.
+A `CASE=` filter is also diagnostic only. The full `make verify` adds the
+multi-hour load trials. Results go under `artifacts/` with a manifest that
+records the build revision, hashes, case matrix, schedules and replay
+commands. Run `make replay RUN=path/to/run.json` to replay a sealed offline
+run.
 
-Each invocation starts a private PostgreSQL cluster and a separate Unix socket
-provider under a temporary directory. It removes them on exit. The fixtures
-supply the authoritative clock, catalog, credentials and approvals. Keep these
-capabilities in the trusted harness. The offline CLI still has no database or
-provider dependency at runtime.
-
-The v0.5 verification target includes the earlier
-offline checks, both host suites, three submission and race trials and three
-five-minute, five-tenant cohorts at 20 reservations per second each. For a
-quick integration check, run `make verify M=0.5 LOAD=0`, which skips the load
-gate. CI uses this mode on every run. Use the manual **Performance tasks**
-workflow for the host and SDK gates, load trials or soak.
-Filtered and functional-only results go to `artifacts/diagnostic`. The full
-gate saves the index, counters, audit histories, provider logs, measurement
-samples and status under `artifacts/0.4` or `artifacts/0.5`.
-
-## Returns and durable workflows in v0.6 and v0.7
-
-Run `make bootstrap` to install the locked Temporal Python SDK. For v0.7,
-install the Temporal CLI on PATH as well. CI uses version 1.6.2. The runner
-starts a disposable headless server on loopback. PostgreSQL and the
-independent provider still use private Unix sockets. Do not point the
-sandbox at live accounts or production data.
-
-```sh
-./yodel demo returns --case RET06
-./yodel demo returns --case RET08 --variant retract
-export PYTHONPATH="$PWD/python"
-.venv/bin/python -m host returns --case RET06
-.venv/bin/python -m host dinner --case DIN06
-.venv/bin/python -m host shopping --case BUY05 --variant price
-make verify M=0.6
-make verify M=0.7 CASE=SIM03
-make verify M=0.7
-```
-
-A verified merchant opening settles the request. The payment ledger must
-independently establish USD 80 net against the original line, destination
-and capture. RET06 replays one USD 40 transaction, then posts a different
-one. RET08 keeps the original closure and links subsequent evidence by
-checkpoint index. No agent tool can post credit.
-
-### Operating the sandbox
-
-Each invocation creates isolated fixture worlds. Keep the same lab alive
-when restarting workers. Use `host.runtime.Runtime.inspect(key, token)` to
-see the sequence, manifest, approval or evidence wait, deadline, references
-and remaining lookups. Call `control(key, token, "pause", seq)` or
-`control(key, token, "resume", seq)` with the current sequence and the
-original authorized principal. A paused run retains its counters. A stale
-delivery cannot advance a new sequence. Publish the pending intent again
-after a relay crash. Recovery reads an admitted operation through the
-gateway. Never clear its claim to force another transmission.
-
-Apply migrations in numeric order. The new tables are additive and scoped
-by tenant login. Use `Catalog.confirm` after registration and drain outstanding
-assessments in batches. A gap or invalidated dependency blocks admission.
-Repair missing versions from the signed feed and obtain a fresh review for
-material changes. Inspect the immutable checkpoints and mappings alongside
-the independent calls when diagnosing a discrepancy.
-
-The two sandbox builds share a canonical JSON encoding and package graph.
-The migration transaction checks the decision and advances the ownership
-fence. To roll back, route new runs to v1 and leave v2 runs pinned. Use
-`migrate(key, migration_id, "v1", fence)` for a validated reverse mapping.
-Keep incompatible runs suspended. Never drop the continuity tables or
-reuse an old sender token during rollback.
-
-The v0.7 gate checks worker continuity. Its output under `artifacts/0.7` includes the
-cumulative test index, gateway evidence, paired domain and shared histories,
-load samples and manifest. Shared cases use the base packages with the
-orders in `playground/shared.json`. Separate process and database tests
-exercise races, crash cuts and policy faults. Temporal timers coordinate
-steps while fixture time controls business deadlines. The burst benchmark
-measures accepted work through the PostgreSQL node commit and excludes
-broker latency. The compatibility schedules use the existing neutral
-marketplace fixture. SIM01 runs on the packaged offline installation.
-
-## SDK and packaged playground
-
-Read the [SDK guide](SDK.md) for scaffolding, sealing, the minimal host
-integration and operator inspection. The engineering references cover
-[marketplace inquiry](fixtures/inquiry/module.yodel), [accounting](packages/accounting.ap/README.md)
-and an [isolated refund write](packages/refund/module.yodel).
-
-```sh
-make verify M=0.8
-make verify M=0.8.1
-make verify M=0.8.2
-make qualify M=0.8.2 PROFILE=playground-offline
-make qualify M=0.8.2 PROFILE=playground-durable
-```
-
-The default verification target is v0.8.2. Use `CASE=AP12` or `LOAD=0` for
-diagnostic runs. Run offline qualification first. Durable qualification checks
-the same revision, seed, wheel, registry and program digests. Reports are
-under `artifacts/0.8.2/` in separate profile directories. SIM01 runs offline
-only. A failed or interrupted run leaves an incomplete manifest. Rebuild and
-rerun both profiles after a package change. Earlier release checks remain
-available through their existing targets.
-
-Automated results cover synthetic deployments. Independent SDK adoption,
-the typed Python and Temporal comparison, and evaluation on independently
-labeled model data remain open before API freeze.
-
-## Release qualification for v0.9
-
-Use a clean checkout with the v0.8.2 history, the pinned toolchain, PostgreSQL
-14+ with client tools, and Temporal CLI 1.6.2. See the
-[release lab runbook](ops/README.md) for the evidence contracts, thresholds,
-trace routing, operating limits and rollback procedure.
-
-```sh
-make bootstrap
-make verify M=0.9 LOAD=0
-make verify M=0.9 CASE=O03
-make qualify M=0.9 PROFILE=playground-offline
-make qualify M=0.9 PROFILE=playground-durable
-# Requires an external qualification service (see ops/README.md)
-make qualify M=0.9 PROFILE=provider-sandbox
-make verify M=0.9
-```
-
-The cumulative gate rebuilds the previous revision, runs both playground
-profiles and executes multi-hour load trials. A missing external receipt or
-independent evaluation blocks API freeze. The diagnostic commands exercise
-local checks without making a release decision. All live effects stay disabled.
+The [release guide](ops/RELEASE.md) covers the Linux archive, offline install,
+the PostgreSQL and Temporal profile, performance tasks, security reporting
+and rollback. The [qualification runbook](ops/README.md) covers the evidence
+contracts, monitoring and the optional `provider-sandbox` profile, which needs
+an external qualification service. Report vulnerabilities as described in the
+[security policy](SECURITY.md).

@@ -1,4 +1,4 @@
-# YODEL 1.0.0 self-hosted simulation
+# YODEL 0.1.0 self-hosted simulation
 
 Start with **restaurant reservations**, **online shopping** and **purchase returns**.
 All three use synthetic data. The archive carries no live connector, production
@@ -33,10 +33,10 @@ On a fresh machine with Python 3.12.8 including venv and ensurepip, run as a
 non-root user in an empty directory. No package index or credentials are needed.
 
 ```sh
-grep '  yodel-1.0.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum -c -
-mkdir yodel-1.0.0
-tar -xzf yodel-1.0.0-linux-x86_64.tar.gz -C yodel-1.0.0
-cd yodel-1.0.0
+grep '  yodel-0.1.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum -c -
+mkdir yodel-0.1.0
+tar -xzf yodel-0.1.0-linux-x86_64.tar.gz -C yodel-0.1.0
+cd yodel-0.1.0
 python3.12 -I tools/install.py --host
 export PATH="$PWD/.venv/bin:$PWD/.venv/pgserver/pginstall/bin:$PATH"
 yodel demo dinner --case DIN06 --variant lost
@@ -92,7 +92,7 @@ Keys and passwords in the disposable lab are generated per invocation.
 
 | Component | Supported build |
 | --- | --- |
-| Distribution, Rust core and Python SDK | 1.0.0, Linux x86-64 glibc, Python 3.12.8 |
+| Distribution, Rust core and Python SDK | 0.1.0, Linux x86-64 glibc, Python 3.12.8 |
 | Language, IR and canonical codec | 1.0 |
 | Build | Rust 1.93.0, Cargo.lock, uv for bootstrap and clean tests |
 | PostgreSQL | 16.2 via pgserver 0.1.4, psycopg 3.2.9, migrations 001–005 |

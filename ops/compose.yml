@@ -1,6 +1,6 @@
 services:
   simulation:
-    image: yodel-simulation:1.0.0
+    image: yodel-simulation:0.1.0
     build:
       context: ../artifacts/dist
       dockerfile: ../../ops/Dockerfile

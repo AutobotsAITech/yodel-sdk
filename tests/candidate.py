@@ -144,7 +144,7 @@ def identity(wheel, seed):
         release = y.decode(y.read(y.ROOT, "artifacts/release.json"))
         vendors = y.decode(y.read(y.ROOT, "ops/linux-x86_64.lock"))
         require(
-            release["version"] == y.__version__ == "1.0.0"
+            release["version"] == y.__version__ == "0.1.0"
             and release["commit"] == binding["commit"]
             and release["files"]
             == {
