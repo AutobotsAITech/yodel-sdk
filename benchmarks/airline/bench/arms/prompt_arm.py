@@ -177,6 +177,7 @@ class PromptArm:
     def __init__(self, directory):
         self.model = None
         self.system = None
+        self.policy_text = None
         self.db = sqlite3.connect(directory / "prompt.sqlite")
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute(
@@ -207,7 +208,8 @@ class PromptArm:
 
     async def converse(self, api, state):
         if self.system is None:
-            self.system = policy(api.request["revision"])
+            # A frozen replacement manual (see `--prompt-policy`) overrides the reference.
+            self.system = self.policy_text or policy(api.request["revision"])
         context = dict(
             now=api.now,
             request=api.request,

@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from bench.arms.python_arm import PythonArm
-from bench.claude import Claude
+from bench.__main__ import pinned_model
+from bench.claude import PROFILES, SETTINGS, Claude
 from bench.evaluator import score
 from bench.report import compare
 from bench.simulate import run
@@ -406,3 +407,33 @@ class PromptArmTests(unittest.TestCase):
         self.assertAlmostEqual(usage["usd"], (100 + 1250 + 1000 + 100) / 1e6)
         # The caller's history is not mutated by cache markers.
         self.assertEqual(messages, [dict(role="user", content="hi")])
+
+    def test_later_models_choose_tools_themselves(self):
+        api = Claude(1, "", PROFILES["opus-5.5"])
+
+        def send(body):
+            query = json.loads(body)
+            # Forced tool choice and non-default temperature return 400 on these models.
+            self.assertEqual(query["tool_choice"]["type"], "auto")
+            self.assertNotIn("temperature", query)
+            self.assertEqual(query["output_config"], dict(effort="medium"))
+            self.assertEqual(query["max_tokens"], 8192)
+            return dict(
+                model="claude-opus-5-5",
+                stop_reason="tool_use",
+                usage=dict(input_tokens=1000, output_tokens=10),
+                content=[
+                    dict(type="thinking", thinking="", signature="s"),
+                    dict(type="tool_use", id="a", name="wait", input={}),
+                ],
+            )
+
+        api.send = send
+        answer, usage = asyncio.run(api.turn("k", "policy", [dict(role="user", content="hi")], []))
+        self.assertEqual(answer["content"][1]["name"], "wait")
+        self.assertAlmostEqual(usage["usd"], (1000 * 4 + 10 * 20) / 1e6)
+
+    def test_manifests_from_before_profiles_still_pin(self):
+        old = {k: v for k, v in SETTINGS.items() if k not in ("effort", "forced_tools", "profile")}
+        self.assertIs(pinned_model(old), SETTINGS)
+        self.assertIs(pinned_model(dict(PROFILES["sonnet-5.5"])), PROFILES["sonnet-5.5"])

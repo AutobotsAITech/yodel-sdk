@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .claude import SETTINGS, Claude
+from .claude import PROFILES, Claude
 from .evaluator import score
 from .report import TARGETS, compare, markdown
 from .simulate import max_rss_kib, run
@@ -51,6 +51,8 @@ def freeze(args):
         raise SystemExit(
             "The prompt-only arm has no scripted planner. Use --claude with --budget-usd."
         )
+    if args.prompt_policy and "prompt" not in arms:
+        raise SystemExit("--prompt-policy needs the prompt-only arm")
     sources = Path(__file__).parent
     files = sorted(
         path for path in sources.rglob("*") if path.suffix in (".py", ".yodel")
@@ -79,7 +81,8 @@ def freeze(args):
             )
         },
         worlds=[],
-        model=SETTINGS if args.claude else None,
+        model=PROFILES[args.model] if args.claude else None,
+        prompt_policy=args.prompt_policy.read_text() if args.prompt_policy else None,
         budget_per_arm_world=args.budget_usd / (args.worlds * len(arms))
         if args.claude
         else 0,
@@ -129,9 +132,14 @@ def worker(folder, name):
         arm = YodelArm(d)
         engine = dict(binary=arm.core.binary_hash, policy=arm.core.version)
     try:
-        model = Claude(m["budget_per_arm_world"], arm.prompt) if m["model"] else None
+        model = (
+            Claude(m["budget_per_arm_world"], arm.prompt, pinned_model(m["model"]))
+            if m["model"]
+            else None
+        )
         if name == "prompt":
             arm.model = model
+            arm.policy_text = m.get("prompt_policy")
         result = asyncio.run(run(world, arm, model, m["workers"]))
     finally:
         arm.close()
@@ -140,6 +148,11 @@ def worker(folder, name):
     result["runtime"]["child_max_rss_kib"] = max_rss_kib(resource.RUSAGE_CHILDREN)
     result["engine"] = engine
     save(d / "export.json.gz", result)
+
+
+def pinned_model(settings):
+    """Current profile for frozen settings. Manifests from before profiles name none."""
+    return PROFILES.get(settings.get("profile", "haiku-4.5"))
 
 
 def evaluate(root, execute):
@@ -151,7 +164,8 @@ def evaluate(root, execute):
             if fingerprint((Path(__file__).parent / filename).read_text()) != pin:
                 raise SystemExit(f"Implementation changed since freeze: {filename}")
     if execute and m["model"]:
-        if SETTINGS != m["model"]:
+        pinned = pinned_model(m["model"])
+        if pinned is None or any(pinned.get(k) != v for k, v in m["model"].items()):
             raise SystemExit("Pinned model settings changed")
         if not os.environ.get("ANTHROPIC_API_KEY"):
             raise SystemExit("Missing ANTHROPIC_API_KEY")
@@ -208,6 +222,12 @@ def main():
         )
         p.add_argument("--engineering", type=Path)
         p.add_argument("--claude", action="store_true")
+        p.add_argument("--model", choices=sorted(PROFILES), default="haiku-4.5")
+        p.add_argument(
+            "--prompt-policy",
+            type=Path,
+            help="Replacement policy manual for the prompt-only arm, frozen into the manifest",
+        )
         p.add_argument(
             "--budget-usd",
             type=float,

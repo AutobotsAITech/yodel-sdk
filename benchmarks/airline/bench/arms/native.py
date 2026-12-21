@@ -16,11 +16,20 @@ def digest(obj):
 def contract():
     # Closed records and handoffs for an individual external operation.
     intent = "EntityRef<Intent>"
-    common = dict(version="Int64", party="Int64", kind="Text", credit="USD")
-    offered = dict(**common, intent=intent, id="Text", fee="USD")
+    common = dict(version="Int64", party="Int64", kind="Text")
+    offered = dict(**common, credit="USD", intent=intent, id="Text", fee="USD")
     records = dict(
         Request=dict(
             **common,
+            tier="Text",
+            jurisdiction="Text",
+            revision="Int64",
+            hasLimit="Bool",
+            limit="USD",
+            fare="USD",
+            fareLessFee="USD",
+            aheadByRank="Int64",
+            aheadProtected="Int64",
             subject=intent,
             requested="Text",
             exhausted="Bool",
@@ -35,6 +44,7 @@ def contract():
             arrival="Int64",
             destination="Text",
             permitted="Bool",
+            revision="Int64",
             direct="Bool",
             proposed="Bool",
         ),
@@ -44,7 +54,10 @@ def contract():
             finalized="Bool",
             unique="Bool",
             original="Bool",
-            evidence="Bool",
+            settlement="Bool",
+            posted="Bool",
+            traced="Bool",
+            revision="Int64",
         ),
         History=dict(active="Bool", entitled="Bool", verified="Bool"),
         State=dict(offer="Optional<Offer>"),
@@ -98,7 +111,7 @@ def contract():
         records=records,
         enums=enums,
         constants={},
-        roles=["Customer"],
+        roles=["Customer", "Supervisor"],
         authorities=["Execute"],
         excluded=[],
         readActions={},

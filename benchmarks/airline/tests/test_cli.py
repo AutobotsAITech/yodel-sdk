@@ -83,6 +83,26 @@ class CommandTests(unittest.TestCase):
             "manifest changed", self.command("execute", self.root, ok=False).stderr
         )
 
+    def test_prompt_policy_is_frozen(self):
+        manual = Path(self.folder.name) / "manual.md"
+        manual.write_text("Authored manual")
+        base = ["freeze", "--scale", "smoke", "--claude", "--budget-usd", "1"]
+        result = self.command(*base, "--out", self.root, "--prompt-policy", manual, ok=False)
+        self.assertIn("needs the prompt-only arm", result.stderr)
+        self.command(*base, "--out", self.root, "--arm", "prompt", "--prompt-policy", manual)
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        self.assertEqual(manifest["prompt_policy"], "Authored manual")
+
+    def test_model_profile_is_pinned(self):
+        self.command(
+            "freeze", "--out", self.root, "--scale", "smoke", "--claude",
+            "--budget-usd", "1", "--model", "opus-5.5",
+        )
+        model = json.loads((self.root / "manifest.json").read_text())["model"]
+        self.assertEqual(model["model"], "claude-opus-5-5")
+        self.assertIsNone(model["temperature"])
+        self.assertFalse(model["forced_tools"])
+
     def test_prompt_arm_requires_claude(self):
         for arm in ("prompt", "all"):
             result = self.command(

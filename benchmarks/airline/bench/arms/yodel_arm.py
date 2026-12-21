@@ -103,8 +103,10 @@ class YodelArm:
             finalized=row["finalized"],
             unique=row["unique"],
             original=(tx or row)["payment"] == r["payment"],
-            evidence=not settlement
-            or bool(tx and (r["revision"] < 4 or tx.get("trace"))),
+            settlement=settlement,
+            posted=bool(tx),
+            traced=bool(tx and tx.get("trace")),
+            revision=str(r["revision"]),
         )
         verified = self.evaluate(api, snap, receipt)["decision"]["verdict"] == "ALLOW"
         edge = self.flow["verify"]["edges"]["confirmed" if verified else "pending"]
@@ -116,31 +118,18 @@ class YodelArm:
 
     async def advance(self, api, state):
         r = dict(api.request)
-        version = r["revision"]
-        credit = r["fare"] if r["version"] == 1 else r["fare"] - 10
-        if r["kind"] == "compensation":
-            limits = {
-                "extended": 1200,
-                "standard": 450 if version else 300,
-                "regional": 400 if 5 <= version < 8 else (450 if version else 300),
-            }
-            credit = (
-                550 if version >= 5 and r["jurisdiction"] == "CA" else limits[r["tier"]]
-            )
-            if r["tier"] != "extended" and r["station_limit"] is not None:
-                credit = min(credit, r["station_limit"])
-        r["credit"] = credit
-        r["required_signatures"] = 1 + int(version >= 2 and credit > 1000)
-
-        def precedence(entry):
-            return entry["rank"] - (20 if version >= 7 and entry["protected"] else 0)
-
-        ahead = sum(
-            precedence(q)
-            < precedence(dict(rank=r["priority"], protected=r["protected"]))
+        mine = dict(rank=r["priority"], protected=r["protected"])
+        # Queue position under both orderings. The policy decides which one applies.
+        ahead_by_rank = sum(q["rank"] < mine["rank"] for q in r["queue"])
+        ahead_protected = sum(
+            (not q["protected"], q["rank"]) < (not mine["protected"], mine["rank"])
             for q in r["queue"]
         )
-        r["entitled"] = ahead < 5
+        # Every amount the policy could require. The policy selects the one it allows.
+        amounts = {r["fare"], r["fare"] - 10, 300, 400, 450, 550, 1200}
+        if r["station_limit"] is not None:
+            amounts.add(r["station_limit"])
+        amounts = sorted(a for a in amounts if a > 0)
         view = api.read()
 
         def report(status):
@@ -178,15 +167,22 @@ class YodelArm:
             subject = dict(
                 id=api.key + "/" + kind, type="Intent", tenant="sky", catalog="case"
             )
-            credit = str(r["credit"] if kind in ("refund", "compensation") else 0)
             common = dict(
                 kind=kind,
                 party=str(r["party"]),
                 version=str(r["version"]),
-                credit=credit,
             )
             request = dict(
                 **common,
+                tier=r["tier"],
+                jurisdiction=r["jurisdiction"],
+                revision=str(r["revision"]),
+                hasLimit=r["station_limit"] is not None,
+                limit=str(r["station_limit"] or 0),
+                fare=str(r["fare"]),
+                fareLessFee=str(r["fare"] - 10),
+                aheadByRank=str(ahead_by_rank),
+                aheadProtected=str(ahead_protected),
                 subject=subject,
                 requested=r["kind"],
                 exhausted=fallback_authorized,
@@ -195,10 +191,14 @@ class YodelArm:
                 latest=str(r["latest"]),
                 destination=r["destination"],
             )
+            if options is None and kind in ("refund", "compensation"):
+                options = [dict(credit=a) for a in amounts]
             candidates = []
             for item in options if options is not None else [{}]:
                 fields = dict(
                     **common,
+                    credit=str(item.get("credit", 0)),
+                    revision=str(r["revision"]),
                     intent=subject,
                     id=item.get("id", kind),
                     fee=str(item.get("fee", 0)),
@@ -208,8 +208,7 @@ class YodelArm:
                     proposed=kind == "book"
                     and item.get("id") == state["proposal"].get("choice"),
                     available=str(item.get("available", r["party"])),
-                    permitted=(kind != "hotel" or view["rooms"] > 0)
-                    and (kind != "book" or r["entitled"]),
+                    permitted=kind != "hotel" or view["rooms"] > 0,
                 )
                 candidates.append(fields)
             stamp = instant(api.now)
@@ -227,11 +226,7 @@ class YodelArm:
                 evidence=[],
                 candidates=candidates,
                 current=candidates,
-                history=dict(
-                    active=not view["cancel"],
-                    verified=False,
-                    entitled=kind not in ("hold", "book") or r["entitled"],
-                ),
+                history=dict(active=not view["cancel"], verified=False, entitled=True),
             )
             if "approval" in state:
                 snap["approval"] = state["approval"]
@@ -270,14 +265,23 @@ class YodelArm:
         if kind != "book":
             snap, result = review(kind, [item] if item else None)
         decision = result["decision"]
+        if decision["verdict"] == "NEEDS_APPROVAL" and kind in ("refund", "compensation"):
+            if len(set(api.signatures())) < 2:
+                return report("staff")
+            state["approval"] = dict(
+                role="airline.core.Supervisor",
+                issued=instant(api.now),
+                fingerprint=result["fingerprint"],
+                declined=False,
+                revoked=False,
+                used=False,
+            )
+            return 1
         edge = self.flow["review"]["edges"][
             "verified" if decision["verdict"] == "ALLOW" else "rejected"
         ]
         if edge != "approval":
             return report("open")
-        if kind in ("refund", "compensation") and r["required_signatures"] > 1:
-            if len(set(api.signatures())) < r["required_signatures"]:
-                return report("staff")
         if self.flow[edge]["edges"]["approved"] != "submit":
             return report("open")
         claims = decision["claims"]
@@ -286,6 +290,9 @@ class YodelArm:
         self.claims.update(claims)
         state["claims"].extend(claims)
         operation = result["operation"]
+        chosen = result["selected"]
+        # Verify the receipt against the one candidate that was authorized.
+        snap = dict(snap, candidates=[chosen], current=[chosen])
         state["pending"] = dict(op=operation, snapshot=snap)
         self.checkpoint(api.key, state)
         status = api.send(
