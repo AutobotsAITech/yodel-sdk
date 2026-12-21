@@ -22,7 +22,7 @@ def build(ex):
 
 
 class Compiler(unittest.TestCase):
-    def test_ir_schema(self):
+    def test_compiled_bundles_match_ir_schema_and_reject_extra_fields(self):
         schema = y.decode(y.read(y.ROOT / "schemas", "ir-1.0.json"))
         jsonschema.Draft202012Validator.check_schema(schema)
         validator = jsonschema.Draft202012Validator(schema)
@@ -34,7 +34,7 @@ class Compiler(unittest.TestCase):
         for case in vectors()["codec"][5:]:
             validator.validate(case["value"])
 
-    def test_L01_codec(self):
+    def test_L01_codec_vectors_and_inquiry_match_published_digests(self):
         v = vectors()
         for item in v["codec"]:
             self.assertEqual(y.canonical(item["value"]), item["canonicalUtf8"].encode())
@@ -50,7 +50,7 @@ class Compiler(unittest.TestCase):
             "fcf44f23be9db2c09b0618d342ca648efb47bdaed269a0b5763dfc1b2b53e64c",
         )
 
-    def test_L01_builders(self):
+    def test_L01_python_builders_and_source_compile_to_same_semantics(self):
         for name in NAMES:
             pkg = runpy.run_path(str(y.directory(name) / "builder.py"))["package"]
             v = y.compile(name)
@@ -62,7 +62,7 @@ class Compiler(unittest.TestCase):
             )
             self.assertEqual(y.load_bundle(name, y.canonical(v)), v)
 
-    def test_permutations(self):
+    def test_reordered_declarations_keep_the_same_semantic_digest(self):
         parts = re.split(r"\n\n(?=\w)", vectors()["source"])
         for seed in range(100):
             decls = parts[1:]
@@ -70,7 +70,7 @@ class Compiler(unittest.TestCase):
             data = y.compile("inquiry", "\n\n".join([parts[0], *decls]))
             self.assertEqual(data["semanticDigest"], vectors()["semanticDigest"])
 
-    def test_L02_wire(self):
+    def test_L02_tampered_bundles_paths_and_locks_are_rejected(self):
         v = y.compile("dinner")
         for key, bad in [
             ("features", ["surprise"]),
@@ -92,7 +92,7 @@ class Compiler(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LOCK_MISMATCH"):
             y.call("compile", **spec)
 
-    def test_transitive_lock(self):
+    def test_transitive_lock_closure_rejects_byte_drift_and_import_cycles(self):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root).resolve()
             a = y.inputs("dinner")["exports"]
@@ -123,7 +123,7 @@ class Compiler(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "IMPORT_CYCLE"):
                 y.closure(base)
 
-    def test_L03_A46_diagnostics(self):
+    def test_L03_A46_invalid_source_reports_specific_diagnostic_code(self):
         for old, new, code in [
             ("eligibleListing", "EligibleListing", "NAME_UNKNOWN"),
             (
@@ -142,6 +142,7 @@ class Compiler(unittest.TestCase):
             ("reads: 10", "reads: 9223372036854775808", "INTEGER"),
             ("authority SendVendorInquiry", "authority Root", "NAME_UNKNOWN"),
             ("onUnknown reconcile", "onUnknown stop", "MUTATION"),
+            ("30m", "30m /* open", "UNTERMINATED_COMMENT"),
             ("30m", "0s", "DURATION"),
             ("30m", "-1m", "DURATION"),
             ("p.requester == t.requester", "not " * 40 + "true", "NESTING"),
@@ -160,7 +161,7 @@ class Compiler(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "TYPE_CYCLE"):
             build(ex)
 
-    def test_L04_L05_graph(self):
+    def test_L04_L05_graph_bypasses_and_prompt_overruns_fail_compilation(self):
         for node, key, target, code in [
             ("search", "selected", "contact", "REVIEW_BYPASS"),
             ("search", "selected", "approval", "REVIEW_BYPASS"),
@@ -181,7 +182,7 @@ class Compiler(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "minimum prompts 3 cap 2"):
             build(ex)
 
-    def test_AP_wait_paths(self):
+    def test_accounting_waits_resume_only_at_their_origin_node(self):
         graph = json.loads(
             y.read(y.ROOT / "fixtures/accounting", "InvoiceReconciliationGraph.json")
         )
@@ -213,7 +214,7 @@ class Compiler(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "WAIT_ORIGIN"):
                 path("ambiguous pending " + tag, bad)
 
-    def test_L06_dependencies(self):
+    def test_L06_dependency_modes_compile_and_untrackable_ones_fail(self):
         for dep, mode in [
             ("p.listing", "continuous"),
             ("p.listing.*", "whole"),

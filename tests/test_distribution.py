@@ -19,7 +19,7 @@ from yodel import digest, vectors
 
 
 class Distribution(unittest.TestCase):
-    def test_performance_task_selection(self):
+    def test_each_performance_task_runs_only_its_selected_trials(self):
         import json
         from unittest.mock import patch
         import load_release
@@ -50,7 +50,7 @@ class Distribution(unittest.TestCase):
                 report = json.loads((root / "measurements.json").read_text())
                 self.assertEqual(report["diagnostic"], task != "release")
 
-    def test_private_key_headers(self):
+    def test_private_key_headers_are_detected_and_public_ones_ignored(self):
         from host.policy import PRIVATE_KEY
 
         dash = b"-" * 5
@@ -60,10 +60,10 @@ class Distribution(unittest.TestCase):
         for safe in (b"PUBLIC KEY", b"CERTIFICATE", b"RSA PUBLIC KEY"):
             self.assertFalse(PRIVATE_KEY.search(dash + b"BEGIN " + safe + dash))
 
-    def test_refund(self):
+    def test_refund_without_approval_needs_approval(self):
         self.assertEqual(vectors.run("X05")["decision"]["verdict"], "NEEDS_APPROVAL")
 
-    def test_owner_is_independent_and_current(self):
+    def test_owner_signoff_is_rejected_when_stale_reused_or_live(self):
         from delivery import validate_owner
 
         binding = dict(archive=digest("one"))
@@ -100,7 +100,7 @@ class Distribution(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_owner(dict(data, **edit), binding, 1)
 
-    def test_release_integrity(self):
+    def test_release_with_extra_or_changed_files_fails_validation(self):
         import runpy
         import yodel
         from check_report import verify_files
@@ -130,7 +130,7 @@ class Distribution(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "EVIDENCE_DRIFT"):
                 verify_files(root, files)
 
-    def test_matched_trials(self):
+    def test_trial_comparison_flags_only_regressions_beyond_targets(self):
         from performance import compare
 
         trial = dict(p95Us=100, p99Us=150, peakKiB=200, queueDepth=1)
@@ -159,7 +159,7 @@ class Distribution(unittest.TestCase):
 
 
 class Drills(LabCase):
-    def test_virtual_time_outage_and_hold(self):
+    def test_virtual_time_outage_recovers_while_unresolved_hold_escalates(self):
         """Advance the trusted gateway clock, leaving real I/O and locks intact."""
         import yodel
 
@@ -232,7 +232,7 @@ class Drills(LabCase):
                 ),
             )["version"]
 
-    def test_scoped_stops(self):
+    def test_scoped_stops_release_only_matching_operations(self):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             self.db.execute(
                 "SELECT admission_control('','global','',true,0,%s)",
@@ -303,7 +303,7 @@ class Drills(LabCase):
             )
         self.assertEqual(len(other.history()["calls"]), 4)
 
-    def test_cleared_stop_reopens_fenced_review(self):
+    def test_cleared_stop_fences_old_review_and_accepts_a_fresh_one(self):
         key = "resume"
         _, cmd = self.prepare(key)
         op = cmd["operation"]
@@ -364,7 +364,7 @@ class Drills(LabCase):
             [r["operation"] for r in self.lab.history()["calls"]], [renewed]
         )
 
-    def test_stop_during_handoff(self):
+    def test_stop_during_handoff_ends_with_no_effect_and_no_call(self):
         _, op = self.reserve("admitted")
 
         pending = []
@@ -390,7 +390,7 @@ class Drills(LabCase):
         self.assertFalse(self.lab.history()["calls"])
         self.assertEqual(self.stage(op), "NO_EFFECT")
 
-    def test_capability_withdrawal(self):
+    def test_withdrawn_capability_releases_grants_issued_before_it(self):
         _, op = self.reserve("old")
         binding = self.dep.installed["dinner"]
         proof = deepcopy(binding["proof"])
@@ -406,7 +406,7 @@ class Drills(LabCase):
         self.assertEqual(self.g.dispatch(self.gateway, other, 6)["phase"], "VERIFIED")
         self.stages.append(dict(mode="SIMULATION_ONLY", withdrawn=report, operation=op))
 
-    def test_rollback(self):
+    def test_rollback_keeps_uncertain_hold_and_suspends_migrated_runs(self):
         old = Runtime(self.lab)
         for case, variant, wake in [
             ("BUY05", "price", "answer"),
@@ -455,7 +455,7 @@ class Drills(LabCase):
 
 
 class TemporalStartup(unittest.IsolatedAsyncioTestCase):
-    async def test_port_collision_before_worker_only(self):
+    async def test_port_collision_relaunches_server_but_worker_failure_propagates(self):
         from unittest.mock import AsyncMock, patch, MagicMock
         from host.temporal import server
 
@@ -478,7 +478,7 @@ class TemporalStartup(unittest.IsolatedAsyncioTestCase):
         connect.assert_awaited_once()
         ready.terminate.assert_called_once()
 
-    async def test_foreign_listener_is_never_yielded(self):
+    async def test_foreign_listener_is_skipped_until_own_server_is_ready(self):
         # Another server already owns the port. Connect succeeds before our
         # process fails to bind, but that server never has our namespace.
         from unittest.mock import AsyncMock, patch, MagicMock

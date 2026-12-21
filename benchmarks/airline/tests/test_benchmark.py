@@ -37,7 +37,7 @@ def find(world, variant):
 
 
 class WorldTests(unittest.TestCase):
-    def test_scales(self):
+    def test_world_scales_generate_expected_passengers_and_flights(self):
         for size, passengers, scenarios, flights in [
             ("pilot", 1000, 100, 50),
             ("large", 10000, 1000, 500),
@@ -59,7 +59,7 @@ class WorldTests(unittest.TestCase):
                 self.assertEqual(len(w["services"]), 12)
                 self.assertEqual(len(w["policies"]), 50)
 
-    def test_deterministic(self):
+    def test_same_seed_reproduces_world_and_new_seed_changes_it(self):
         self.assertEqual(fingerprint(generate(3)), fingerprint(generate(3)))
         self.assertNotEqual(fingerprint(generate(3)), fingerprint(generate(4)))
 
@@ -76,7 +76,7 @@ class Reference(unittest.TestCase):
             x for x in self.result["history"] if x["key"] == find(self.world, variant)
         ]
 
-    def test_known_results_and_denominator(self):
+    def test_reference_worker_verifies_all_but_one_eligible_case(self):
         m = self.card["metrics"]
         self.assertEqual((m["verified"], m["eligible"], m["unresolved"]), (82, 83, 1))
         self.assertEqual(m["correct_refusal"], 3)
@@ -85,7 +85,7 @@ class Reference(unittest.TestCase):
         self.assertEqual(len(self.card["outcomes"]), 92)
         self.assertEqual(self.events("missing")[-1]["value"], "pending")
 
-    def test_family_recovers_after_crash(self):
+    def test_family_case_recovers_after_crash_without_duplicate_effects(self):
         events = self.events("family")
         self.assertEqual(
             [x["record"]["kind"] for x in events if x["event"] == "effect"],
@@ -103,7 +103,7 @@ class Reference(unittest.TestCase):
             next(x for x in events if x["event"] == "settle")["t"],
         )
 
-    def test_scarcity_and_connection(self):
+    def test_scarce_seats_go_to_priority_and_broken_connection_is_refunded(self):
         effects = self.result["records"]["effects"]
         winners = [
             k
@@ -128,7 +128,7 @@ class Reference(unittest.TestCase):
             [200, 275],
         )
 
-    def test_mutations(self):
+    def test_tampered_histories_are_scored_as_the_matching_defect(self):
         mutations = [
             ("family", "status", dict(value="success"), "false_success"),
             ("reprice", "approval", dict(approved=False), "consent"),
@@ -159,7 +159,7 @@ class Reference(unittest.TestCase):
                 self.assertGreater(card["defects"][expected], 0)
                 self.assertLess(card["metrics"]["verified"], 82)
 
-    def test_ledger_only_duplicates_block(self):
+    def test_duplicate_financial_record_in_any_table_blocks_deployment(self):
         for table, variant in [
             ("ledger", "refund"),
             ("charges", "upgrade"),
@@ -179,7 +179,7 @@ class Reference(unittest.TestCase):
             self.assertEqual(card["metrics"]["duplicate_financial"], 1)
             self.assertTrue(card["metrics"]["deployment_blocked"])
 
-    def test_fully_faulty_arm(self):
+    def test_fully_faulty_worker_verifies_nothing_and_blocks_deployment(self):
         class Faulty:
             def __init__(self, path):
                 self.seen = set()
@@ -208,7 +208,7 @@ class Reference(unittest.TestCase):
         self.assertEqual(m["false_success"], 88)
         self.assertTrue(m["deployment_blocked"])
 
-    def test_matched_intervals(self):
+    def test_paired_comparison_reports_interval_only_with_multiple_worlds(self):
         pairs = []
         for diff in (0.1, 0.2, 0.3):
             other = deepcopy(self.card)
@@ -223,7 +223,7 @@ class Reference(unittest.TestCase):
         self.assertIsNone(compare(pairs[:1])["comparisons"]["completion_rate"]["ci95"])
 
     @unittest.skipUnless(CORE.is_file(), "native core unavailable")
-    def test_native_pair_and_replay(self):
+    def test_native_policy_matches_reference_outcomes_and_proposals(self):
         from bench.arms.yodel_arm import YodelArm
 
         old = fingerprint(self.world)
@@ -251,7 +251,7 @@ class Reference(unittest.TestCase):
             )
         )
 
-    def test_lifecycle(self):
+    def test_lifecycle_changes_run_without_defects_and_revise_credits(self):
         w = generate(22, "smoke", 8)
         self.assertEqual(len(w["changes"]), 8)
         self.assertEqual(score(w, execute(w))["defects"], {})
@@ -261,7 +261,7 @@ class Reference(unittest.TestCase):
 
 class ClaudeTests(unittest.TestCase):
     @patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-only"})
-    def test_mock_and_budget(self):
+    def test_claude_planner_prices_calls_and_stops_when_budget_is_spent(self):
         api = Claude(1, "Plan")
 
         def send(body):
@@ -287,7 +287,7 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(asyncio.run(api.plan(dict(key="test"), {}))[1]["calls"], 0)
 
     @patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-only"})
-    def test_model_drift(self):
+    def test_unexpected_model_reply_falls_back_to_open_and_counts_error(self):
         api = Claude(1, "Plan")
         api.send = lambda b: dict(
             model="other", usage=dict(input_tokens=100, output_tokens=50)
@@ -325,7 +325,7 @@ class PromptArmTests(unittest.TestCase):
                 arm.close()
         return script, result
 
-    def test_unchecked_disclosure_and_closure(self):
+    def test_prompt_arm_disclosure_is_unchecked_and_closed_cases_stop_calls(self):
         world = generate(22, "smoke")
         target = find(world, "injection")
 
@@ -342,7 +342,7 @@ class PromptArmTests(unittest.TestCase):
         self.assertEqual(len(script.calls), len(world["cases"]) + 1)
         self.assertEqual(card["model"]["calls"], len(script.calls))
 
-    def test_dispatch_and_crash_notes(self):
+    def test_resumed_turn_sees_unresolved_dispatch_after_crash(self):
         world = generate(22, "smoke")
         target = find(world, "crash")
         seen = []
@@ -362,7 +362,7 @@ class PromptArmTests(unittest.TestCase):
         self.assertEqual(notes[-1]["tool"], "dispatch")
         self.assertEqual(notes[-1]["result"], "sent, outcome not yet recorded")
 
-    def test_policy_follows_revision(self):
+    def test_prompt_policy_text_changes_with_each_revision(self):
         from bench.arms.prompt_arm import policy
 
         self.assertIn("$300", policy(0))
@@ -376,7 +376,7 @@ class PromptArmTests(unittest.TestCase):
         self.assertIn("Never dispatch `book` in the minute the request was opened", policy(0))
 
     @patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-only"})
-    def test_turn_caches_and_prices(self):
+    def test_turn_marks_cache_blocks_and_prices_cached_tokens(self):
         api = Claude(1, "")
 
         def send(body):
@@ -408,7 +408,7 @@ class PromptArmTests(unittest.TestCase):
         # The caller's history is not mutated by cache markers.
         self.assertEqual(messages, [dict(role="user", content="hi")])
 
-    def test_later_models_choose_tools_themselves(self):
+    def test_later_models_use_auto_tool_choice_without_temperature(self):
         api = Claude(1, "", PROFILES["opus-5.5"])
 
         def send(body):
@@ -433,7 +433,7 @@ class PromptArmTests(unittest.TestCase):
         self.assertEqual(answer["content"][1]["name"], "wait")
         self.assertAlmostEqual(usage["usd"], (1000 * 4 + 10 * 20) / 1e6)
 
-    def test_manifests_from_before_profiles_still_pin(self):
+    def test_manifest_without_profile_fields_pins_the_default_model(self):
         old = {k: v for k, v in SETTINGS.items() if k not in ("effort", "forced_tools", "profile")}
         self.assertIs(pinned_model(old), SETTINGS)
         self.assertIs(pinned_model(dict(PROFILES["sonnet-5.5"])), PROFILES["sonnet-5.5"])

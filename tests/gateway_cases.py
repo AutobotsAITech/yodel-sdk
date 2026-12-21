@@ -148,7 +148,7 @@ class LabCase(unittest.TestCase):
 
 
 class Dinner(LabCase):
-    def test_A22_I01_I02_identity_replay(self):
+    def test_A22_I01_I02_repeat_command_is_idempotent_and_forgery_is_refused(self):
         for lab in (self.lab, self.other):
             lab.publish("same")
         cmd = command("same")
@@ -223,7 +223,7 @@ class Dinner(LabCase):
         with self.assertRaisesRegex(Refused, "AUDIT_INTEGRITY"):
             store.rebuild(self.dep.audit, rows)
 
-    def test_DIN01_DIN03_DIN06_A07_A08_A43_A55_restart(self):
+    def test_DIN01_DIN03_DIN06_A07_A08_A43_A55_restart_reconciles_without_resend(self):
         for key, kind, cents in [
             ("DIN01", "dinner", 0),
             ("DIN03", "dinner", 2501),
@@ -255,7 +255,7 @@ class Dinner(LabCase):
         self.assertEqual(len(self.lab.history()["calls"]), 4)
         self.assertEqual(self.meter("writes")["used"], 4)
 
-    def test_V05_crash_matrix(self):
+    def test_V05_crash_at_each_boundary_recovers_to_the_expected_phase(self):
         phases = faults.vectors()["phaseCases"]
         self.assertEqual(len(phases), 8)
         for case in phases:
@@ -306,7 +306,7 @@ class Dinner(LabCase):
                     self.meter("writes", "root:" + point), dict(used=0, held=0)
                 )
 
-    def test_J02_outage(self):
+    def test_J02_audit_outage_halts_dispatch_and_recovers_without_resend(self):
         with psycopg.connect(self.lab.admin, autocommit=True) as admin:
 
             def outage(event):
@@ -347,7 +347,7 @@ class Dinner(LabCase):
                     self.assertEqual(self.stage(op, 7), "VERIFIED")
         self.assertEqual(len(self.lab.history()["calls"]), 1)
 
-    def test_A43_live_sender_exclusion(self):
+    def test_A43_second_worker_cannot_send_while_first_sender_is_live(self):
         _, op = self.reserve("owner")
         other = Gateway(self.dep, self.ep.gateway, self.ep.reader, self.ep.evidence)
         self.addCleanup(other.close)
@@ -366,7 +366,7 @@ class Dinner(LabCase):
             self.g.invalidate(self.token, op, 4), dict(refused="STATE_CONFLICT")
         )
 
-    def test_migration_restore(self):
+    def test_restored_backup_is_readable_but_misses_later_sends(self):
         _, op = self.reserve("backup")
         _, stale = self.reserve("stale-backup")
         self.g.dispatch(self.gateway, op, 3)
@@ -425,7 +425,7 @@ class Dinner(LabCase):
             dict(restored=snapshot, provider=deliveries, action="isolate")
         )
 
-    def test_review_sandbox_ignores_pgport(self):
+    def test_sandbox_database_ignores_pgport_environment(self):
         with (
             mock.patch.dict(os.environ, PGPORT="5433"),
             tempfile.TemporaryDirectory(prefix="yd-", dir="/tmp") as temp,

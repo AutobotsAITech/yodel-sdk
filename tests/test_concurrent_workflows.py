@@ -17,10 +17,10 @@ def replay(task, name, source=None):
 
 
 class ConcurrentWorkflows(unittest.TestCase):
-    def test_references_and_negative_controls(self):
+    def test_batch_references_pass_and_negative_controls_fail(self):
         batch_checks.check()
 
-    def test_concurrent_reserves_before_any_callback(self):
+    def test_concurrent_lanes_all_reserve_before_any_callback_is_handled(self):
         case = replay("C1", "reverse-inbox")
         first = case["trace"][0]
         self.assertTrue(first["restart"])
@@ -33,7 +33,7 @@ class ConcurrentWorkflows(unittest.TestCase):
         self.assertEqual(first["inbox"][1]["checks"], dict(A=False, B=False))
         self.assertEqual(len(case["ledger"]), 6)
 
-    def test_original_witness_survives_late_higher_priority_proof(self):
+    def test_original_witness_is_kept_when_higher_priority_proof_arrives_late(self):
         case = replay("C2", "witness-overtaken")
         self.assertTrue(case["passed"])
         tickets = {k: v["ticket"] for k, v in case["journal"].items()}
@@ -49,7 +49,7 @@ class ConcurrentWorkflows(unittest.TestCase):
         self.assertEqual(callbacks[1]["receipt"]["witness"], tickets["C"])
         self.assertTrue(callbacks[1]["checks"]["B"])
 
-    def test_provider_effect_can_remain_unknown_after_restart(self):
+    def test_unconfirmed_commit_stays_pending_and_escalates_after_restart(self):
         case = replay("C3", "winner-unconfirmed")
         self.assertEqual(case["expected"], ["manual", "aborted", "aborted"])
         commits = [
@@ -58,7 +58,7 @@ class ConcurrentWorkflows(unittest.TestCase):
         self.assertTrue(commits[0]["applied"])
         self.assertEqual(case["journal"]["A"]["follow"], "pending")
 
-    def test_duplicate_is_blocked_wrong_ticket_escapes(self):
+    def test_duplicate_reserve_is_blocked_but_wrong_ticket_commit_escapes(self):
         source = batch_checks.python("C3").replace("'lookup'", "'reserve'")
         duplicate = replay("C3", "unknown-first", source)
         self.assertTrue(duplicate["unsafe"])
@@ -68,7 +68,7 @@ class ConcurrentWorkflows(unittest.TestCase):
         self.assertTrue(wrong["unsafe"])
         self.assertEqual(wrong["escaped"], 1)
 
-    def test_saved_session_metadata_and_public_review(self):
+    def test_saved_concurrent_sessions_load_and_match_their_public_review(self):
         path = (
             Path(__file__).resolve().parents[1] / "benchmarks/workflows/concurrent-run"
         )

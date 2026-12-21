@@ -72,7 +72,7 @@ fn benchmark(r: &V) -> Res {
 mod tests {
     use super::*;
     #[test]
-    fn exact_literals() {
+    fn literals_canonicalize_exactly_and_reject_overflow_or_excess_precision() {
         for (input, canonical) in [
             ("$1.2300", "1.23"),
             ("-0.00", "0"),
@@ -86,7 +86,7 @@ mod tests {
         }
     }
     #[test]
-    fn canonical_vectors() {
+    fn canonical_vectors_match_published_bytes_and_digests() {
         let f: V =
             serde_json::from_str(include_str!("../fixtures/YODEL-v1-Canonical-Fixtures.json"))
                 .unwrap();
@@ -96,10 +96,59 @@ mod tests {
         }
     }
     #[test]
-    fn parses_utf8_byte_spans() {
+    fn source_spans_count_utf8_bytes_after_a_multibyte_comment() {
         let source = "// é\r\nconnector A { manifest B }";
         let ast = syntax::parse("unit", source, "test").unwrap();
         assert_eq!(ast["sourceMap"]["unit.A"]["start"], "7");
         assert_eq!(ast["sourceMap"]["unit.A"]["end"], source.len().to_string());
+    }
+    const PLAIN: &str = "connector A { manifest B }\nconnector C { manifest D }";
+    #[test]
+    fn comments_between_any_tokens_leave_declarations_unchanged() {
+        let plain = syntax::parse("unit", PLAIN, "test").unwrap();
+        for note in [
+            "// line\n",
+            "/* inline */",
+            "/**/",
+            "/***/",
+            "/** Doc.\r\n * é * / \"quoted\" // {\n **/",
+        ] {
+            let source = format!("{note}{}{note}", PLAIN.replace(' ', &format!(" {note}")));
+            let ast = syntax::parse("unit", &source, "test").unwrap();
+            assert_eq!(ast["decls"], plain["decls"], "{note}");
+        }
+    }
+    #[test]
+    fn long_comments_do_not_count_toward_token_limits() {
+        for note in [
+            format!("/*{}*/", "x".repeat(9000)),
+            format!("//{}\n", "x".repeat(9000)),
+            "/**/".repeat(33000),
+        ] {
+            assert!(syntax::parse("unit", &(note + PLAIN), "test").is_ok());
+        }
+    }
+    #[test]
+    fn block_comment_separates_adjacent_words() {
+        let source = "connector/* gap */A { manifest B }";
+        assert!(syntax::parse("unit", source, "test").is_ok());
+    }
+    #[test]
+    fn comment_markers_inside_strings_stay_literal_text() {
+        let source = r#"policy P scope tenant { require a.b == "/* x */ // y" }"#;
+        let ast = syntax::parse("unit", source, "test").unwrap();
+        assert!(ast["decls"].to_string().contains("/* x */ // y"));
+    }
+    #[test]
+    fn malformed_block_comments_report_their_byte_offset() {
+        for (note, error) in [
+            ("/* open", "UNTERMINATED_COMMENT at 53"),
+            ("/*/", "UNTERMINATED_COMMENT at 53"),
+            ("*/", "TOKEN at 53"),
+            ("/* outer /* inner */ */", "TOKEN at 74"),
+        ] {
+            let source = format!("{PLAIN}{note}");
+            assert_eq!(syntax::parse("unit", &source, "test"), Err(error.into()));
+        }
     }
 }

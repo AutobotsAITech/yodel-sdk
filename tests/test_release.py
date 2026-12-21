@@ -8,7 +8,7 @@ from host.policy import Refused
 
 
 class Identity(LabCase):
-    def test_I03_I04_signed_wakes(self):
+    def test_I03_I04_forged_wakes_are_refused_and_signed_wakes_run_once(self):
         runtime = Runtime(self.lab)
         runtime.start("identity", "DIN01", "base")
         runtime.control("identity", self.token, "pause", 0)
@@ -56,7 +56,7 @@ class Identity(LabCase):
 
 
 class Observability(LabCase):
-    def test_O01_destinations(self):
+    def test_O01_trace_destinations_get_equal_spans_and_same_decisions(self):
         from host.telemetry import segment, step, Telemetry, CORRELATION, collector
         from yodel import inquiry
         from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -202,7 +202,7 @@ class Observability(LabCase):
             )
         self.assertTrue(all(d == outputs[0] for d in outputs))
 
-    def test_O02_redaction_and_resume(self):
+    def test_O02_resumed_traces_stay_linked_and_leak_no_sensitive_values(self):
         from host.telemetry import Telemetry, segment, step
         from host.monitor import snapshot, prometheus
         from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
@@ -282,7 +282,7 @@ class Observability(LabCase):
             dict(spans=len(spans), wakes=len(wakes), errors=route.metrics()["errors"])
         )
 
-    def test_O03_loss_and_replay(self):
+    def test_O03_telemetry_loss_never_blocks_runs_or_changes_replay(self):
         from threading import Event
         import psycopg
         from host.telemetry import Telemetry

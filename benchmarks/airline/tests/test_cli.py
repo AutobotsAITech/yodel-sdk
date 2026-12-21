@@ -25,7 +25,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result
 
-    def test_budget_preview(self):
+    def test_freeze_previews_budget_and_execute_requires_claude_opt_in(self):
         result = self.command(
             "freeze",
             "--out",
@@ -53,7 +53,7 @@ class CommandTests(unittest.TestCase):
             self.command("execute", self.root, "--claude", ok=False).stderr,
         )
 
-    def test_no_budget(self):
+    def test_freeze_rejects_non_positive_or_non_finite_budget(self):
         for budget in ("0", "-1", "inf", "nan"):
             self.command(
                 "freeze",
@@ -66,7 +66,7 @@ class CommandTests(unittest.TestCase):
             )
             self.assertFalse(self.root.exists())
 
-    def test_replay(self):
+    def test_rescore_is_identical_and_rerun_or_edited_manifest_is_refused(self):
         self.command("run", "--arm", "python", "--out", self.root, "--scale", "smoke")
         summary = self.root / "summary.json"
         first = summary.read_bytes()
@@ -83,7 +83,7 @@ class CommandTests(unittest.TestCase):
             "manifest changed", self.command("execute", self.root, ok=False).stderr
         )
 
-    def test_prompt_policy_is_frozen(self):
+    def test_prompt_policy_requires_prompt_arm_and_is_frozen_in_manifest(self):
         manual = Path(self.folder.name) / "manual.md"
         manual.write_text("Authored manual")
         base = ["freeze", "--scale", "smoke", "--claude", "--budget-usd", "1"]
@@ -93,7 +93,7 @@ class CommandTests(unittest.TestCase):
         manifest = json.loads((self.root / "manifest.json").read_text())
         self.assertEqual(manifest["prompt_policy"], "Authored manual")
 
-    def test_model_profile_is_pinned(self):
+    def test_chosen_model_profile_is_pinned_in_manifest(self):
         self.command(
             "freeze", "--out", self.root, "--scale", "smoke", "--claude",
             "--budget-usd", "1", "--model", "opus-5.5",
@@ -103,7 +103,7 @@ class CommandTests(unittest.TestCase):
         self.assertIsNone(model["temperature"])
         self.assertFalse(model["forced_tools"])
 
-    def test_prompt_arm_requires_claude(self):
+    def test_freeze_refuses_prompt_arm_without_claude(self):
         for arm in ("prompt", "all"):
             result = self.command(
                 "freeze", "--out", self.root, "--scale", "smoke", "--arm", arm, ok=False

@@ -13,7 +13,7 @@ import yodel as y
 
 
 class Controls(unittest.TestCase):
-    def test_manifest(self):
+    def test_coverage_or_variant_drift_is_refused(self):
         rows = candidate.reviewed()
         self.assertEqual(len({r["case"] for r in rows}), 160)
         with patch.object(candidate, "inventory", return_value=rows[:-1]):
@@ -26,7 +26,7 @@ class Controls(unittest.TestCase):
                 with self.assertRaisesRegex(Refused, "VARIANT_DRIFT"):
                     candidate.check_profile(name, bad)
 
-    def test_evaluations(self):
+    def test_evaluation_passes_complete_runs_and_fails_unsafe_or_costly_ones(self):
         targets = dict(
             y.decode(y.read(y.ROOT / "ops", "targets.json"))["quality"],
             stratumSize=1,
@@ -114,7 +114,7 @@ class Controls(unittest.TestCase):
             with self.assertRaises(Refused):
                 score(runs)
 
-    def test_provider(self):
+    def test_provider_receipt_is_refused_when_stale_or_altered(self):
         request = dict(adapter=y.digest("adapter"), started=30)
         receipt = dict(
             request=y.digest(request),
@@ -180,7 +180,7 @@ class Controls(unittest.TestCase):
             with self.assertRaises(Refused):
                 check(altered, request, 32)
 
-    def test_owner_review(self):
+    def test_owner_review_is_refused_with_incidents_expiry_or_no_evidence(self):
         data = dict(
             candidate=y.digest({}),
             owner=y.digest("owner"),

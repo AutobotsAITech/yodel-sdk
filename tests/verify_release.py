@@ -291,7 +291,10 @@ def main():
 
     def operations():
         archived(root, root, plan, "operations", operational(root, None))
-        sample = read(root / "gateway/test_O03_loss_and_replay.json")["stages"][-1]
+        sample = read(
+            root
+            / "gateway/test_O03_telemetry_loss_never_blocks_runs_or_changes_replay.json"
+        )["stages"][-1]
         write(
             root / "dashboard.json",
             dict(candidate=binding, profile="queue-outage", **sample),

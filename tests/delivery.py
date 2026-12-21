@@ -61,7 +61,7 @@ def references(root, quick):
     pilot = read(
         base
         / ("diagnostic" if quick else "0.7")
-        / "gateway/test_T4_A50_V02_X03_inquiry.json"
+        / "gateway/test_T4_A50_V02_X03_inquiry_survives_restart_within_prompt_limit.json"
     )
     stages = {s["case"]: s for s in pilot["stages"]}
     require(stages.keys() >= {"11A", "11B", "11C", "11Combined"}, "INQUIRY")
@@ -157,7 +157,12 @@ def summary(root, report, diagnostic):
     if checks.get("references") == "passed":
         holds.extend(read(root / "inspector.json")["accountingHolds"])
     if checks.get("stop-rollback") == "passed":
-        holds.append(read(root / "drills/test_rollback.json")["stages"][0]["hold"])
+        holds.append(
+            read(
+                root
+                / "drills/test_rollback_keeps_uncertain_hold_and_suspends_migrated_runs.json"
+            )["stages"][0]["hold"]
+        )
     complete = not diagnostic and not report["blockers"]
     packaged = all(
         checks.get(key) == "passed"

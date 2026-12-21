@@ -12,7 +12,7 @@ from yodel.simulation import simulate, registry, Controller
 
 
 class Playground(unittest.TestCase):
-    def test_public_cases(self):
+    def test_public_cases_replay_identically_and_broken_tutorials_fail(self):
         for case, entry in registry().items():
             for variant in entry["variants"]:
                 with self.subTest(case=case, variant=variant):
@@ -23,7 +23,7 @@ class Playground(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "EXPECTATION"):
                 tutorial(simulate(case), broken=True)
 
-    def test_X03_lost_and_racing(self):
+    def test_X03_lost_reply_and_racing_contracts_replay_identically(self):
         for name in faults.CONTRACTS:
             for variant in range(6 if name == "RacingChannels" else 1):
                 result = faults.run_contract(name, variant)
@@ -37,7 +37,7 @@ class Playground(unittest.TestCase):
         for case in faults.vectors()["phaseCases"]:
             faults.phase(case)
 
-    def test_X03_mutations(self):
+    def test_X03_tampered_run_records_fail_validation_and_replay(self):
         data = faults.contract("LostReply")
         good = faults.run_contract("LostReply")
         for edit in [
@@ -59,7 +59,7 @@ class Playground(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"DIVERGENCE " + key + r"\[0\]"):
                 replay(bad)
 
-    def test_X06_reproducibility(self):
+    def test_X06_same_seed_reproduces_schedules_and_misses_keep_hold_open(self):
         g = y.inputs("inquiry")["exports"]["graphs"]["InquiryGraph"]
         result = faults.generate(g, 1729)
         self.assertEqual(result, faults.generate(g, 1729))
@@ -73,7 +73,7 @@ class Playground(unittest.TestCase):
         self.assertEqual(r["events"][-1]["counters"]["lookups"], 3)
         self.assertIn("owner", r["events"][-1]["nextStep"])
 
-    def test_grammar(self):
+    def test_contract_grammar_accepts_crlf_and_rejects_malformed_input(self):
         original = y.read(faults.PLAY, "LostReply.test").decode()
         faults.contract("LostReply", original.replace("\n", "\r\n"))
         for old, new in [
@@ -96,7 +96,22 @@ class Playground(unittest.TestCase):
         with self.assertRaises(ValueError):
             faults.contract("LostReply", original + " extra")
 
-    def test_step_and_reset(self):
+    def test_contract_comments_keep_checks_and_line_rules(self):
+        original = y.read(faults.PLAY, "LostReply.test").decode()
+        plain = faults.contract("LostReply", original)
+        commented = original.replace("expect {\n", "expect { // why\n").replace(
+            "== 1\n", "== 1 /* one\n * line each */\n"
+        )
+        self.assertNotEqual(commented, original)
+        self.assertEqual(
+            faults.contract("LostReply", "/**\n * Lost reply.\n */\n" + commented),
+            plain,
+        )
+        for split in ("== /* a\nb */ 1", "== 1 /* open"):
+            with self.subTest(split=split), self.assertRaises(ValueError):
+                faults.contract("LostReply", original.replace("== 1", split))
+
+    def test_cli_step_advances_and_reset_restores_first_checkpoint(self):
         def cli(*args):
             return json.loads(
                 subprocess.check_output([y.ROOT / "yodel", *args], cwd="/tmp")
@@ -109,7 +124,7 @@ class Playground(unittest.TestCase):
         self.assertEqual(cli("reset", "--run", run), data)
         self.assertEqual(cli("replay", "--run", run)["events"][-1]["event"], "Posted")
 
-    def test_patch(self):
+    def test_graph_rejects_stale_or_undeclared_patch_and_keeps_selection(self):
         graph = Controller("dinner", {}, 1729).graph
         for kwargs in [dict(expected=1), dict(expected=0, approval=True)]:
             with self.assertRaises(ValueError):
