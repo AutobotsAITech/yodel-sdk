@@ -142,7 +142,7 @@ def identity(wheel, seed):
     )
     if "YODEL_ARCHIVE_SHA256" in os.environ:
         release = y.decode(y.read(y.ROOT, "artifacts/release.json"))
-        vendors = y.decode(y.read(y.ROOT, "ops/linux-x86_64.lock"))
+        vendors = y.decode(y.read(y.ROOT, f"ops/{release['target']}.lock"))
         require(
             release["version"] == y.__version__ == "0.1.0"
             and release["commit"] == binding["commit"]
@@ -160,6 +160,8 @@ def identity(wheel, seed):
             prior=release["prior"],
             release=y.digest(release),
             bundles=release["bundles"],
+            target=release["target"],
+            wheel=Path(release["wheel"]).name,
         )
     return binding
 

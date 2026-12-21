@@ -105,21 +105,31 @@ class Distribution(unittest.TestCase):
         import yodel
         from check_report import verify_files
 
-        validate = runpy.run_path(str(yodel.ROOT / "tools/install.py"))["validate"]
+        installer = runpy.run_path(str(yodel.ROOT / "tools/install.py"))
+        validate, target = installer["validate"], installer["target"]()
         with tempfile.TemporaryDirectory() as d:
             root = Path(d).resolve()
             (root / "artifacts/vendor").mkdir(parents=True)
             (root / "ops").mkdir()
-            (root / "ops/linux-x86_64.lock").write_text("{}")
+            (root / "ops" / (target + ".lock")).write_text("{}")
             file = root / "test.whl"
             file.write_bytes(yodel.canonical("test"))
             files = {"test.whl": digest("test")}
             manifest = dict(
-                files=files, mode="SIMULATION_ONLY", liveEffects=False, wheel="test.whl"
+                files=files,
+                mode="SIMULATION_ONLY",
+                liveEffects=False,
+                wheel="test.whl",
+                target=target,
             )
             (root / "artifacts/release.json").write_bytes(yodel.canonical(manifest))
             self.assertEqual(validate(root), file)
             verify_files(root, files)
+            release = root / "artifacts/release.json"
+            release.write_bytes(yodel.canonical(dict(manifest, target="other")))
+            with self.assertRaisesRegex(ValueError, "WRONG_PLATFORM"):
+                validate(root)
+            release.write_bytes(yodel.canonical(manifest))
             (root / "artifacts/vendor/extra.whl").touch()
             with self.assertRaisesRegex(ValueError, "RELEASE_CACHE"):
                 validate(root)
@@ -129,6 +139,24 @@ class Distribution(unittest.TestCase):
                 validate(root)
             with self.assertRaisesRegex(ValueError, "EVIDENCE_DRIFT"):
                 verify_files(root, files)
+
+    def test_release_locks_pin_the_same_versions_on_every_platform(self):
+        import runpy
+        import yodel
+
+        targets = runpy.run_path(str(yodel.ROOT / "tools/install.py"))["TARGETS"]
+        inputs = {
+            target: sorted(
+                name.split("-")[:2] if name.endswith(".whl") else name.split("_")[:3]
+                for name in yodel.decode(
+                    yodel.read(yodel.ROOT / "ops", target + ".lock")
+                )
+            )
+            for target in targets.values()
+        }
+        self.assertGreater(len(inputs), 1)
+        for pins in inputs.values():
+            self.assertEqual(pins, inputs["linux-x86_64"])
 
     def test_trial_comparison_flags_only_regressions_beyond_targets(self):
         from performance import compare

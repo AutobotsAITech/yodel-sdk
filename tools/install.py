@@ -11,12 +11,25 @@ import venv
 import zipfile
 
 
+TARGETS = {("Linux", "x86_64"): "linux-x86_64", ("Darwin", "arm64"): "macos-arm64"}
+
+
+def target():
+    """Name the release target of this machine. Each has ops/<target>.lock."""
+    machine = (platform.system(), platform.machine())
+    if machine not in TARGETS:
+        raise ValueError("UNSUPPORTED_PLATFORM " + "-".join(machine))
+    return TARGETS[machine]
+
+
 def validate(root):
     manifest = json.loads((root / "artifacts/release.json").read_bytes())
     if manifest["mode"] != "SIMULATION_ONLY" or manifest["liveEffects"] is not False:
         raise ValueError("UNSAFE_PROFILE")
+    if manifest["target"] != target():
+        raise ValueError("WRONG_PLATFORM " + manifest["target"])
     vendor = root / "artifacts/vendor"
-    pins = json.loads((root / "ops/linux-x86_64.lock").read_bytes())
+    pins = json.loads((root / "ops" / (target() + ".lock")).read_bytes())
     if set(p.name for p in vendor.iterdir()) != set(pins) or any(
         manifest["files"].get("artifacts/vendor/" + k) != pin for k, pin in pins.items()
     ):

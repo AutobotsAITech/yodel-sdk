@@ -15,11 +15,13 @@ import tempfile
 import yodel as y
 from host.policy import PRIVATE_KEY, require
 from yodel.replay import write
+from install import target as release_target
 import wheel
 
 OUT = y.ROOT / "artifacts"
 DIST = OUT / "dist"
-ARCHIVE = DIST / f"yodel-{y.__version__}-linux-x86_64.tar.gz"
+TARGET = release_target()
+ARCHIVE = DIST / f"yodel-{y.__version__}-{TARGET}.tar.gz"
 PRIOR = "d62b0df2fb4a0e858495ffc707abb505f5991655"
 PACKAGES = ("dinner", "shopping", "returns", "inquiry", "accounting.ap", "refund")
 
@@ -42,6 +44,7 @@ def bundle(target, sdk):
         version=y.__version__,
         commit=git("rev-parse", "HEAD"),
         prior=PRIOR,
+        target=TARGET,
         mode="SIMULATION_ONLY",
         liveEffects=False,
         wheel=str(sdk.relative_to(y.ROOT)),
@@ -75,7 +78,7 @@ def bundle(target, sdk):
                 data,
                 0o755 if name in {"yodel", "target/release/yodel-core"} else 0o644,
             )
-        pins = y.decode(y.read(y.ROOT, "ops/linux-x86_64.lock"))
+        pins = y.decode(y.read(y.ROOT, f"ops/{TARGET}.lock"))
         for name, pin in pins.items():
             path = OUT / "vendor" / name
             require(
@@ -90,10 +93,6 @@ def bundle(target, sdk):
 
 
 def build():
-    require(
-        sys.platform == "linux" and os.uname().machine == "x86_64",
-        "UNSUPPORTED_PLATFORM",
-    )
     sdk = wheel.build()
     with tempfile.TemporaryDirectory(dir=DIST) as tmp:
         staged = Path(tmp) / ARCHIVE.name

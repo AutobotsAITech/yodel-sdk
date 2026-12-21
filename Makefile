@@ -7,6 +7,11 @@ PY = .venv/bin/python
 export PYTHONPATH := $(CURDIR)/python
 export PYTHONNOUSERSITE := 1
 export CARGO_NET_OFFLINE := true
+# The macOS default sits behind the /var symlink, which path checks reject, and
+# is too long for Unix sockets. Any other TMPDIR is left alone.
+ifneq ($(filter /var/folders/%,$(TMPDIR)),)
+export TMPDIR := /private/tmp
+endif
 
 .PHONY: qualify bootstrap build lint verify replay test wheel distribution release-cache \
         time-travel load-smoke load-test soak-test

@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from contextlib import closing
 from time import perf_counter_ns, sleep
 import resource
+import sys
 
 from host import store
 from host.runtime import Runtime
@@ -124,7 +125,8 @@ def mixed(root, config, seconds):
                                 lagNs=lag[-1],
                                 peakKiB=resource.getrusage(
                                     resource.RUSAGE_SELF
-                                ).ru_maxrss,
+                                ).ru_maxrss
+                                // (1024 if sys.platform == "darwin" else 1),
                             )
                         )
                 persisted = store.one(

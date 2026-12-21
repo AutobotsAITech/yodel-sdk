@@ -6,7 +6,8 @@ accounting permission, cloud credentials or model access. A tag grants no author
 
 ## Build and install
 
-Use a clean, full Git checkout on Linux x86-64. Pin the compiler, interpreter and
+Use a clean, full Git checkout on Linux x86-64 or macOS on Apple silicon. Each
+platform builds, installs and qualifies its own archive. Pin the compiler, interpreter and
 dependencies below. Build on a machine you control. Fetch dependencies once on the
 build machine, then build offline.
 
@@ -17,9 +18,10 @@ make distribution
 (cd artifacts/dist && sha256sum -c SHA256SUMS)
 ```
 
-The cache step downloads the [locked binary inputs](linux-x86_64.lock) from
-PyPI and the Temporal CLI release. A missing artifact or digest mismatch stops
-packaging. The tarball contains the locked Rust binary, wheel, dependency
+The cache step downloads the locked binary inputs for
+[Linux](linux-x86_64.lock) or [macOS](macos-arm64.lock) from PyPI and the
+Temporal CLI release. A missing artifact or digest mismatch stops packaging.
+The tarball contains the locked Rust binary, wheel, dependency
 wheels, server binaries, migrations, examples, adapter tests, inspector, source
 and runbooks. It includes both reference bundles and X05. The package inventory
 in `artifacts/release.json` records the revision, file checksums and Program
@@ -31,6 +33,9 @@ channel. Authenticate the archive digest independently against the reviewed
 report before extracting. Checksums alone cannot authenticate a publisher.
 On a fresh machine with Python 3.12.8 including venv and ensurepip, run as a
 non-root user in an empty directory. No package index or credentials are needed.
+On macOS, replace `linux-x86_64` with `macos-arm64` below. If `sha256sum` is
+missing, use `shasum -a 256`. The installer refuses an archive built for another
+platform.
 
 ```sh
 grep '  yodel-0.1.0-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum -c -
@@ -66,7 +71,7 @@ code found in a portable bundle as trusted code.
 
 ## Isolated deployment
 
-Use the [Compose profile](compose.yml) from the release root. Stage the verified
+Use the [Compose profile](compose.yml) with the Linux archive from the release root. Stage the verified
 archive and SHA256SUMS in `artifacts/dist/` and preload the base image by digest
 from [Dockerfile](Dockerfile). No other files belong in the Docker build context.
 Build and run with network disabled. The container has no ports, mounts no
@@ -92,7 +97,7 @@ Keys and passwords in the disposable lab are generated per invocation.
 
 | Component | Supported build |
 | --- | --- |
-| Distribution, Rust core and Python SDK | 0.1.0, Linux x86-64 glibc, Python 3.12.8 |
+| Distribution, Rust core and Python SDK | 0.1.0, Linux x86-64 glibc or macOS arm64, Python 3.12.8 |
 | Language, IR and canonical codec | 1.0 |
 | Build | Rust 1.93.0, Cargo.lock, uv for bootstrap and clean tests |
 | PostgreSQL | 16.2 via pgserver 0.1.4, psycopg 3.2.9, migrations 001–005 |
@@ -132,7 +137,8 @@ Standalone diagnostics and virtual-time results cannot satisfy that gate.
 
 ## Qualification and evidence
 
-Run from the original build checkout. Use one run at a time. Keep the build
+Run from the original build checkout on either supported platform. Evidence binds
+one platform's archive and cannot qualify the other. Use one run at a time. Keep the build
 cache available, including Git history for the v0.9 replay. Archive the entire
 artifacts directory between candidates. Never combine evidence across digests.
 
