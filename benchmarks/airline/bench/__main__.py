@@ -44,7 +44,13 @@ def freeze(args):
         raise SystemExit("--budget-usd requires --claude")
     if args.claude and not (args.budget_usd > 0 and math.isfinite(args.budget_usd)):
         raise SystemExit("Supply --budget-usd for the entire live run")
-    arms = ["python", "yodel"] if args.arm == "both" else [args.arm]
+    arms = dict(both=["python", "yodel"], all=["python", "yodel", "prompt"]).get(
+        args.arm, [args.arm]
+    )
+    if "prompt" in arms and not args.claude:
+        raise SystemExit(
+            "The prompt-only arm has no scripted planner. Use --claude with --budget-usd."
+        )
     sources = Path(__file__).parent
     files = sorted(
         path for path in sources.rglob("*") if path.suffix in (".py", ".yodel")
@@ -69,6 +75,7 @@ def freeze(args):
             for name, fileset in (
                 ("python", ["python_arm.py"]),
                 ("yodel", ["native.py", "airline.yodel", "yodel_arm.py"]),
+                ("prompt", ["prompt_arm.py"]),
             )
         },
         worlds=[],
@@ -111,6 +118,11 @@ def worker(folder, name):
 
         arm = PythonArm(d)
         engine = None
+    elif name == "prompt":
+        from .arms.prompt_arm import PromptArm
+
+        arm = PromptArm(d)
+        engine = None
     else:
         from .arms.yodel_arm import YodelArm
 
@@ -118,6 +130,8 @@ def worker(folder, name):
         engine = dict(binary=arm.core.binary_hash, policy=arm.core.version)
     try:
         model = Claude(m["budget_per_arm_world"], arm.prompt) if m["model"] else None
+        if name == "prompt":
+            arm.model = model
         result = asyncio.run(run(world, arm, model, m["workers"]))
     finally:
         arm.close()
@@ -186,7 +200,12 @@ def main():
         p.add_argument("--seed", type=int, default=1729)
         p.add_argument("--workers", type=int, default=250)
         p.add_argument("--revision", type=int, choices=range(9), default=0)
-        p.add_argument("--arm", choices=["both", "python", "yodel"], default="both")
+        p.add_argument(
+            "--arm",
+            choices=["both", "all", "python", "yodel", "prompt"],
+            default="both",
+            help="both = python and yodel; all adds the prompt-only arm (requires --claude)",
+        )
         p.add_argument("--engineering", type=Path)
         p.add_argument("--claude", action="store_true")
         p.add_argument(
@@ -205,7 +224,7 @@ def main():
     p.add_argument("key")
     p = commands.add_parser("_worker")
     p.add_argument("folder", type=Path)
-    p.add_argument("arm", choices=["python", "yodel"])
+    p.add_argument("arm", choices=["python", "yodel", "prompt"])
     args = cli.parse_args()
     if args.command == "_worker":
         worker(args.folder, args.arm)

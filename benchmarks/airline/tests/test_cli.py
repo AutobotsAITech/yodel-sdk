@@ -82,3 +82,11 @@ class CommandTests(unittest.TestCase):
         self.assertIn(
             "manifest changed", self.command("execute", self.root, ok=False).stderr
         )
+
+    def test_prompt_arm_requires_claude(self):
+        for arm in ("prompt", "all"):
+            result = self.command(
+                "freeze", "--out", self.root, "--scale", "smoke", "--arm", arm, ok=False
+            )
+            self.assertIn("no scripted planner", result.stderr)
+            self.assertFalse(self.root.exists())

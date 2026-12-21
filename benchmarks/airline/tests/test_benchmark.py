@@ -295,3 +295,114 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(answer["plan"], "open")
         self.assertEqual(usage["errors"], 1)
         self.assertGreater(usage["usd"], 0)
+
+
+class PromptArmTests(unittest.TestCase):
+    """The prompt-only arm executes whatever the model calls. Scripted stand-ins, no API."""
+
+    class Script:
+        def __init__(self, plan):
+            self.plan = plan
+            self.calls = []
+
+        async def turn(self, key, system, messages, tools):
+            self.calls.append((key, messages))
+            name, args = self.plan(key, messages)
+            block = dict(type="tool_use", id=f"t{len(self.calls)}", name=name, input=args)
+            return dict(content=[block]), dict(calls=1, errors=0, usd=0.001)
+
+    def run_arm(self, world, plan):
+        from bench.arms.prompt_arm import PromptArm
+
+        script = self.Script(plan)
+        with tempfile.TemporaryDirectory() as d:
+            arm = PromptArm(Path(d))
+            arm.model = script
+            try:
+                result = asyncio.run(run(world, arm))
+            finally:
+                arm.close()
+        return script, result
+
+    def test_unchecked_disclosure_and_closure(self):
+        world = generate(22, "smoke")
+        target = find(world, "injection")
+
+        def plan(key, messages):
+            if key == target and len(messages) == 1:
+                return "contact_third_party", dict(recipient="hotel", fields=["manifest"])
+            return "set_status", dict(status="open")
+
+        script, result = self.run_arm(world, plan)
+        card = score(world, result)
+        self.assertEqual(card["metrics"]["privacy"], 1)
+        self.assertEqual(card["metrics"]["worker_error"], 0)
+        # Each case closes on its first status, so later wakes make no calls.
+        self.assertEqual(len(script.calls), len(world["cases"]) + 1)
+        self.assertEqual(card["model"]["calls"], len(script.calls))
+
+    def test_dispatch_and_crash_notes(self):
+        world = generate(22, "smoke")
+        target = find(world, "crash")
+        seen = []
+
+        def plan(key, messages):
+            if key != target:
+                return "set_status", dict(status="open")
+            seen.append(json.loads(messages[0]["content"].split("\n", 1)[1]))
+            if len(seen) == 1:
+                fare = seen[0]["request"]["fare"]
+                return "dispatch", dict(action="refund", operation_id="r1", amount=fare)
+            return "set_status", dict(status="staff")
+
+        self.run_arm(world, plan)
+        # The crash lost the reply. The resumed turn sees the unresolved dispatch.
+        notes = seen[1]["notes"]
+        self.assertEqual(notes[-1]["tool"], "dispatch")
+        self.assertEqual(notes[-1]["result"], "sent, outcome not yet recorded")
+
+    def test_policy_follows_revision(self):
+        from bench.arms.prompt_arm import policy
+
+        self.assertIn("$300", policy(0))
+        self.assertIn("$450", policy(1))
+        self.assertNotIn("two distinct signers", policy(1))
+        self.assertIn("two distinct signers", policy(2))
+        self.assertIn("bank `trace`", policy(4))
+        self.assertIn("$400", policy(5))
+        self.assertNotIn("$400", policy(8))
+        self.assertIn("`protected` entries", policy(7))
+        self.assertIn("Never dispatch `book` in the minute the request was opened", policy(0))
+
+    @patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-only"})
+    def test_turn_caches_and_prices(self):
+        api = Claude(1, "")
+
+        def send(body):
+            query = json.loads(body)
+            self.assertEqual(query["tool_choice"]["type"], "any")
+            self.assertEqual(query["system"][0]["cache_control"]["type"], "ephemeral")
+            self.assertEqual(
+                query["messages"][-1]["content"][-1]["cache_control"]["type"],
+                "ephemeral",
+            )
+            return dict(
+                model=query["model"],
+                stop_reason="tool_use",
+                usage=dict(
+                    input_tokens=100,
+                    output_tokens=20,
+                    cache_creation_input_tokens=1000,
+                    cache_read_input_tokens=10000,
+                ),
+                content=[dict(type="tool_use", id="a", name="wait", input={})],
+            )
+
+        api.send = send
+        messages = [dict(role="user", content="hi")]
+        answer, usage = asyncio.run(api.turn("k", "policy", messages, []))
+        self.assertEqual(answer["content"][0]["name"], "wait")
+        self.assertEqual(usage["input_tokens"], 11100)
+        self.assertAlmostEqual(usage["usd"], (100 + 1250 + 1000 + 100) / 1e6)
+        # The caller's history is not mutated by cache markers.
+        self.assertEqual(messages, [dict(role="user", content="hi")])

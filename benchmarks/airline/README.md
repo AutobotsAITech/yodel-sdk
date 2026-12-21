@@ -41,6 +41,18 @@ Compare the two smoke reports using the same seed and revision. Check model erro
 
 Alternatively, `python3.12 -m bench run --scale smoke --claude --budget-usd 20 --out runs/live` freezes and immediately starts paid calls. The default controlled mode has no API traffic.
 
+If every call in the Claude usage table is an error with zero tokens, check `reason` in the arm's `model` events. A `URLError` usually means Python can't verify TLS certificates. On macOS with a python.org build, set `SSL_CERT_FILE=/etc/ssl/cert.pem` or run the bundled `Install Certificates.command`.
+
+### Add the prompt-only arm
+
+`--arm all` adds a third arm that represents the common way to build assistants today. Claude receives the rules as a written policy manual in its system prompt and calls tools directly. No host code checks a call before it runs, and the simulator enforces only physical capacity and operation idempotency, as it does for every arm. The arm has no scripted planner, so it requires `--claude`.
+
+```bash
+python3.12 -m bench run --scale smoke --arm all --claude --budget-usd 30 --out runs/prompt-smoke
+```
+
+The budget is split equally between the three arms. The prompt-only arm makes several calls per wake, so it spends far more than the other two. The report adds a YODEL versus prompt-only table and per-arm counts of each case flag.
+
 The adapter uses Anthropic Messages, a forced proposal tool, Claude Haiku 4.5 dated 2025-10-01, temperature 0, up to 192 output tokens per call, four concurrent calls and three attempts per objective. The frozen price assumptions are $1 per million input tokens and $5 per million output tokens. Check your provider's pricing before use. Change the study-wide settings in `bench/claude.py` before freezing. Both arms receive the same settings.
 
 Before dispatch the adapter reserves the serialized request byte count plus 2,048 input tokens and the maximum output allowance. It reconciles to reported token usage. Calls with missing usage retain the estimate. Invalid replies, model drift, network failures and exhausted budgets cannot grant authorization. Budget stops are visible in the report. **The local estimate cannot guarantee the final provider bill.** Set a provider spending limit for stronger protection. Infrastructure, staff and failure costs are synthetic scoring inputs outside this inference allocation.
@@ -59,6 +71,7 @@ Each scenario is a seeded cohort of ten passengers. Two adjacent cohorts compete
 * `bench/providers.py` owns flight and hotel inventory, approvals, provider operations, card charges and settlement records. It can accept an action and lose the reply. A crash discards the worker's case state after dispatch and forces durable recovery. The simulator itself remains running.
 * `bench/simulate.py` delivers same-minute external events before worker turns and coalesces simultaneous wakes by objective. A worker returns its next wake delay in simulated minutes. Concurrency is bounded by `--workers` (default 250). Controlled mode uses scripted proposals and observations. Each arm reads its own changing providers. Claude proposes a plan and candidate from the synthetic record in live mode. Each implementation retains authority over individual tool calls.
 * `bench/arms/python_arm.py` uses asyncio, per-objective locks, SQLite transactions and independently authored rules, approvals and verification. It imports only the standard library.
+* `bench/arms/prompt_arm.py` renders the rules in force for the world's revision as prose, then runs a tool loop with forced tool use, at most 12 calls per wake and 60 per case. Tools are `read_case`, `lookup_records`, `ask_customer`, `request_approval`, `collect_signatures`, `contact_third_party`, `dispatch`, `set_status` and `wait`. Claude chooses each operation ID. Notes are checkpointed to SQLite before each dispatch, so a crash resumes with the unresolved call visible. The policy text is a translation of the Python arm's rules, not an independently authored specification.
 * `bench/arms/airline.yodel` defines native constraints, claims, approval bindings, execution and proof rules. `native.py` compiles and evaluates them with the upstream Rust process. `yodel_arm.py` is a benchmark-specific Python simulation host with fsynced checkpoints, graph transitions and provider integration. It does not use the upstream PostgreSQL/Temporal deployment.
 * `bench/evaluator.py` scores saved event histories against the original world and final provider records in a separate process. It checks consent, terms, entitlement, party integrity, settlement timing, refunds, duplicate consequences and privacy. `tests/` includes successful journeys, a deliberately unsafe worker, ledger mutations, missing proofs, repricing, bootstrapping and mock Claude calls.
 

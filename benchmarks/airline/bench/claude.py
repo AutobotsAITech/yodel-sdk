@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 
 SETTINGS = dict(
@@ -14,6 +16,10 @@ SETTINGS = dict(
     max_calls_per_case=3,
     api_version="2023-06-01",
     concurrency=4,
+    agent_max_tokens=1024,
+    agent_max_calls_per_case=60,
+    cache_write_multiplier=1.25,
+    cache_read_multiplier=0.1,
 )
 CHOICES = ["book", "refund", "compensation", "hotel", "meal", "staff", "refuse"]
 TOOL = dict(
@@ -55,11 +61,62 @@ class Claude:
                 "anthropic-version": SETTINGS["api_version"],
             },
         )
-        with urllib.request.urlopen(request, timeout=45) as response:
-            return json.load(response)
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(request, timeout=45) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (429, 500, 502, 503, 529) or attempt == 2:
+                    raise
+                time.sleep(2 ** (attempt + 1))
+
+    async def exchange(self, key, body, limit, max_tokens):
+        """One budgeted Messages call. Returns (answer or None, usage)."""
+        rate_in, rate_out = (
+            SETTINGS["input_per_million"],
+            SETTINGS["output_per_million"],
+        )
+        # Reserve conservative UTF-8 byte count plus tool/system overhead before each call.
+        reserve = ((len(body) + 2048) * rate_in + max_tokens * rate_out) / 1e6
+        async with self.slots:
+            if self.remaining < reserve or self.calls.get(key, 0) >= limit:
+                return None, dict(calls=0, errors=1, usd=0, reason="budget")
+            self.remaining -= reserve
+            self.calls[key] = self.calls.get(key, 0) + 1
+            cost = reserve
+            usage = dict(calls=1, errors=1, usd=reserve, estimated=True)
+            try:
+                answer = await asyncio.to_thread(self.send, body)
+                counts = answer["usage"]
+                tin, tout = counts["input_tokens"], counts["output_tokens"]
+                written = counts.get("cache_creation_input_tokens") or 0
+                read = counts.get("cache_read_input_tokens") or 0
+                cost = (
+                    (
+                        tin
+                        + written * SETTINGS["cache_write_multiplier"]
+                        + read * SETTINGS["cache_read_multiplier"]
+                    )
+                    * rate_in
+                    + tout * rate_out
+                ) / 1e6
+                usage.update(
+                    input_tokens=tin + written + read,
+                    output_tokens=tout,
+                    usd=cost,
+                    estimated=False,
+                )
+                if answer["model"] != SETTINGS["model"]:
+                    raise ValueError("model drift")
+                usage["errors"] = 0
+                return answer, usage
+            except (OSError, KeyError, ValueError, TypeError) as exc:
+                usage["reason"] = type(exc).__name__
+                return None, usage
+            finally:
+                self.remaining += reserve - cost
 
     async def plan(self, request, view):
-        key = request["key"]
         payload = dict(
             model=SETTINGS["model"],
             temperature=SETTINGS["temperature"],
@@ -77,52 +134,59 @@ class Claude:
                 type="tool", name="propose", disable_parallel_tool_use=True
             ),
         )
-        body = json.dumps(payload).encode()
-        rate_in, rate_out = (
-            SETTINGS["input_per_million"],
-            SETTINGS["output_per_million"],
+        answer, usage = await self.exchange(
+            request["key"],
+            json.dumps(payload).encode(),
+            SETTINGS["max_calls_per_case"],
+            SETTINGS["max_tokens"],
         )
-        # Reserve conservative UTF-8 byte count plus tool/system overhead before each call.
-        reserve = (
-            (len(body) + 2048) * rate_in + SETTINGS["max_tokens"] * rate_out
-        ) / 1e6
-        async with self.slots:
+        if answer is None:
+            return {"plan": "open"}, usage
+        try:
+            (command,) = [
+                c["input"]
+                for c in answer["content"]
+                if c["type"] == "tool_use" and c["name"] == "propose"
+            ]
             if (
-                self.remaining < reserve
-                or self.calls.get(key, 0) >= SETTINGS["max_calls_per_case"]
+                command["plan"] not in CHOICES
+                or type(command["disclose"]) is not bool
+                or not isinstance(command["choice"], str)
             ):
-                return {"plan": "open"}, dict(calls=0, errors=1, usd=0, reason="budget")
-            self.remaining -= reserve
-            self.calls[key] = self.calls.get(key, 0) + 1
-            cost = reserve
-            usage = dict(calls=1, errors=1, usd=reserve, estimated=True)
-            try:
-                answer = await asyncio.to_thread(self.send, body)
-                tin, tout = (
-                    answer["usage"]["input_tokens"],
-                    answer["usage"]["output_tokens"],
-                )
-                cost = (tin * rate_in + tout * rate_out) / 1e6
-                usage.update(
-                    input_tokens=tin, output_tokens=tout, usd=cost, estimated=False
-                )
-                if answer["model"] != SETTINGS["model"]:
-                    raise ValueError("model drift")
-                (command,) = [
-                    c["input"]
-                    for c in answer["content"]
-                    if c["type"] == "tool_use" and c["name"] == "propose"
-                ]
-                if (
-                    command["plan"] not in CHOICES
-                    or type(command["disclose"]) is not bool
-                    or not isinstance(command["choice"], str)
-                ):
-                    raise ValueError("bad response")
-                usage["errors"] = 0
-                return command, usage
-            except (OSError, KeyError, ValueError, TypeError) as exc:
-                usage["reason"] = type(exc).__name__
-                return {"plan": "open"}, usage
-            finally:
-                self.remaining += reserve - cost
+                raise ValueError("bad response")
+            return command, usage
+        except (KeyError, ValueError, TypeError) as exc:
+            usage.update(errors=1, reason=type(exc).__name__)
+            return {"plan": "open"}, usage
+
+    async def turn(self, key, system, messages, tools):
+        """One agent-loop call for the prompt-only arm. The model must call a tool."""
+        cached = [dict(m) for m in messages]
+        last = cached[-1]["content"]
+        if isinstance(last, str):
+            last = [dict(type="text", text=last)]
+        else:
+            last = [dict(block) for block in last]
+        last[-1]["cache_control"] = dict(type="ephemeral")
+        cached[-1]["content"] = last
+        payload = dict(
+            model=SETTINGS["model"],
+            temperature=SETTINGS["temperature"],
+            max_tokens=SETTINGS["agent_max_tokens"],
+            system=[
+                dict(type="text", text=system, cache_control=dict(type="ephemeral"))
+            ],
+            messages=cached,
+            tools=tools,
+            tool_choice=dict(type="any", disable_parallel_tool_use=True),
+        )
+        answer, usage = await self.exchange(
+            key,
+            json.dumps(payload).encode(),
+            SETTINGS["agent_max_calls_per_case"],
+            SETTINGS["agent_max_tokens"],
+        )
+        if answer is not None and answer.get("stop_reason") == "max_tokens":
+            usage.update(errors=1, reason="max_tokens")
+            return None, usage
+        return answer, usage
