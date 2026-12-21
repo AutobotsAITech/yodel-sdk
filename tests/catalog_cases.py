@@ -43,7 +43,7 @@ class CatalogCases(LabCase):
         super().setUp()
         self.cat = Catalog(self.dep, self.db)
 
-    def test_E01_E02_E03_E04_A03_resolution(self):
+    def test_E01_E02_E03_E04_A03_ambiguous_names_need_an_authorized_choice(self):
         cat = self.cat
         for key, name, city in [
             ("C-17", "C-17", "Dallas"),
@@ -97,7 +97,7 @@ class CatalogCases(LabCase):
             self.db.execute("SELECT decision FROM resolutions").fetchall()
         )
 
-    def test_R01_R02_R03_R04_A11_continuity(self):
+    def test_R01_R02_R03_R04_A11_version_gaps_block_readiness_until_replanned(self):
         cat = self.cat
         for k in ["L-17", "L-18"]:
             cat.append(change(self.dep, k, 41, "create", available=True))
@@ -136,7 +136,7 @@ class CatalogCases(LabCase):
         self.assertEqual(cat.drain()[0]["result"], "REPLAN")
         self.stages.extend(rows + repairs)
 
-    def test_R05_T3_lineage(self):
+    def test_R05_T3_merged_and_split_records_inherit_exclusions(self):
         cat = self.cat
         cat.append(change(self.dep, "B-9", 1, "create"))
         cat.register("old", 1, [interest("B-9", mode="uncertain")], 1)
@@ -159,7 +159,7 @@ class CatalogCases(LabCase):
         with store.connect(self.other.dep.url) as db:
             self.assertFalse(Catalog(self.other.dep, db).excluded("B-91", 1))
 
-    def test_T5_V04_query(self):
+    def test_T5_V04_racing_wakes_return_matches_and_charge_once(self):
         cat = self.cat
         cursor = cat.cursor()
         new = change(self.dep, "new", 1, "create", region="Denver", available=True)
@@ -199,7 +199,7 @@ class CatalogCases(LabCase):
         )
         self.stages.extend(self.db.execute("SELECT * FROM searches").fetchall())
 
-    def test_V08_A58_findings(self):
+    def test_V08_A58_second_delivery_is_a_violation_despite_cancellation(self):
         timeline = [
             conclude(["one"], False),
             conclude(["one", "one"], True),
@@ -225,7 +225,9 @@ class CatalogCases(LabCase):
         with self.assertRaises(Refused):
             self.cat.lookup(self.token, "blocked", "x", 0)
 
-    def test_RET01_RET02_RET03_RET04_RET05_RET06_RET07_RET08_payment(self):
+    def test_RET01_RET02_RET03_RET04_RET05_RET06_RET07_RET08_only_matching_credits_prove_refund(
+        self,
+    ):
         for case, v in [
             ("RET01", "restart"),
             ("RET05", "lost"),

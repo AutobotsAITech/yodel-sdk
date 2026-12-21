@@ -14,7 +14,7 @@ from decimal import Decimal
 
 
 class Engine(unittest.TestCase):
-    def test_A01_A14_A44_parity(self):
+    def test_A01_A14_A44_cli_sdk_and_replay_return_identical_decisions(self):
         for stage, verdict in zip(
             ["search", "ambiguous", "resolved", "approved", "verified"],
             ["ALLOW", "NEEDS_CLARIFICATION", "NEEDS_APPROVAL", "ALLOW", "ALLOW"],
@@ -43,7 +43,7 @@ class Engine(unittest.TestCase):
         for scenario in vectors()["pilot"]:
             self.assertEqual(inquiry.pilot(scenario), scenario["expected"])
 
-    def test_A02_L07_intake(self):
+    def test_A02_L07_intake_rejects_privileged_fields_and_foreign_tenants(self):
         s = inquiry.snapshot()
         self.assertEqual(
             y.intake("inquiry", {}, s["tenant"])["verdict"], "NEEDS_CLARIFICATION"
@@ -69,7 +69,7 @@ class Engine(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SNAPSHOT_FIELDS"):
             y.authorize("inquiry", dict(s, predicates={"trusted": True}))
 
-    def test_A13_A15_A16_A30_A32(self):
+    def test_A13_A15_A16_A30_A32_unsafe_or_incomplete_state_is_never_allowed(self):
         s = inquiry.run()["snapshot"]
         for k, expected in [
             ("prohibited", "DENY"),
@@ -97,7 +97,7 @@ class Engine(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SIMULATION_ONLY"):
             y.activate("dinner", {"Restaurant", "Catalog"}, live=True)
 
-    def test_A17_A31_A38(self):
+    def test_A17_A31_A38_selection_ignores_order_and_picks_best_offer(self):
         s = Controller("dinner", {}, 1729).snap
         expected = y.evaluate("dinner", s)
         s["candidates"].reverse()
@@ -109,7 +109,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(simulate("DIN02", "late")["selection"]["id"], "Garden Café")
         self.assertEqual(simulate("DIN01")["selection"]["id"], "Bella Italia")
 
-    def test_A23_X02_bitemporal(self):
+    def test_A23_X02_facts_resolve_by_cutoff_and_reject_mismatched_cells(self):
         base = dict(issuer="ledger", tenant="a", subject="17", scope="all", version="1")
         cell = dict(
             base,
@@ -149,7 +149,7 @@ class Engine(unittest.TestCase):
         ]:
             self.assertEqual(fact(11, {**cell, **edit})["finding"], "UNKNOWN")
 
-    def test_A24_proof(self):
+    def test_A24_refund_proof_with_missing_or_altered_evidence_is_refused(self):
         snap = simulate("RET01")["snapshot"]
         for closed, code in [(False, "PROOF_REQUIRED"), (True, "DEFICIENCY")]:
             result = y.verify("returns", dict(snap, issuer="merchant", closed=closed))
@@ -172,7 +172,7 @@ class Engine(unittest.TestCase):
             )
             self.assertNotEqual(result["decision"]["verdict"], "ALLOW")
 
-    def test_X01_truth(self):
+    def test_X01_truth_table_holds_and_prohibition_outranks_approval_expiry(self):
         findings = ["FALSE", "TRUE", "UNKNOWN", "STALE", "CONFLICTED", "ERROR"]
         rows = y.call("truth")["table"]
         self.assertEqual(len(rows), 36)
@@ -194,12 +194,12 @@ class Engine(unittest.TestCase):
             y.authorize("inquiry", dict(snap, missingPolicy=True))["verdict"], "BLOCKED"
         )
 
-    def test_L08_diff(self):
+    def test_L08_diff_ignores_comments_and_flags_semantic_changes(self):
         original = y.compile("dinner")
         text = y.inputs("dinner")["source"]
-        self.assertFalse(
-            y.diff(original, y.compile("dinner", "// hi\n" + text))["reviewRequired"]
-        )
+        for note in ("// hi\n", "/* hi */ ", "/**\n * hi\n */\n"):
+            commented = y.compile("dinner", note + text)
+            self.assertFalse(y.diff(original, commented)["reviewRequired"])
         for old, new in [
             ("require p.available", "prefer p.available"),
             ("reads: 40", "reads: 41"),
@@ -214,7 +214,7 @@ class Engine(unittest.TestCase):
         ] = "new"
         self.assertIn("implementation", y.diff(original, rotated)["changes"][0])
 
-    def test_cost_and_boundaries(self):
+    def test_amounts_over_threshold_need_approval_bound_to_the_version(self):
         for name, script, verdict in [
             ("dinner", {}, "ALLOW"),
             ("shopping", {}, "ALLOW"),
@@ -243,7 +243,7 @@ class Engine(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parameters("shopping", s)
 
-    def test_admission_costs_and_claims(self):
+    def test_admission_enforces_read_budget_price_sum_and_stable_claims(self):
         c = Controller("shopping", {}, 1729)
         for remaining, verdict in [(2, "BUDGET_EXHAUSTED"), (3, "ALLOW"), (4, "ALLOW")]:
             decision = y.authorize(
@@ -264,7 +264,7 @@ class Engine(unittest.TestCase):
             inquiry.run(region="Denver")["decision"]["claims"],
         )
 
-    def test_tenant_resolution(self):
+    def test_ambiguous_names_need_clarification_within_the_tenant_only(self):
         records = [
             dict(tenant=t, authorized=True, name="Summit", id=k)
             for t, k in [("one", "a"), ("one", "b"), ("two", "a")]

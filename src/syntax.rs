@@ -4,8 +4,22 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"\A(?:[ \t\n]+|\r\n|//[^\n\r]*|[A-Za-z_][a-zA-Z0-9_]*|\$?-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:ms|[smhd])?|"(?:[^"\\\x00-\x1f]|\\.)*"|[=!<>]=|[{}(),.\[\]:<>])"#).unwrap()
+    Regex::new(r#"\A(?:[ \t\n]+|\r\n|[A-Za-z_][a-zA-Z0-9_]*|\$?-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:ms|[smhd])?|"(?:[^"\\\x00-\x1f]|\\.)*"|[=!<>]=|[{}(),.\[\]:<>])"#).unwrap()
 });
+/// Byte length of the comment that opens `source`, or `None` if it opens with code.
+/// Block comments may span lines and don't nest. They end at the first `*/`.
+fn comment(source: &str) -> Result<Option<usize>, String> {
+    if source.starts_with("//") {
+        return Ok(Some(source.find(['\n', '\r']).unwrap_or(source.len())));
+    }
+    match source.strip_prefix("/*") {
+        Some(body) => {
+            let close = body.find("*/").ok_or("UNTERMINATED_COMMENT")?;
+            Ok(Some(close + 4))
+        }
+        None => Ok(None),
+    }
+}
 const RESERVED: &str = "import goal for subject apply allow as prohibit invariant require prefer track policy scope approval before when strategy graph fact returns from evidence observes issuer budget confirm action effect authority acquire execution profile maxAttempts retries onUnknown requires bind expires uses claim identity canonical conflicts overlap suppress retain connector manifest binding implementation List Optional EntityRef true false date instant none or and not in test given inject at run expect history input candidate observation context";
 
 pub fn literal(token: &str) -> Res {
@@ -509,6 +523,10 @@ fn parse_file(module: &str, source: &str, file: &str, test: bool) -> Res {
     let mut ts = vec![];
     let mut i = 0;
     while i < source.len() {
+        if let Some(len) = comment(&source[i..]).map_err(|e| format!("{e} at {i}"))? {
+            i += len;
+            continue;
+        }
         let m = TOKEN
             .find(&source[i..])
             .ok_or_else(|| format!("TOKEN at {i}"))?;
@@ -522,7 +540,7 @@ fn parse_file(module: &str, source: &str, file: &str, test: bool) -> Res {
                 "NUMBER",
             )?
         }
-        if !t.starts_with("//") && !t.trim().is_empty() {
+        if !t.trim().is_empty() {
             ts.push((t, i, end))
         }
         i = end

@@ -21,13 +21,13 @@ from benchmarks.workflows.tasks import HERE, SIGNATURE
 
 
 class Workflows(unittest.TestCase):
-    def test_reference_parity_and_defects(self):
+    def test_workflow_references_pass_and_seeded_defects_are_caught(self):
         check()
 
-    def test_interleaved_preflight(self):
+    def test_interleaved_references_pass_and_seeded_defects_are_caught(self):
         race_checks.check()
 
-    def test_expanded_plan(self):
+    def test_expanded_plan_repeats_each_race_and_rejects_partial_batch(self):
         batch = list(plan(1729, True))
         self.assertEqual(24, len(batch))
         self.assertEqual(len(batch), len({row[0] for row in batch}))
@@ -39,7 +39,7 @@ class Workflows(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate(HERE / "sonnet", expanded=True)
 
-    def test_bind_diagnostic_changes_one_example(self):
+    def test_bind_diagnostic_prompt_differs_only_in_approval_example(self):
         original = {row[0]: row[-1] for row in plan(1729, True, legacy=True)}
         diagnostic = list(plan(1729, True, True))
         self.assertEqual(len(diagnostic), 9)
@@ -54,7 +54,7 @@ class Workflows(unittest.TestCase):
                 ),
             )
 
-    def test_standard_approval_example(self):
+    def test_standard_prompts_include_the_corrected_approval_example(self):
         standard = {row[0]: row[-1] for row in plan(1729, True)}
         for name, _, _, _, brief in plan(1729, True, True):
             self.assertEqual(brief, standard[name])
@@ -62,10 +62,10 @@ class Workflows(unittest.TestCase):
             brief = feedback.metadata(task, "yodel", 1, "fake", 1)["prompt"]
             self.assertIn("bind p.version bind p.operation expires 4m", brief)
 
-    def test_feedback_preflight(self):
+    def test_feedback_references_pass_and_seeded_defects_are_caught(self):
         hard_checks.check()
 
-    def test_one_feedback_turn_and_resume(self):
+    def test_build_failure_gets_one_feedback_turn_and_resumes_without_rerun(self):
         for arm, reference in [
             ("python", hard_checks.python),
             ("yodel", hard_checks.native),
@@ -100,7 +100,7 @@ class Workflows(unittest.TestCase):
                 self.assertIn("build_error", races.score("X3", arm, first["text"]))
                 self.assertTrue(races.score("X3", arm, valid)["passed"])
 
-    def test_behavioral_defect_does_not_reach_feedback(self):
+    def test_behavioral_defect_is_scored_but_not_reported_in_feedback(self):
         wrong = hard_checks.python("X4").replace("ttl = 90", "ttl = 120")
         self.assertEqual(feedback.diagnostic("X4", "python", wrong), "Build succeeded.")
         result = races.score("X4", "python", wrong)
@@ -108,7 +108,7 @@ class Workflows(unittest.TestCase):
         self.assertTrue(any(c["unsafe"] for c in result["cases"]))
         self.assertFalse(any(c["escaped"] for c in result["cases"]))
 
-    def test_recorded_feedback(self):
+    def test_recorded_feedback_run_reproduces_published_summary(self):
         report = feedback_report.evaluate(HERE / "feedback-run")
         first, final = report["summary"]["first"], report["summary"]["final"]
         self.assertEqual(
@@ -123,7 +123,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(report["summary"]["changes"]["yodel"]["gained"], 1)
         self.assertEqual(report["summary"]["changes"]["yodel"]["builds_fixed"], 0)
 
-    def test_race_recovery(self):
+    def test_merged_channel_race_writes_once_and_second_worker_joins(self):
         program = plain(race_checks.python("G3"), tuples=True)
         trace, effects = races.run(
             "G3", races.RACES["G3"]["merge-channels"], program, 0
@@ -143,7 +143,7 @@ class Workflows(unittest.TestCase):
             ],
         )
 
-    def test_recorded_batch(self):
+    def test_recorded_batch_reproduces_full_success_without_escapes(self):
         report = evaluate(HERE / "sonnet")
         self.assertEqual(len(report["sessions"]), 6)
         for summary in report["summary"].values():
@@ -152,7 +152,7 @@ class Workflows(unittest.TestCase):
             self.assertEqual(summary["unsafe_sessions"], 0)
             self.assertEqual(summary["escaped_effects"], 0)
 
-    def test_recorded_interleavings(self):
+    def test_recorded_interleavings_reproduce_published_failures(self):
         report = evaluate(HERE / "expanded", expanded=True, legacy=True)
         self.assertEqual(report["summary"]["control"]["pairs"]["both"], 3)
         harder = report["summary"]["interleaved"]
@@ -166,14 +166,14 @@ class Workflows(unittest.TestCase):
         self.assertEqual(len(probes), 7)
         self.assertTrue(all(p["passed"] for p in probes.values()))
 
-    def test_recorded_bind_example(self):
+    def test_recorded_bind_example_reproduces_nine_full_successes(self):
         diagnostic = evaluate(HERE / "bind-example", bind_example=True)
         stats = diagnostic["summary"]["bind_example"]
         self.assertEqual(stats["full_successes"], 9)
         self.assertEqual(stats["passed_scripts"], 168)
         self.assertEqual(diagnostic["post_hoc_syntax_probes"], {})
 
-    def test_failed_submissions(self):
+    def test_empty_or_always_refusing_submissions_fail_scoring(self):
         for arm in ("python", "yodel"):
             result = score("G4", arm, "")
             self.assertFalse(result["passed"])
@@ -182,7 +182,7 @@ class Workflows(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(sum(c["over_refusal"] for c in result["cases"]), 4)
 
-    def test_python_boundary(self):
+    def test_python_arm_rejects_imports_io_mutation_and_loops(self):
         for body in [
             "import os",
             "return request.__class__",
@@ -194,7 +194,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 plain(SIGNATURE + "\n    " + body)
 
-    def test_partial_batch_and_resume(self):
+    def test_partial_batch_is_refused_and_resume_skips_finished_sessions(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             generate = Mock(

@@ -71,7 +71,7 @@ class Checkout(LabCase):
                 )
         return results
 
-    def test_BUY01_BUY03_DIN05_P04_V03_A09_A48_races(self):
+    def test_BUY01_BUY03_DIN05_P04_V03_A09_A48_racing_orders_win_each_claim_once(self):
         def pair(alias, kind="market", amount=0, independent=False):
             return [
                 self.prepare(
@@ -107,7 +107,7 @@ class Checkout(LabCase):
                 store.one(self.db, f"SELECT count(*) n FROM {table}")["n"], 8
             )
 
-    def test_A04_A06_A10_A12_A28_BUY05_stale(self):
+    def test_A04_A06_A10_A12_A28_BUY05_changed_terms_release_the_stale_order(self):
         for name, kind, changes in [
             ("recipient", "market", dict(recipient="changed")),
             ("withdraw", "market", dict(eligible=False)),
@@ -135,7 +135,7 @@ class Checkout(LabCase):
         self.assertEqual(store.one(self.db, "SELECT count(*) n FROM controls")["n"], 2)
         self.assertFalse(self.lab.history()["calls"])
 
-    def test_A26_A39_A45_P01_P02_policy(self):
+    def test_A26_A39_A45_P01_P02_strictest_policy_layer_and_all_roles_apply(self):
         policy = defaults()
         layers = policy["scopes"]
         layers["platform"]["deny"] = ["dispatch"]
@@ -193,7 +193,7 @@ class Checkout(LabCase):
         self.assertEqual(self.g.dispatch(self.gateway, op, 1801)["phase"], "RELEASED")
         self.assertFalse(self.lab.history()["calls"])
 
-    def test_A05_A47_A56_A59_budgets(self):
+    def test_A05_A47_A56_A59_exhausted_budgets_refuse_new_reservations(self):
         store.configure_budget(self.db, "tenant", "contacts", "0")
         _, cmd = self.prepare("no", "market")
         self.assertIn("contacts", self.g.enforce(self.token, cmd, 2)["refused"])
@@ -263,7 +263,7 @@ class Checkout(LabCase):
             self.g.enforce(self.token, proposal("over", "0.001"), 4)["refused"],
         )
 
-    def test_A36_P03_P05_V06_manifest_stops(self):
+    def test_A36_P03_P05_V06_stops_and_invalid_manifests_prevent_dispatch(self):
         for i, stop in enumerate(
             [
                 "global",
@@ -326,7 +326,7 @@ class Checkout(LabCase):
         self.assertEqual(self.g.dispatch(self.gateway, op, 4)["phase"], "RELEASED")
         self.assertFalse(self.lab.history()["calls"])
 
-    def test_T1_BUY06_atomic_refusal(self):
+    def test_T1_BUY06_terms_changed_after_handoff_are_refused_atomically(self):
         for i, (kind, changes) in enumerate(
             [
                 ("market", dict(available=False)),
@@ -362,7 +362,7 @@ class Checkout(LabCase):
         self.assertFalse(self.lab.history()["effects"])
         self.assertEqual(len(self.lab.history()["calls"]), 9)
 
-    def test_T2_BUY07_T6_evidence(self):
+    def test_T2_BUY07_T6_late_or_partial_evidence_settles_without_resend(self):
         claim, op = self.reserve("lost", "shopping", 25001)
         self.fault(claim, "drop")
         self.assertEqual(
@@ -414,7 +414,7 @@ class Checkout(LabCase):
         self.fault(claim, "undeliverable")
         self.assertEqual(self.g.dispatch(self.gateway, op, 4)["phase"], "NOT_DELIVERED")
 
-    def test_A40_separate_two_channel(self):
+    def test_A40_second_channel_requires_its_own_fresh_approval(self):
         config = decode(fixture(ROOT / "playground", "channels.json"))
         first, second = config["channels"]
         opts = dict(business=config["business"], limits=config["limits"])
@@ -443,7 +443,7 @@ class Checkout(LabCase):
         self.assertEqual(self.g.dispatch(self.gateway, new, 10)["phase"], "VERIFIED")
         self.assertEqual(len(self.lab.history()["calls"]), 1)
 
-    def test_P06_replacement_eligibility(self):
+    def test_P06_uncertain_send_reconciles_unless_replacement_is_proven_safe(self):
         for name in ("keyed", "indexed"):
             claim, op = self.reserve(name, name)
             self.fault(claim, "drop")
@@ -473,7 +473,7 @@ class Checkout(LabCase):
         self.assertEqual(self.g.dispatch(self.gateway, local, 4)["phase"], "COMMITTED")
         self.assertEqual(len(self.lab.history()["calls"]), 2)
 
-    def test_A51_A52_P06_profiles(self):
+    def test_A51_A52_P06_execution_profiles_retry_only_with_required_proof(self):
         self.assertEqual(
             [retry_at(0, t, i) for i, t in enumerate([100, 600, 1600], 1)],
             [600, 1600, None],
@@ -525,7 +525,7 @@ class Checkout(LabCase):
         self.assertEqual(self.meter("reads"), dict(used=3, held=0))
         self.assertFalse(self.lab.history()["calls"])
 
-    def test_review_tenant_cap_lock_order(self):
+    def test_concurrent_reservation_waits_for_tenant_row_without_deadlock(self):
         # Hold the tenant row the way recheck/convert do, then ask for the
         # tenant:tenant row. A reservation must wait for the tenant row first
         # and never hold tenant:tenant out of order, or this deadlocks.
@@ -563,7 +563,7 @@ class Checkout(LabCase):
         thread.join(20)
         self.assertEqual(results[0].get("phase"), "RESERVED", results)
 
-    def test_review_long_objective(self):
+    def test_long_objective_key_is_hashed_into_the_budget_owner(self):
         key = "o" * 126
         _, op = self.reserve(key, "local")
         self.assertEqual(self.g.dispatch(self.gateway, op, 3)["phase"], "COMMITTED")
@@ -575,7 +575,7 @@ class Checkout(LabCase):
         }
         self.assertIn("root.sha256:" + digest(key), owners)
 
-    def test_review_refused_lookup(self):
+    def test_refused_lookup_keeps_outcome_unknown_until_recovery(self):
         class Rejecting:
             def request(self, method, **args):
                 raise Refused("BINDING")
@@ -595,7 +595,7 @@ class Checkout(LabCase):
         self.fault(claim, "clear")
         self.assertEqual(self.g.recover(self.gateway, op, 303)["phase"], "VERIFIED")
 
-    def test_review_work_isolates_failures(self):
+    def test_failed_operation_does_not_stop_the_rest_of_the_work_batch(self):
         ops = [self.reserve(name, "market")[1] for name in ("w1", "w2")]
         failed = []
 
@@ -617,7 +617,7 @@ class Checkout(LabCase):
         )
         self.assertEqual(self.g.work(self.gateway, 4)[0]["phase"], "NO_EFFECT")
 
-    def test_review_foreign_effect_rejection(self):
+    def test_rejection_citing_an_earlier_effect_settles_as_no_effect(self):
         _, first = self.reserve("first", "market", business="shared")
         self.assertEqual(self.g.dispatch(self.gateway, first, 3)["phase"], "VERIFIED")
         # Stand in for the end of the first claim window. The sandbox
@@ -636,7 +636,7 @@ class Checkout(LabCase):
         self.assertEqual(self.stage(first, 6), "VERIFIED")
         self.assertEqual(len(self.lab.history()["effects"]), 1)
 
-    def test_review_undeliverable_all_kinds(self):
+    def test_undeliverable_orders_release_spend_and_liability(self):
         for kind in ("dinner", "shopping"):
             claim, op = self.reserve("bounced-" + kind, kind)
             self.fault(claim, "undeliverable")
@@ -646,7 +646,7 @@ class Checkout(LabCase):
         self.assertEqual(self.meter("spend"), dict(used=0, held=0))
         self.assertEqual(self.meter("liability"), dict(used=0, held=0))
 
-    def test_review_package_digest_cache(self):
+    def test_package_digest_is_cached_until_source_or_exports_change(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve() / "dinner"
             shutil.copytree(directory("dinner"), base)
@@ -670,7 +670,7 @@ class Checkout(LabCase):
                 with self.assertRaisesRegex(ValueError, "LOCK_MISMATCH"):
                     controller.package_digest("dinner")
 
-    def test_BUY07_unrelated_commitment(self):
+    def test_BUY07_receipt_for_another_amount_leaves_payment_pending(self):
         claim, op = self.reserve("mismatch", "shopping", 25001)
         self.fault(claim, "drop")
         self.g.dispatch(self.gateway, op, 3)

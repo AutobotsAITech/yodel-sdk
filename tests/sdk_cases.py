@@ -23,7 +23,7 @@ from gateway_cases import LabCase
 
 
 class Author(unittest.TestCase):
-    def test_S01_rebuild(self):
+    def test_S01_scaffold_is_idempotent_and_builders_rebuild_same_semantics(self):
         for case in ["DIN06", "BUY03", "RET01", "inquiry"]:
             fixture = y.Fixture(case)
             run = fixture.run()
@@ -72,7 +72,7 @@ class Author(unittest.TestCase):
                 self.assertEqual(built["semantic"], src["semantic"])
                 self.assertEqual(y.compile(name)["semantic"], src["semantic"])
 
-    def test_S01_isolated_edits(self):
+    def test_S01_rule_edit_changes_decision_but_not_other_packages(self):
         from yodel.snapshot import trusted_parameters
 
         baseline = {
@@ -112,7 +112,7 @@ class Author(unittest.TestCase):
                 {k: y.compile(k)["semanticDigest"] for k in baseline}, baseline
             )
 
-    def test_S02_invalid(self):
+    def test_S02_invalid_package_definitions_and_exports_are_rejected(self):
         @dataclass(frozen=True)
         class Request:
             subject: y.Ref["Thing"] | None  # noqa: F821
@@ -131,7 +131,7 @@ class Author(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LOCK_MISMATCH"):
             y.call("compile", **data)
 
-    def test_S03_routes(self):
+    def test_S03_malformed_workflow_routes_fail_compilation(self):
         for fault in ["tags", "cycle", "review", "patch", "handoff"]:
             data = y.inputs("dinner")
             ex = data["exports"]
@@ -150,7 +150,7 @@ class Author(unittest.TestCase):
             with self.assertRaises(ValueError):
                 y.call("compile", **data)
 
-    def test_S04_proposals(self):
+    def test_S04_undeclared_tools_and_malformed_replies_are_rejected(self):
         for reply in [
             dict(tag="ProposedCall", action="pay", arguments={}),
             dict(tag="Finish", output={}, evidence=["foreign"]),
@@ -162,7 +162,7 @@ class Author(unittest.TestCase):
 
 
 class Operations(LabCase):
-    def test_S04_S05_reserve(self):
+    def test_S04_S05_model_turn_runs_once_and_unsafe_replies_are_refused(self):
         a = y.AgentSpec(
             "Reader",
             "1",
@@ -219,7 +219,7 @@ class Operations(LabCase):
             turn("A", good, prompt="new")
         self.assertFalse(self.lab.history()["calls"])
 
-    def test_X04_shared(self):
+    def test_X04_competing_entry_points_share_one_claim_and_one_effect(self):
         protect = runpy.run_path(str(y.ROOT / "examples/protect.py"))["protect"]
         for i in range(6):
             key = "entry" + str(i)
@@ -281,7 +281,7 @@ class Operations(LabCase):
                 store.one(self.db, f"SELECT count(*) n FROM {table}")["n"], 6
             )
 
-    def test_X05_two_lines(self):
+    def test_X05_repeat_refund_conflicts_while_second_line_is_allowed(self):
         self.assertEqual(y.compile("inquiry")["semantic"]["ir"], "1.0")
         for key, line in (("one", "L1"), ("repeat", "L1"), ("other", "L2")):
             ref = reference("Line", line, self.dep.tenant)
@@ -329,7 +329,7 @@ class Operations(LabCase):
                 )
         self.assertEqual(len(self.lab.history()["effects"]), 2)
 
-    def test_J01_integrity(self):
+    def test_J01_tampered_audit_is_refused_and_inspector_is_tenant_scoped(self):
         from host.runtime import Runtime
         from host.temporal import Relay
 

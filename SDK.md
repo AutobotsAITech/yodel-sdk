@@ -57,6 +57,32 @@ replies. A proposal has no transport handle. The host reserves a turn before
 reading its response, checks the revision and retains an unresolved charge
 after a timeout. Do not retry an uncertain invocation under another key.
 
+## Comment your rules
+
+`.yodel` modules and `.test` contracts accept two comment forms anywhere
+whitespace is allowed.
+
+```text
+/**
+ * Limits for one purchase.
+ * Every goal that applies this policy inherits them.
+ */
+policy Protection scope objective {
+    invariant history.clear // no open uncertainty
+    budget { writes: 1 /* one checkout */ reads: 40 }
+}
+```
+
+`//` runs to the end of the line. `/* ... */` can span lines, ends at the first
+`*/` and does not nest. An unclosed block fails with `UNTERMINATED_COMMENT` and
+its byte offset. Comment markers inside a string are ordinary text.
+
+Comments never change the compiled policy or its semantic digest, so
+`yodel diff` ignores them. They do change source and fixture hashes. Reseal a
+package after editing its comments, and update `playground/registry.lock` for a
+locked `.test` file. In Python builder expressions, use only the block form. A
+builder joins clauses onto one line, so `//` would hide the clauses after it.
+
 ## Protect and inspect
 
 [Minimal tool integration](examples/protect.py) shows how to submit and

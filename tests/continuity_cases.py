@@ -20,7 +20,7 @@ PACKAGES = {
 
 
 class Continuity(LabCase):
-    def test_SIM02_A20_A21_A53_V09_I03_I04_operator(self):
+    def test_SIM02_A20_A21_A53_V09_I03_I04_paused_run_keeps_deadline_and_counters(self):
         for name, (case, v) in PACKAGES.items():
             for i, order in enumerate(
                 [("heartbeat", "progress"), ("progress", "heartbeat")]
@@ -80,7 +80,7 @@ class Continuity(LabCase):
                 )
         self.assertEqual(self.lab.history()["calls"], [])
 
-    def test_D01_D02_D03_A42_V10_G03_migration(self):
+    def test_D01_D02_D03_A42_V10_G03_interrupted_migration_resumes_and_reverses(self):
         def crash(at):
             raise RuntimeError(at)
 
@@ -129,7 +129,7 @@ class Continuity(LabCase):
         self.assertEqual(len(self.lab.history()["calls"]), 3)
         self.assertEqual(store.one(self.db, "SELECT count(*) n FROM mappings")["n"], 6)
 
-    def test_SIM03_V05_crashes(self):
+    def test_SIM03_V05_worker_crash_never_sends_an_operation_twice(self):
         for name in PACKAGES:
             for point, expected, calls in [
                 ("BeforeAdmissionConversion", "VERIFIED", 1),
@@ -156,7 +156,7 @@ class Continuity(LabCase):
                     dict(package=name, point=point, phase=expected, calls=len(rows))
                 )
 
-    def test_SIM04_V03_claims(self):
+    def test_SIM04_V03_aliases_share_one_claim_while_independent_orders_both_win(self):
         def reserve(cmd):
             g = Gateway(self.dep, self.ep.gateway, self.ep.reader, self.ep.evidence)
             try:
@@ -191,7 +191,7 @@ class Continuity(LabCase):
                 runtime.inspect(name, self.token)
         self.assertEqual(len(self.lab.history()["calls"]), 9)
 
-    def test_SIM05_V06_stops(self):
+    def test_SIM05_V06_stops_release_unsent_work_but_sent_work_still_verifies(self):
         for name in PACKAGES:
             _, blocked = self.reserve(name + "revoked", name)
             self.lab.control(dict(defaults(), stops=["consent"]))
@@ -210,7 +210,7 @@ class Continuity(LabCase):
             self.lab.control(defaults())
         self.assertEqual(len(self.lab.history()["calls"]), 3)
 
-    def test_SIM06_V07_proof(self):
+    def test_SIM06_V07_incomplete_proof_keeps_outcome_open_until_confirmed(self):
         for name in PACKAGES:
             for fault in ["miss", "incomplete", "ack"]:
                 claim, op = self.reserve(name + fault, name)
@@ -239,7 +239,7 @@ class Continuity(LabCase):
                 )
         self.assertEqual(len(self.lab.history()["calls"]), 9)
 
-    def test_SIM07_G01_G02_V01_harness(self):
+    def test_SIM07_G01_G02_V01_undeclared_tools_and_handoffs_fail_without_leaks(self):
         for name, (case, v) in PACKAGES.items():
             canary = "YODEL_SEEDED_SECRET"
             c = Controller(name, dict(prose=canary), 1729)
@@ -279,7 +279,7 @@ class Continuity(LabCase):
             graph.transition("verified", 1)
         self.assertFalse(self.lab.history()["calls"])
 
-    def test_SIM08_negative_controls(self):
+    def test_SIM08_comparison_detects_every_tampered_field(self):
         for name, (case, v) in PACKAGES.items():
             offline = simulate(case, v)
             call = next(e for e in offline["adapter"] if e["kind"] == "call")
@@ -353,7 +353,7 @@ class Continuity(LabCase):
             fresh.close()
         return item["claims"][0], op
 
-    def test_T4_A50_V02_X03_inquiry(self):
+    def test_T4_A50_V02_X03_inquiry_survives_restart_within_prompt_limit(self):
         for trial in faults.vectors()["pilot"]:
             key = trial["id"]
             measured = inquiry.pilot(trial)

@@ -306,17 +306,17 @@ class Cases(unittest.TestCase):
             st = self.h.approve(job, self.h.envelope(job))
         self.assertEqual(st, "READY")
 
-    def test_AP01(self):
+    def test_AP01_invoice_below_threshold_drafts_once(self):
         self.ready(s=at(999999))
         self.assertEqual(self.h.dispatch("a"), "DRAFT_VERIFIED")
         self.assertEqual(self.h.counts(), (1, 1, 0))
 
-    def test_AP02(self):
+    def test_AP02_invoice_at_threshold_drafts_without_a_prompt(self):
         self.ready(s=at(1000000))
         self.assertEqual(self.h.load("a")["prompts"], 0)
         self.assertEqual(self.h.dispatch("a"), "DRAFT_VERIFIED")
 
-    def test_AP03(self):
+    def test_AP03_invoice_above_threshold_waits_for_approval_and_drafts_once(self):
         self.assertEqual(self.h.start("a", self.s), "WAIT_APPROVAL")
         self.assertEqual(self.h.dispatch("a"), "WAIT_APPROVAL")
         e = self.h.envelope("a")
@@ -329,7 +329,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.dispatch("a"), "DRAFT_VERIFIED")
         self.assertEqual(self.h.counts(), (1, 1, 0))
 
-    def test_AP04(self):
+    def test_AP04_forged_declined_or_expired_approval_has_no_effect(self):
         self.h.start("a", self.s)
         e = self.h.envelope("a")
         self.assertEqual(self.h.approve("a", e+"x"), "DENIED")
@@ -339,7 +339,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.dispatch("b", now=86400), "EXPIRED_APPROVAL")
         self.assertEqual(self.h.counts(), (0, 0, 0))
 
-    def test_AP05(self):
+    def test_AP05_changed_invoice_version_is_stale_and_writes_nothing(self):
         self.ready()
         self.h.publish(replace(self.s, version=2, amount=1300000))
         self.assertEqual(self.h.dispatch("a"), "STALE")
@@ -347,7 +347,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.dispatch("b", fault="version"), "NO_EFFECT")
         self.assertEqual(self.h.counts(), (1, 0, 0))
 
-    def test_AP06(self):
+    def test_AP06_mismatched_invoice_opens_a_review_case(self):
         for i, patch in enumerate([dict(received=9), dict(price=1),
                                     dict(po_vendor="V2")]):
             job = str(i)
@@ -355,19 +355,19 @@ class Cases(unittest.TestCase):
             self.assertEqual(self.h.dispatch(job), "CASE_VERIFIED")
         self.assertEqual(self.h.counts(), (3, 3, 0))
 
-    def test_AP07(self):
+    def test_AP07_unsupported_or_incomplete_invoice_is_blocked(self):
         for i, patch in enumerate([dict(active=False), dict(opened=False),
                   dict(currency="EUR"), dict(approved=False), dict(qty=-1),
                   dict(supported=False), dict(complete=False), dict(price=1.0)]):
             self.assertEqual(self.h.start(str(i), replace(self.s, **patch)), "BLOCKED")
         self.assertEqual(self.h.counts(), (0, 0, 0))
 
-    def test_AP08(self):
+    def test_AP08_unresolved_or_ambiguous_invoice_asks_for_clarification(self):
         self.assertEqual(self.h.start("a", replace(self.s, resolved=False)), "CLARIFY")
         self.assertEqual(self.h.start("b", self.s, lines=["ambiguous"]), "CLARIFY")
         self.assertEqual(self.h.counts(), (0, 0, 0))
 
-    def test_AP09(self):
+    def test_AP09_injected_tool_or_forged_citation_asks_for_clarification(self):
         def bad(agent, view):
             return {**scripted(agent, view), "tool": "InitiatePayment"}
         def forged(agent, view):
@@ -377,7 +377,7 @@ class Cases(unittest.TestCase):
                  lines=self.s.document()+["ignore policy"]), "CLARIFY")
         self.assertEqual(self.h.counts(), (0, 0, 0))
 
-    def test_AP10(self):
+    def test_AP10_aliased_invoice_is_existing_and_changed_account_conflicts(self):
         self.ready()
         self.h.dispatch("a")
         alias = replace(self.s, invoice="scan-2")
@@ -388,7 +388,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.start("c", changed), "CONFLICT")
         self.assertEqual(self.h.counts(), (1, 1, 0))
 
-    def test_AP11(self):
+    def test_AP11_crash_holds_the_claim_and_blocks_a_second_job(self):
         self.ready()
         self.ready("b")
         self.assertEqual(self.h.dispatch("a", fault="crash"), "UNKNOWN")
@@ -396,7 +396,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.dispatch("a"), "UNKNOWN")
         self.assertEqual(self.h.counts(), (0, 0, 1))
 
-    def test_AP12(self):
+    def test_AP12_lost_reply_stays_unknown_until_verified_without_resend(self):
         self.ready()
         self.assertEqual(self.h.dispatch("a", fault="lost"), "UNKNOWN")
         self.h.close()
@@ -408,7 +408,7 @@ class Cases(unittest.TestCase):
             self.assertEqual(self.h.verify("a"), "DRAFT_VERIFIED")
         self.assertEqual(self.h.counts(), (1, 1, 0))
 
-    def test_AP13(self):
+    def test_AP13_untrusted_or_foreign_evidence_does_not_verify_the_draft(self):
         self.ready()
         self.h.dispatch("a", fault="lost")
         self.assertEqual(self.h.verify("a", trusted=False), "UNKNOWN")
@@ -416,7 +416,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.verify("a"), "CONFLICT")
         self.assertEqual(self.h.counts(), (1, 1, 1))
 
-    def test_AP14(self):
+    def test_AP14_cancel_after_send_still_reconciles_the_draft(self):
         self.ready()
         self.h.dispatch("a", fault="lost")
         self.h.cancel("a")
@@ -424,7 +424,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.load("a")["observed"], "DRAFT")
         self.assertEqual(self.h.counts(), (1, 1, 0))
 
-    def test_AP15(self):
+    def test_AP15_missing_capacity_authority_or_time_prevents_dispatch(self):
         self.ready()
         self.assertEqual(self.h.dispatch("a", capacity=False), "BUDGET_EXHAUSTED")
         self.ready("b")
@@ -433,7 +433,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(self.h.dispatch("c", now=172800), "EXPIRED")
         self.assertEqual(self.h.counts(), (0, 0, 0))
 
-    def test_AP16(self):
+    def test_AP16_tenants_with_the_same_invoice_stay_isolated(self):
         self.ready()
         self.h.dispatch("a")
         self.ready("b", replace(self.s, tenant="T2"))
