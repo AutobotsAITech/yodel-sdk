@@ -10,6 +10,7 @@ offers and choose a pair. YODEL checks the total before checkout, requires
 approval for a $250.01 order, and checks the merchant's receipt before
 reporting success.
 
+[Choose how to use it](#ways-to-use-yodel) ·
 [Try the offline playground](#try-the-offline-playground) ·
 [Read the SDK guide](SDK.md) ·
 [See a tool integration](examples/protect.py)
@@ -66,6 +67,72 @@ approval Principal when p.total > $250 {
 Approval is good for one use within 30 minutes. A change to any bound field,
 including shipping, invalidates that approval. Even a fresh approval cannot
 override the $300 limit.
+
+## Ways to use YODEL
+
+You can adopt one piece at a time. The first three need no database or
+workflow engine. In v0.1 every option runs against synthetic providers.
+
+| You want to | Use | Start with |
+| --- | --- | --- |
+| Check an agent's proposed action before it runs | `yodel.authorize` in Python | [Check a proposal](#check-a-proposal-in-python) |
+| Make the same checks from another language | The `yodel-core` binary, JSON over stdin | [Call the evaluator](#call-the-evaluator-from-another-language) |
+| Review and test rule changes like code | `yodel check`, `diff` and `test` | [Gate rule changes](#gate-rule-changes-in-ci) |
+| Build a workflow with typed agents and handoffs | `Package`, `AgentSpec`, `Harness` and `Graph` | [SDK guide](SDK.md) and [accounting builder](packages/accounting.ap/builder.py) |
+| Keep tool credentials away from the model | The gateway's submit, approve, enforce and dispatch steps | [Tool integration](examples/protect.py) |
+| Survive crashes, lost replies and long waits | The PostgreSQL and Temporal host | [Durable workflows](#run-durable-workflows-on-postgresql-and-temporal) |
+| Find out why a decision was made | `yodel explain`, `inspect` and `replay` | [Offline playground](#try-the-offline-playground) |
+
+Run the examples below from the repository root after `make bootstrap`.
+
+### Check a proposal in Python
+
+Keep your agent framework and ask YODEL for a verdict before each action. Your
+host builds the snapshot from facts it trusts. Never let the model write it.
+This example borrows a snapshot from the $250.01 headphone order.
+
+```sh
+PYTHONPATH=python .venv/bin/python - <<'PY'
+import yodel
+
+snapshot = yodel.Fixture("BUY03").run()["snapshots"][0]
+decision = yodel.authorize("shopping", snapshot)
+print(decision["verdict"], decision["reasons"])
+PY
+```
+
+It prints `NEEDS_APPROVAL` and the rule responsible. The first argument names a
+package under `packages/`, so add your own policy there. `authorize` decides but
+never sends anything, so your host must enforce the verdict. Use `yodel.verify`
+to check a provider's receipt against the goal afterwards.
+
+### Call the evaluator from another language
+
+The Python functions call a Rust binary that reads one JSON request per line
+and writes one JSON response per line. Any language that can start a process
+can do the same. This request returns the truth table for combining facts that
+may be unknown, stale or in conflict.
+
+```sh
+echo '{"op":"truth"}' | target/release/yodel-core
+```
+
+The [airline benchmark client](benchmarks/airline/bench/arms/native.py) shows
+how to compile a policy and keep one process open for many decisions.
+
+### Gate rule changes in CI
+
+These commands need no network. Each exits with an error if a policy doesn't
+compile or a case no longer behaves as expected.
+
+```sh
+yodel check shopping
+yodel test --case BUY03
+```
+
+`yodel diff` lists what changed in the compiled rules and sets `reviewRequired`.
+It ignores comments and formatting. It reports changes without failing, so have
+your CI job read that field. See [Author and diagnose](#author-and-diagnose).
 
 ## Try the offline playground
 
@@ -360,9 +427,9 @@ restarts and coordinating dependent commits and releases.
 
 ## Verification and release
 
-Run the unit suites on any supported platform after `make bootstrap`. On
-macOS, set `TMPDIR=/private/tmp` if the default temporary directory is
-rejected.
+Run the unit suites on any supported platform after `make bootstrap`. On macOS,
+`make` swaps the default temporary directory for `/private/tmp`, because
+symlinked paths are rejected.
 
 ```sh
 make test
@@ -378,9 +445,10 @@ The release gate builds the checksummed archive and wheel, installs them into
 a fresh directory, rebuilds the core independently and runs the full case
 matrix in both the offline and durable profiles. It also replays recorded
 decisions in both directions against the previous compatible revision, so it
-needs a full Git clone. The gate runs on Linux x86-64 with PostgreSQL 14 or
-newer and Temporal CLI 1.6.2. CI runs the functional gate on every pull
-request and push to `main`.
+needs a full Git clone. The gate runs on Linux x86-64 and on macOS with Apple
+silicon, using the pinned PostgreSQL and Temporal CLI that `make release-cache`
+downloads. Each platform qualifies its own archive. CI runs the functional gate
+on Linux for every pull request and push to `main`.
 
 ```sh
 make release-cache
