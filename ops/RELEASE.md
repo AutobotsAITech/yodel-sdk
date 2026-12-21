@@ -7,7 +7,7 @@ accounting permission, cloud credentials or model access. A tag grants no author
 ## Build and install
 
 Use a clean, full Git checkout on Linux x86-64. Pin the compiler, interpreter and
-dependencies below. Keep the workspace private. Fetch dependencies once on the
+dependencies below. Build on a machine you control. Fetch dependencies once on the
 build machine, then build offline.
 
 ```sh
@@ -272,13 +272,11 @@ AP remains sandbox-only. There is no activation switch in this distribution.
 
 ## Ownership and support
 
-The AutobotsAITech repository owners maintain the distribution. Report
-vulnerabilities privately to the repository administrators using GitHub
-private vulnerability reporting where enabled or an established private
-organization channel. Include affected versions and a redacted reproduction.
-Keep credentials and customer records out of issues, logs and fixtures.
-See the [license notice](../LICENSE) before sharing. Retain third-party
-notices and complete a dependency and redistribution review before publication.
+YODEL is licensed under the [Apache License 2.0](../LICENSE). Redistributions
+must keep the [NOTICE](../NOTICE) file and the third-party notices of bundled
+dependencies. Report vulnerabilities privately as described in the
+[security policy](../SECURITY.md), never in a public issue. Keep credentials
+and customer records out of issues, logs and fixtures.
 
 Announce deprecations in the release notes with the affected versions, a
 migration path and a tested rollback. Preserve old readers and workers until

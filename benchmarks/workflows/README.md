@@ -6,8 +6,7 @@ where both programs built, Python passed all seven and YODEL passed six.
 One YODEL program omitted the required `wait` command. We observed no
 receipt mismatches or unsafe writes in either arm.
 
-This is the practical A versus C comparison from the
-research proposal
+This is a practical comparison of two arms, A and C,
 as of 2026-12-20. A is native YODEL. C is Sonnet writing ordinary Python
 with a small, data-only host interface. The comparison includes the runtime
 support and starter material each language receives. The primary syntax

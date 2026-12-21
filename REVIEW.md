@@ -1,6 +1,6 @@
 # Review of v0.1 through v0.3
 
-This branch starts at 6974e43, which contains only a README. The review covers the
+This review covers the
 compiler and IR, the SDK and CLI boundary, authorization and evidence, provider truth,
 replay, test automation and dependency pins.
 
@@ -19,7 +19,7 @@ replay, test automation and dependency pins.
 
 ## Evidence and boundaries
 
-The release plan assigns 7, 18 and 2 case IDs to these three versions. The full
+These three versions own 7, 18 and 2 case IDs. The full
 160-ID ownership index lives in `playground/owners.json`. The CLI lists the scripted
 early public examples and canonical fault regressions. Later versions own the
 remaining workflow variants, durable qualification, live provider attestations,
@@ -66,7 +66,7 @@ migrations or background services to undo.
 
 # Review of v0.4 and v0.5
 
-These additions build on df4b08e. The offline Rust evaluator checks the
+These additions build on the v0.3 offline release. The offline Rust evaluator checks the
 selected offer and proof. The host controls command replay, exact approval,
 reservation, admission, transport and settlement. Only the sandbox supplies
 synthetic catalog and time inputs. Callers send identifiers and expected
@@ -114,8 +114,8 @@ meter entries, evidence, audit and pending claims, and restore a verified
 backup into a separate cluster before switching readers. Do not release an
 uncertain claim or reconstruct a sender from a backup. Use the original
 operation for authorized reconciliation. The additive migration can be
-reapplied. The v0.3 offline reader has no dependency on it. Rebuild df4b08e
-to return to offline-only execution.
+reapplied. The v0.3 offline reader has no dependency on it. Rebuild the v0.3
+release to return to offline-only execution.
 
 ## v1.0 release review
 
@@ -145,6 +145,6 @@ Review against the [operator runbook](ops/RELEASE.md).
   uncertain exposure through escalation. The stop drill also exercises an
   admission that wins the lock first and loses handoff to the stop.
 * **Scope.** The isolated development server has no production persistence
-  or external provider guarantees. The private license notice grants no
-  redistribution rights. Independent review, signed evidence, full load and
-  real sandbox qualification remain release-lab responsibilities.
+  or external provider guarantees. Independent review, signed evidence, full
+  load and real sandbox qualification are outside the automated gates in
+  this repository.

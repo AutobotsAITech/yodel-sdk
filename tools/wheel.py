@@ -55,7 +55,7 @@ def assemble(folder, tracked):
                 add(str(p.relative_to("python")), y.read(y.ROOT, key))
             elif key == "python/cli.py":
                 add("yodel/cli.py", y.read(y.ROOT, key))
-            elif key in {"SDK.md", "ops/RELEASE.md", "LICENSE"} or (
+            elif key in {"SDK.md", "ops/RELEASE.md", "LICENSE", "NOTICE"} or (
                 p.parts
                 and p.parts[0]
                 in {
@@ -84,11 +84,12 @@ def assemble(folder, tracked):
             ):
                 add("yodel/_assets/" + key, y.read(y.ROOT, key))
         add(info + "LICENSE", y.read(y.ROOT, "LICENSE"))
+        add(info + "NOTICE", y.read(y.ROOT, "NOTICE"))
         add("yodel/py.typed", b"")
         add("yodel/_assets/target/release/yodel-core", y.CORE.read_bytes(), 0o755)
         add(
             info + "METADATA",
-            f"Metadata-Version: 2.1\nName: yodel-sdk\nVersion: {y.__version__}\nRequires-Python: >=3.12\n".encode(),
+            f"Metadata-Version: 2.1\nName: yodel-sdk\nVersion: {y.__version__}\nLicense: Apache-2.0\nRequires-Python: >=3.12\n".encode(),
         )
         add(
             info + "WHEEL",

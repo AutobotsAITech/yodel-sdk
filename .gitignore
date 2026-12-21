@@ -12,3 +12,6 @@ skills-lock.json
 
 # IDE files
 .idea/
+
+# Unpublished paper drafts
+paper/

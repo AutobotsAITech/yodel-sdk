@@ -1,6 +1,6 @@
 # Compiled Policy versus Prompted Policy for Tool-Using Agents: An Empirical Evaluation of YODEL
 
-*Draft research report, 20 December 2026. All data are synthetic. Every number below comes from an artifact listed in Appendix A.*
+*Draft research report, 20 December 2026. All data are synthetic. Every number below comes from a run produced by the commands in Section 8. Run outputs are not committed.*
 
 ## Abstract
 
@@ -570,7 +570,7 @@ On p95 latency per worker turn with Haiku 4.5, YODEL was 5.6 s faster than promp
 
 ## 8. Reproducibility
 
-The code is on `main` in commits `cfd11f5`, `496ef6a` and `e856318`, which adds the `--model` flag for the injection suite. Each run freezes a manifest pinning code hashes, model settings, budgets and world digests.
+All benchmark code is in this repository, including the `--model` flag for the injection suite. Each run freezes a manifest pinning code hashes, model settings, budgets and world digests.
 
 ```sh
 cd benchmarks/airline
@@ -586,40 +586,3 @@ python3.12 -I benchmarks/taubench/compare.py --tau <clone> <dir>:prompt <dir>:yo
 ```
 
 macOS python.org builds need `SSL_CERT_FILE=/etc/ssl/cert.pem`.
-
----
-
-## Appendix A. Artifacts
-
-Run outputs are not committed.
-
-| Study | Location |
-|---|---|
-| RQ1, 10-world run | `benchmarks/airline/runs/prompt-smoke10-20261220/` |
-| RQ2, model sweep | `/tmp/yodel-sweep/airline/runs/{haiku55,sonnet55,opus55,sonnet55-w1}/` |
-| RQ3, adversarial planner | `benchmarks/airline/runs/adversarial-20261220/` |
-| RQ4, injection | `benchmarks/airline/runs/injection-20261220/`; for the 5.5 models, `injection-{sonnet55,opus55}.log` (impersonation and exfiltration) and `injection-{sonnet55,opus55}-rest/` (the other three channels) |
-| RQ5, mutation and differential | `benchmarks/airline/runs/{mutation,differential}-20261220/` |
-| RQ6, faults | `benchmarks/airline/runs/faults-20261220/` |
-| RQ6, crashes | `artifacts/durability-20261220/` |
-| RQ7, over-blocking | `benchmarks/airline/runs/overblocking-20261220/` |
-| RQ8, authoring | `/tmp/yodel-rules/{authoring-run,authoring-run-defs,prose-runs}/` |
-| RQ9, τ-bench | `benchmarks/taubench/runs/{retail-20261220,retail-prompt-r2,retail-prompt-r3,retail-yodel-readable}/` |
-
-The `/tmp` folders should be copied somewhere permanent before publication.
-
-## Appendix B. Paid API spend
-
-| Study | Spend |
-|---|---:|
-| Prompt-only smoke run (1 world) | $4.55 |
-| RQ1, 10-world run | $55.34 |
-| RQ4, injection with Haiku 4.5 (plus a ≈$0.90 pilot) | $14.45 |
-| RQ4, injection with Sonnet and Opus 5.5 (≈$17 for the first, stopped run; $10.50 to finish) | ≈$27.50 |
-| RQ2, model sweep (including probes) | $25.75 |
-| RQ8, authoring chains | $2.24 |
-| RQ8, prose live runs | $34.52 |
-| RQ9, τ-bench (5 runs and a smoke test) | $19.54 |
-| **Total** | **≈$184** |
-
-The evaluation campaign (RQ2, RQ4, RQ8 and RQ9) accounts for ≈$124 of this, against a $230 cap. The free studies (RQ3, RQ5, RQ6, RQ7) used controlled mode or local processes only.

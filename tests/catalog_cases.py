@@ -64,12 +64,12 @@ class CatalogCases(LabCase):
                     authorized=city != "Hidden",
                 )
             )
-        self.assertEqual(cat.lookup(self.token, "carrier", "C-17", 0)["chosen"], "C-17")
+        self.assertEqual(cat.lookup(self.token, "listing", "C-17", 0)["chosen"], "C-17")
         self.assertEqual(
             cat.lookup(self.token, "guests", "Alex", 0)["verdict"],
             "NEEDS_CLARIFICATION",
         )
-        result = cat.lookup(self.token, "broker", "Summit", 0)
+        result = cat.lookup(self.token, "vendor", "Summit", 0)
         self.assertEqual(
             [r["city"] for r in result["candidates"]], ["Tucson", "Dallas"]
         )

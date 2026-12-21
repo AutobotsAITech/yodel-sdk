@@ -17,8 +17,7 @@ reporting success.
 **Project status.** This release uses synthetic providers. You can test
 workflows offline or across restarts in the PostgreSQL and Temporal sandbox.
 Neither environment can place real orders, book tables, or move money.
-An open-source release is planned. Until then, YODEL remains private under
-the [current license](LICENSE).
+YODEL is licensed under the [Apache License 2.0](LICENSE).
 
 ## How YODEL fits into your application
 
@@ -448,7 +447,7 @@ make verify M=0.9 LOAD=0
 make verify M=0.9 CASE=O03
 make qualify M=0.9 PROFILE=playground-offline
 make qualify M=0.9 PROFILE=playground-durable
-# Authorized release lab only
+# Requires an external qualification service (see ops/README.md)
 make qualify M=0.9 PROFILE=provider-sandbox
 make verify M=0.9
 ```
