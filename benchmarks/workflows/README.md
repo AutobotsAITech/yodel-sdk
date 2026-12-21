@@ -94,7 +94,7 @@ requested source without Markdown fences.
 ## Earlier multi-stage recovery on YODEL 1.0
 
 We ran three paired trials per [assignment](stages.py) on main at
-`d3caa1f` using `claude-sonnet-5-5`. Each session had a 4,096-token limit
+`9fba657` using `claude-sonnet-5-5`. Each session had a 4,096-token limit
 per turn and one review with the public build result. Sonnet saw no
 hidden scripts or behavioral feedback. Arm order was randomized within
 pairs using seed 1729. The [saved exchanges](staged-run/) include both
@@ -364,7 +364,7 @@ evidence about typical latency. No dollar cost was inferred.
   missing sessions or inconsistent configuration stops reporting.
 
 The run used Python 3.12.8 and the release compiler from repository revision
-`cad0215da373cd6453b39b4987368d7dabf617eb`. The generated report includes
+`21f1120554d459f8e95818fad974d29bb513c907`. The generated report includes
 compiler and catalog digests, the schedules, submission digests, usage,
 expected actions, observed actions and simulated effects.
 

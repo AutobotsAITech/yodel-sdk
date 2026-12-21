@@ -4,7 +4,7 @@
 
 Start on a clean commit and keep it unchanged until the run finishes. Use an
 isolated machine with PostgreSQL server and client binaries, Temporal CLI 1.6.2,
-Git history including `c2d3c9a`, the pinned Python and Rust toolchains and the
+Git history including `3dc103b`, the pinned Python and Rust toolchains and the
 dependency cache populated by `make bootstrap`. Allow several hours for
 `make verify M=0.9`. Use `LOAD=0` for a cumulative diagnostic, or `CASE=O02`
 to investigate one case. Run only one qualification at a time per checkout.

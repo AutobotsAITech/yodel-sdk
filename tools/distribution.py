@@ -20,7 +20,7 @@ import wheel
 OUT = y.ROOT / "artifacts"
 DIST = OUT / "dist"
 ARCHIVE = DIST / f"yodel-{y.__version__}-linux-x86_64.tar.gz"
-PRIOR = "f7ff4584bba83d408ea681268a163f428a636891"
+PRIOR = "d62b0df2fb4a0e858495ffc707abb505f5991655"
 PACKAGES = ("dinner", "shopping", "returns", "inquiry", "accounting.ap", "refund")
 
 
