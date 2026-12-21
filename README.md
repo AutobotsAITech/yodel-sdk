@@ -1,38 +1,43 @@
 # YODEL
 
-YODEL is a domain-specific language (DSL) and runtime for controlling how AI
-agents use tools. In a `.yodel` file, you define the goal, which actions an
-agent may take, when it needs approval, and what evidence proves success.
+YODEL is a Python SDK and runtime for building autonomous AI assistants that
+use tools on a user's behalf. You define what the assistant can do on its own,
+when it must ask for approval, and what evidence proves it finished the job.
 
-For example, a shopping agent can choose headphones, but the buyer sets the
-spending limit. YODEL checks the proposed order against that limit before
-checkout and checks the merchant's receipt before marking the purchase complete.
+Suppose a buyer says, “Find me noise-canceling headphones. Spend up to $300
+including shipping, and ask me first above $250.” The assistant can compare
+offers and choose a pair. YODEL checks the total before checkout, requires
+approval for a $250.01 order, and checks the merchant's receipt before
+reporting success.
 
-This repository includes a Rust compiler and evaluator, a [Python SDK](SDK.md),
-and an offline playground. A separate sandbox uses PostgreSQL and Temporal to
-test workflows across restarts. **All examples use synthetic data and providers.**
-They cannot place real orders, book tables, or move money.
+[Try the offline playground](#try-the-offline-playground) ·
+[Read the SDK guide](SDK.md) ·
+[See a tool integration](examples/protect.py)
 
-Start with [restaurant reservations](examples/dinner), [online shopping](examples/shopping)
-and [purchase returns](examples/returns). The [v1.0 release guide](ops/RELEASE.md)
-covers the checksummed Linux archive, offline install, PostgreSQL and Temporal
-profile, release decisions, security reporting and rollback. Run
-`make time-travel` after setup for the fast outage and hold drill.
-[Performance tasks](ops/RELEASE.md#regular-ci-and-manual-performance-tasks)
-are manual.
+**Project status.** This release uses synthetic providers. You can test
+workflows offline or across restarts in the PostgreSQL and Temporal sandbox.
+Neither environment can place real orders, book tables, or move money.
+An open-source release is planned. Until then, YODEL remains private under
+the [current license](LICENSE).
 
-## Why use a DSL to manage agents?
+## How YODEL fits into your application
 
-“Spend up to $300 and ask me first above $250” sounds simple. What happens
-if shipping changes after approval? If the order goes through but the reply
-gets lost, should the agent try again? With these rules only in a prompt,
-every tool call depends on the model interpreting them correctly.
-
-YODEL separates the agent's proposal from the decision to act. The agent can
-use judgment to select an offer. The host checks the proposal against compiled
-rules, and only the trusted gateway can send the request. Keeping those rules
-in a file lets you review a policy change in Git, test boundary cases, and
-replay a decision against the same inputs.
+1. **Define the workflow in Python.** Use the SDK to describe agents, their
+   inputs and outputs, and how work passes between them. The
+   [invoice reconciliation example](packages/accounting.ap/builder.py) shows
+   how two agents can investigate an invoice without permission to pay it.
+2. **Write the rules in a `.yodel` file.** Use YODEL's policy language to
+   specify allowed actions, budgets, approval conditions, and evidence for
+   each goal. You can review rule changes in Git and test the compiled
+   policy independently of the model.
+3. **Check each proposed tool call.** The assistant proposes an action. Your
+   host uses YODEL's Rust evaluator to check the proposal against the compiled
+   policy and current facts. Only the trusted gateway can send the request.
+   Keep tool credentials there so the assistant can't bypass the checks.
+4. **Verify the outcome.** The host checks evidence from the provider against
+   the goal's success criteria. If a booking reply gets lost, the
+   [reservation workflow](examples/dinner) looks up the original reservation
+   instead of booking a second table.
 
 ### One purchase, two price thresholds
 
@@ -99,11 +104,22 @@ Compare the [shopping scenarios](examples/shopping/README.md) with the same rule
 | `yodel demo shopping --case BUY03 --variant decline` | $250.01 | The buyer declines and no request is sent |
 | `yodel explain --fixture BUY02 --variant above` | $300.01 | The offer fails the hard limit |
 
-## Airline disruption benchmark
+### Test the approval rule in Python
 
-The [airline benchmark](benchmarks/airline/README.md) compares native YODEL
-policies with an independent Python worker on the same simulated disruptions.
-Run a controlled smoke test offline or opt in to budgeted Claude planning.
+What if the buyer declines the $250.01 order? Run this test from the
+repository root after `make bootstrap`. It checks that YODEL asks for
+approval, denies checkout, and sends no request to the merchant.
+
+```sh
+PYTHONPATH=python .venv/bin/python - <<'PY'
+from yodel import Fixture
+
+run = Fixture("BUY03", variant="decline").run()
+assert run["events"][0]["decision"]["verdict"] == "NEEDS_APPROVAL"
+assert run["events"][-1]["decision"]["verdict"] == "DENY"
+assert run["adapter"] == []
+PY
+```
 
 ## More examples
 
@@ -219,7 +235,50 @@ Restore ACHIEVED there. The diagnostic suite checks that each broken variant fai
 fixture changes and update the corresponding file hash in `playground/registry.lock`.
 Program and lock hashes cover different data. Preserve the canonical fixture attachment unchanged.
 
-## Workflow authoring benchmark
+## Benchmarks
+
+### Evaluation report
+
+The draft [evaluation report](benchmarks/REPORT.md) compares three ways to
+build the same tool-using agent. A prompt-only agent holds the tools and reads
+the rules as prose. In the other two arms the model only proposes a plan, and
+either hand-written Python or a compiled YODEL policy decides what runs. Ten
+studies cover ordinary workloads, model capability, a hostile planner, prompt
+injection, mutation and differential testing, faults and process crashes,
+over-blocking, LLM-authored rule changes and the τ-bench retail domain. All
+data are synthetic.
+
+- With Claude Haiku 4.5, YODEL verified 96.7% of 830 objectives against
+  63.4% for prompt-only, with no unauthorized actions or false success reports.
+- Prompt-only agents on Claude Sonnet 5.5 and Opus 5.5 closed that gap with no
+  violations, but made about 12 times more model calls at about 6 times the cost.
+- A hostile planner caused 0 unsafe effects in the Python and YODEL arms
+  across 9 attack strategies and 2,760 cases each.
+- 200 SIGKILLs of the durable gateway produced no duplicate calls or effects.
+- On τ-bench retail, YODEL neither helped nor hurt task success (76 vs 74 of
+  115 tasks).
+
+Hand-written Python with the same split between planner and executor matched
+YODEL's safety in every study except approval revocation. The report also
+covers mutation-testing gaps, threats to validity, reproduction commands and
+API spend.
+
+### Airline disruption benchmark
+
+The [airline benchmark](benchmarks/airline/README.md) runs YODEL, an
+independent Python worker and a prompt-only Claude agent on the same simulated
+disruptions, scored by one evaluator. Run a controlled smoke test offline or
+opt in to budgeted Claude planning. `--model` selects Haiku 4.5 (the default),
+Haiku 5.5, Sonnet 5.5 or Opus 5.5. The study scripts for adversarial planners,
+injection, mutation, differential testing, faults, over-blocking and rule
+authoring live in the same directory. The controlled studies make no API calls.
+
+[`kill_random.py`](benchmarks/durability/kill_random.py) crashes the durable
+gateway on a disposable PostgreSQL and checks the provider's record for
+duplicates. The [τ-bench retail port](benchmarks/taubench/run.py) needs a
+separate τ-bench clone and paid API access.
+
+### Workflow authoring benchmark
 
 Run `make benchmark-concurrent` after bootstrap to replay Claude Sonnet's
 concurrent workflows offline, or `make benchmark` to include prior batches.
@@ -228,6 +287,12 @@ and Python on matching receipts to overlapping writes, recovering after
 restarts and coordinating dependent commits and releases.
 
 ## Verification
+
+The [v1.0 release guide](ops/RELEASE.md) covers the checksummed Linux archive,
+offline install, PostgreSQL and Temporal profile, release decisions, security
+reporting and rollback. Run `make time-travel` after setup for the fast outage
+and hold drill. [Performance tasks](ops/RELEASE.md#regular-ci-and-manual-performance-tasks)
+are manual.
 
 ```sh
 make test
