@@ -570,7 +570,7 @@ On p95 latency per worker turn with Haiku 4.5, YODEL was 5.6 s faster than promp
 
 ## 8. Reproducibility
 
-The code is on `main` in commits `cfd11f5` and `496ef6a`. The `--model` flag for the injection suite is not yet committed. Each run freezes a manifest pinning code hashes, model settings, budgets and world digests.
+The code is on `main` in commits `cfd11f5`, `496ef6a` and `e856318`, which adds the `--model` flag for the injection suite. Each run freezes a manifest pinning code hashes, model settings, budgets and world digests.
 
 ```sh
 cd benchmarks/airline
