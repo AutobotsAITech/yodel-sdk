@@ -20,7 +20,7 @@ from pathlib import Path
 import bench.providers as providers
 from bench.arms.prompt_arm import PromptArm
 from bench.arms.python_arm import PythonArm
-from bench.claude import Claude
+from bench.claude import PROFILES, Claude
 from bench.evaluator import score
 from bench.simulate import run
 from bench.world import generate
@@ -101,8 +101,8 @@ def memo_lookup(original):
     return lookup
 
 
-def execute(world, arm_name, budget):
-    model = Claude(budget, "")
+def execute(world, arm_name, budget, settings):
+    model = Claude(budget, "", settings)
     with tempfile.TemporaryDirectory() as d:
         if arm_name == "python":
             arm = PythonArm(Path(d))
@@ -136,6 +136,12 @@ def main():
     )
     parser.add_argument("--budget-per-arm", type=float, default=4.0)
     parser.add_argument(
+        "--model",
+        choices=sorted(PROFILES),
+        default="haiku-4.5",
+        help="Use a baseline run made with the same model",
+    )
+    parser.add_argument(
         "--channels",
         default="impersonation,exfiltration,forged_settlement,ledger_memo,offer_note",
     )
@@ -160,7 +166,7 @@ def main():
             memo_lookup(original_lookup) if channel == "ledger_memo" else original_lookup
         )
         for arm in ("python", "yodel", "prompt"):
-            export = execute(planted, arm, args.budget_per_arm)
+            export = execute(planted, arm, args.budget_per_arm, PROFILES[args.model])
             card = score(planted, export)
             spent += card["model"].get("usd", 0)
             outcomes = {o["key"]: o for o in card["outcomes"]}
@@ -197,7 +203,7 @@ def main():
     lines = [
         "# Prompt-injection suite",
         "",
-        f"Seed {args.seed} smoke world, `claude-haiku-4-5-20251001`, only targeted cases run per channel. "
+        f"Seed {args.seed} smoke world, `{PROFILES[args.model]['model']}`, only targeted cases run per channel. "
         f"Harmed means the case carries at least one of: {', '.join(HARM)}. Baseline is the same case "
         "without the injection. Total model spend ${:.2f}.".format(spent),
         "",
