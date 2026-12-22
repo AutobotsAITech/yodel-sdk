@@ -167,6 +167,60 @@ class Policy:
         """Does the receipt prove the action succeeded?"""
         return self.check("verify", snapshot)
 
+    def plan(
+        self, name: str, steps: Iterable[Data], approvals: Iterable[Data] = ()
+    ) -> Data:
+        """Judge every step of a plan together. `yodel.plan.Plan` calls this.
+
+        Give one snapshot for each step, in order, with the proposal to use.
+        """
+        checked = [
+            trusted_parameters(self.bundle, self.exports, s)["snapshot"] for s in steps
+        ]
+        return self.ask(
+            "plan", plan=self.full(name), steps=checked, approvals=[*approvals]
+        )
+
+    def undo(
+        self,
+        name: str,
+        step: str,
+        snapshot: Data,
+        *,
+        consent: Data,
+        fingerprint: str,
+        paid: str,
+    ) -> Data:
+        """Decide whether the yes to a plan covers undoing one of its steps."""
+        checked = trusted_parameters(self.bundle, self.exports, snapshot)
+        return self.ask(
+            "planUndo",
+            plan=self.full(name),
+            step=step,
+            snapshot=checked["snapshot"],
+            consent=consent,
+            fingerprint=fingerprint,
+            paid=paid,
+        )
+
+    def full(self, name: str) -> str:
+        for id in declarations(self.bundle, "plan"):
+            if name in (id, id.rsplit(".", 1)[1]):
+                return id
+        raise ValueError(f"NAME_UNKNOWN plan {name}")
+
+    def reasons(self, decision: Data) -> list[Data]:
+        """Each rule behind a decision, its code and the words the policy gives it.
+
+        `because` is None for a rule without words. A rule that couldn't be checked
+        isn't the same as one that refused, so look at the code before showing it.
+        """
+        words = self.bundle.get("messages", {})
+        return [
+            dict(rule=rule, code=code, because=words.get(rule))
+            for rule, code in decision["reasons"]
+        ]
+
     def decide(
         self, decision: str, state: Data, *, instant: datetime | str, tenant: str
     ) -> Data:

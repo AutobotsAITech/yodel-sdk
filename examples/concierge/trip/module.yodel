@@ -1,0 +1,175 @@
+language 2.0
+import trip.core
+
+const PassportMargin = 180d
+const AskAbove = $150
+const MostSpent = $3000
+
+function added(base: USD, fees: USD, total: USD) { base >= $0 and fees >= $0 and base + fees == total }
+
+function leg(f: Fare, t: Request) {
+    f.day == t.depart and f.origin == t.origin and f.destination == t.destination
+        or f.day == t.back and f.origin == t.destination and f.destination == t.origin
+}
+
+policy HouseRules {
+    invariant settled: history.clear because "An earlier booking for this trip is still unsettled."
+    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 }
+}
+
+goal BookTrip for t: Request {
+    subject t.trip
+    apply HouseRules
+    allow Look
+    allow Lookup
+    allow BookFlight as f {
+        let cash = Wallet(t.traveler).remaining
+        let passport = Profile(t.traveler).expires
+        require sameTrip: f.trip == t.trip because "It was offered for another trip."
+        require rightLeg: leg(f, t)
+            because "It isn't the flight there or the flight back on your dates."
+        require seatsAll: f.travelers == t.travelers because "It doesn't seat everyone."
+        require addsUp: added(f.base, f.fees, f.total) because "The price doesn't add up."
+        require withinLimit: f.total <= t.limit because "It costs more than you said to spend."
+        require budgetKnown: fresh(Wallet(t.traveler), 10m)
+            because "The household budget is out of date."
+        require affordable: f.total <= cash
+            because "There isn't enough left in the household budget."
+        require passportValid: passport >= f.arrives + PassportMargin when f.international
+            because "Your passport expires within six months of this trip."
+        require notLeft: f.departs > context.businessInstant because "It has already left."
+        prefer f.stops == 0
+        prefer f.refundable
+        budget { spend: MostSpent }
+    }
+    allow BookStay as r {
+        let cash = Wallet(t.traveler).remaining
+        require sameTrip: r.trip == t.trip because "It was offered for another trip."
+        require rightCity: r.city == t.destination because "It's in another city."
+        require rightNights: r.checkIn == t.depart and r.checkOut == t.back
+            because "It's for other nights."
+        require sleepsAll: r.sleeps >= t.travelers because "It doesn't sleep everyone."
+        require addsUp: added(r.base, r.fees, r.total) because "The price doesn't add up."
+        require withinLimit: r.total <= t.limit because "It costs more than you said to spend."
+        require budgetKnown: fresh(Wallet(t.traveler), 10m)
+            because "The household budget is out of date."
+        require affordable: r.total <= cash
+            because "There isn't enough left in the household budget."
+        prefer r.refundable
+        prefer r.rating >= 4.0
+        budget { spend: MostSpent }
+    }
+    // Taking back part of a trip. The plan below says when that needs asking.
+    allow CancelFlight as c {
+        require sameTrip: c.trip == t.trip because "It's about another trip."
+        require addsUp: added(c.refund, c.fee, c.paid) because "The refund doesn't add up."
+        require inTime: context.businessInstant < c.until because "The time to cancel has passed."
+    }
+    allow CancelStay as c {
+        require sameTrip: c.trip == t.trip because "It's about another trip."
+        require addsUp: added(c.refund, c.fee, c.paid) because "The refund doesn't add up."
+        require inTime: context.businessInstant < c.until because "The time to cancel has passed."
+    }
+    confirm history.verified
+}
+
+// One yes covers the trip. If part of it falls through, the rest is cancelled, and
+// that asks again only if it would cost more than the customer accepted.
+plan WholeTrip for t: Request {
+    step out: BookFlight undo CancelFlight
+    step back: BookFlight undo CancelFlight
+    step stay: BookStay undo CancelStay
+    budget { spend: t.limit }
+    approval Traveler { expires 30m }
+    undo within t.undoLimit
+}
+
+strategy Steps for BookTrip { graph Errands }
+
+fact Fares for trip: EntityRef<Trip> returns Fare from Airline
+fact Rooms for trip: EntityRef<Trip> returns Room from Hotels
+fact Profile for person: EntityRef<Person> returns Passport from Documents
+fact Terms for trip: EntityRef<Trip> returns Reversal from Merchants
+fact Wallet for person: EntityRef<Person> returns Money from Household
+
+claim OneFlight(trip: EntityRef<Trip>, day: Date) { suppress 48h }
+claim OneStay(trip: EntityRef<Trip>) { suppress 48h }
+claim OneCancel(trip: EntityRef<Trip>, booking: Text) { suppress 48h }
+
+// A yes to these terms outlives a change to an unrelated rule.
+contract FareTerms version 1 for f: Fare {
+    f.id f.flight f.origin f.destination f.departs f.arrives f.travelers f.refundable f.total
+}
+contract RoomTerms version 1 for r: Room {
+    r.id r.hotel r.city r.checkIn r.checkOut r.sleeps r.refundable r.total
+}
+
+action BookFlight for f: Fare observes b: Booking {
+    authority Act
+    require fareKnown: fresh(Fares(f.trip), 10m) because "The fare is out of date."
+    approval Traveler when f.total > AskAbove or not f.refundable {
+        bind contract FareTerms
+        expires 30m uses 1
+    }
+    acquire OneFlight(f.trip, f.day)
+    confirm Ticketed(f, b)
+}
+
+action BookStay for r: Room observes b: Booking {
+    authority Act
+    require rateKnown: fresh(Rooms(r.trip), 30m) because "The room rate is out of date."
+    approval Traveler when r.total > AskAbove or not r.refundable {
+        bind contract RoomTerms
+        expires 2h uses 1
+    }
+    acquire OneStay(r.trip)
+    confirm Reserved(r, b)
+}
+
+action CancelFlight for c: Reversal observes r: Credit {
+    authority Act
+    require termsKnown: fresh(Terms(c.trip), 15m) because "The refund terms are out of date."
+    approval Traveler { bind all expires 1h uses 1 }
+    acquire OneCancel(c.trip, c.booking)
+    confirm Refunded(c, r)
+}
+
+action CancelStay for c: Reversal observes r: Credit {
+    authority Act
+    require termsKnown: fresh(Terms(c.trip), 15m) because "The refund terms are out of date."
+    approval Traveler { bind all expires 1h uses 1 }
+    acquire OneCancel(c.trip, c.booking)
+    confirm Refunded(c, r)
+}
+
+evidence Ticketed for f: Fare observes b: Booking {
+    issuer Bookings
+    require b.trip == f.trip and b.offer == f.id
+    confirm b.confirmed and b.charged == f.total
+}
+evidence Reserved for r: Room observes b: Booking {
+    issuer Bookings
+    require b.trip == r.trip and b.offer == r.id
+    confirm b.confirmed and b.charged == r.total
+}
+// The airline saying yes isn't a refund. The money has to arrive.
+evidence Refunded for c: Reversal observes r: Credit {
+    issuer Payments
+    require r.trip == c.trip and r.booking == c.booking
+    confirm r.posted and r.net == c.refund
+}
+
+// What to do about news of a booked flight. `slack` is how long it can be late
+// before something that depends on it is missed.
+decision Disruption for s: FlightStatus returns Response {
+    when s.cancelled => Rebook
+    when s.slack <= s.delay => Rebook
+    when not s.cancelled and s.delay < s.slack and s.delay >= 30m => Tell
+    otherwise => Ignore
+}
+
+record Fare {
+    flight description "Airline and flight number" uses [approval, disclosure, model, policy]
+    total description "Price for everyone, with fees" unit "US dollars"
+    refundable description "The full price comes back if you cancel"
+}

@@ -10,6 +10,8 @@ algorithms in Python.
 * [Read a decision](#read-a-decision)
 * [Errors and warnings](#errors-and-warnings)
 * [Versions](#versions)
+* [Name rules and explain them](#name-rules-and-explain-them)
+* [Do several things or none](#do-several-things-or-none)
 * [Name conditions and values](#name-conditions-and-values)
 * [Decision tables](#decision-tables)
 * [Choose what an approval covers](#choose-what-an-approval-covers)
@@ -63,6 +65,7 @@ evidence Placed for p: Offer observes e: Order {
 | `fact` | A record the host looks up, who vouches for it and how to find the row |
 | `claim` | How long the same work can't be repeated |
 | `evidence` | What a receipt from one issuer has to show |
+| `plan` | Several actions agreed to with one answer, and what undoes each |
 | `strategy` | The workflow graph a goal runs on. Leave it out if you only need decisions |
 
 | Clause | Goes in | Meaning |
@@ -215,7 +218,8 @@ after the terms change, until the host removes it.
 
 `reasons` pairs each rule with a code. The rule is named after its place in the
 file. `orders.BuyItem.allow.1.require.2` is the second requirement of the first
-`allow` in `BuyItem`.
+`allow` in `BuyItem`. [Give a rule a name](#name-rules-and-explain-them) if you refer
+to it elsewhere, because its place changes when you add another above it.
 
 ## Errors and warnings
 
@@ -240,6 +244,8 @@ under `checks`, and `yodel check --strict` fails on them.
 | `APPROVAL_NEVER_ASKED` | The requirements already refuse everything that needs this approval |
 | `NOT_FRESH` | A write never checks the age of what it relies on |
 | `UNUSED` | Nothing uses this declaration |
+| `UNEXPLAINED` | Another rule has `because`, and this one that can refuse doesn't |
+| `UNNAMED` | Another rule has `because`, and this one's ID depends on its place |
 
 [Decision tables](#decision-tables) have checks of their own.
 
@@ -421,6 +427,105 @@ they use `bind contract`.
 
 `exports.json` has its own version, such as `1.0` or `2.3.1`. Only `module`,
 `version` and `records` are required. After you change the file, run `yodel lock`.
+
+## Name rules and explain them
+
+A name and a reason are both optional, and either works alone:
+
+```text
+allow PlaceOrder as p {
+    require withinLimit: p.total <= $300 because "It costs more than you said to spend."
+}
+```
+
+| Part | Effect |
+| --- | --- |
+| `withinLimit:` | The rule's ID is `orders.BuyItem.PlaceOrder.withinLimit`, wherever it stands |
+| `because "..."` | What to tell a customer. It goes last, after any `when` |
+
+Both work on `require`, `invariant`, `prefer`, `confirm` and an action's `approval`, as
+in `approval large: Buyer when p.total > $100 because "It costs a lot." { ... }`. Inside
+an `allow`, the ID has the action's name. Anywhere else it has the block's.
+
+```python
+for reason in policy.reasons(decision):
+    print(reason["rule"], reason["code"], reason["because"])
+```
+
+The words are in the bundle under `messages`, outside the program, so better words don't
+void an approval. `yodel diff` lists them under Wording, and they need a review because
+customers read them. A name is part of the program. Adding or changing one changes the
+digest, so do it while few approvals are open.
+
+Once one rule has `because`, `yodel check --strict` asks for a name and words on every
+other `require` and `invariant` that can refuse an action.
+
+## Do several things or none
+
+A run makes one write, so a trip takes several. A `plan` lists them, the action that
+undoes each and what all of it may cost:
+
+```text
+plan WholeTrip for t: Request {
+    step out: BookFlight undo CancelFlight
+    step back: BookFlight undo CancelFlight
+    step stay: BookStay undo CancelStay
+    budget { spend: t.limit }
+    approval Traveler { expires 30m }
+    undo within t.undoLimit
+}
+```
+
+| Clause | Meaning |
+| --- | --- |
+| `step name: Action undo Other` | Both are actions of this module that write and that the goal allows. Only the last step can leave out `undo` |
+| `budget` | A limit on `spend` or `liability` for all the steps together |
+| `approval Role { expires ... }` | Who agrees to the plan. One yes covers each step on the terms that were shown |
+| `undo within` | What undoing may cost in all before it asks again. Without it, every undo asks |
+
+An undo costs what its manifest names under `liability`, as in
+`"amounts": {"liability": "fee"}`. Its action needs an `approval` from the same role
+without a `when`, which the plan's yes stands in for. `PLAN_UNASKED` refuses one that
+could go ahead without asking, because the limit wouldn't hold.
+
+The plan's yes never replaces a rule. Every step is evaluated again before it is sent,
+and one whose terms have changed asks by itself. Other roles are still asked.
+
+### Carry out a plan
+
+```python
+from yodel.plan import Plan, sets
+
+plan = Plan(policy, "WholeTrip", saved)
+picks = next(sets(offers, price, limit))     # a full set that fits, or StopIteration
+shown = plan.review(snapshots, losses)       # one snapshot for each step
+plan.agree(snapshots, losses, at=now)        # after a yes, with everything looked up again
+
+while todo := plan.next():                   # ("do" | "settle" | "undo", step)
+    ...
+```
+
+| Call | Use it to |
+| --- | --- |
+| `sets(options, cost, limit)` | Choose something for every step before buying anything for one |
+| `review(snapshots, losses)` | Judge the steps together. Each counts what those before it will spend. The one that would lose most if undone goes last |
+| `agree(...)` | Take a yes. The verdict is `ALLOW` only if the plan still has the terms that were shown |
+| `approvals(step)` | Get what the yes says about a step, for its snapshots |
+| `record(step, status)` | Say that a step is `STARTED`, then `DONE`, `FAILED` or `UNKNOWN`. An undo is `UNDOING`, then `UNDONE`, `KEPT` or `UNSURE` |
+| `undo(step, snapshot)` | See whether the yes covers an undo at this cost |
+| `stop()` | Start nothing new and undo what was done |
+
+Run each step and each undo as its own workflow. If one fails, `next` goes back through
+what was done. While an outcome is unknown it answers `settle` and nothing else, because
+undoing the rest could be a mistake. `result` is `DONE`, `UNDONE`, or `PARTLY` if
+something couldn't be taken back.
+
+An undo is a new request that can be refused, lost or cost money. A plan makes a
+half-finished job rare and visible. It can't make one impossible.
+
+The PostgreSQL gateway records one answer for several reviewed operations with
+`approve_plan`. It approves all of them or none. Other clients of `yodel-core` call the
+`plan` and `planUndo` operations.
 
 ## Name conditions and values
 
@@ -646,9 +751,9 @@ Python, use `yodel.describe`.
 
 `yodel.builder` has a class for each block. `Action` needs only what the manifest
 can't supply. `approval` takes one `Approval` or several. There are also
-`Constant`, `Function`, `Decision`, `Contract`, `Record` and `Field`. `Approval`
-covers the whole candidate unless you pass `material` or `contract`. Each block
-takes `let`.
+`Constant`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan` and `Step`.
+`rule(test, name, because)` writes a named rule. `Approval` covers the whole candidate
+unless you pass `material` or `contract`. Each block takes `let`.
 
 ```python
 from yodel.builder import Approval, Function

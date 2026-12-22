@@ -42,7 +42,8 @@ class Distribution(unittest.TestCase):
                 patch.object(load_release, "mixed") as mixed,
                 patch("builtins.print"),
             ):
-                root = Path(tmp)
+                # The macOS default is behind a symlink, which `write` refuses.
+                root = Path(tmp).resolve()
                 load_release.run(root, targets, task)
                 self.assertEqual([c.args[-1] for c in mixed.call_args_list], seconds)
                 self.assertEqual(outage.call_count, int(task != "soak-test"))

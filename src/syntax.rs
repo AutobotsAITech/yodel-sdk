@@ -92,7 +92,7 @@ pub fn literal(token: &str) -> Res {
 /// a compiler that would read it differently.
 pub const LANGUAGE: &str = "2.0";
 /// Words that start a declaration.
-const DECLARATIONS: &str = "goal policy strategy fact claim function const record contract decision connector binding evidence action";
+const DECLARATIONS: &str = "goal plan policy strategy fact claim function const record contract decision connector binding evidence action";
 /// Attributes accepted after a record field.
 const ATTRIBUTES: &str = "description unit source trust freshness uses example counterexample";
 /// Upper bound on syntax nodes copied while expanding names in one file.
@@ -130,6 +130,8 @@ struct Parser<'a> {
     file: &'a str,
     source: &'a str,
     spans: V,
+    /// What each rule tells a customer it refuses. Published beside the program.
+    messages: V,
     rule: String,
     locals: Vec<Local>,
     /// Inside a function, where only parameters and constants resolve.
@@ -420,7 +422,30 @@ impl<'a> Parser<'a> {
     fn span(&mut self, id: &str, start: usize) {
         self.spans[id] = json!({"file":self.file,"start":self.ts[start].1.to_string(),"end":self.ts[self.i-1].2.to_string()})
     }
+    /// The token after the current one.
+    fn after(&self) -> &'a str {
+        self.ts.get(self.i + 1).map_or("", |t| t.0)
+    }
+    /// Give a named clause its ID, which no other clause may have.
+    fn unique(&self, id: String) -> Result<String, String> {
+        ensure(self.spans.get(&id).is_none(), &format!("DUPLICATE {id}"))?;
+        Ok(id)
+    }
+    /// `because "..."` after a rule is what a customer reads when it refuses.
+    fn because(&mut self, id: &str) -> Result<(), String> {
+        if self.take("because") {
+            self.messages[id] = json!(self.text()?)
+        }
+        Ok(())
+    }
     fn clauses(&mut self, v: &mut V, id: &str, keys: &str) -> Result<(), String> {
+        // An `allow` block is numbered, so its named rules go by the action instead.
+        let stem = match (id.rsplit_once(".allow."), v["action"].as_str()) {
+            (Some((goal, _)), Some(action)) => {
+                format!("{goal}.{}", action.rsplit('.').next().unwrap())
+            }
+            _ => id.to_owned(),
+        };
         while self.peek() == "let" || keys.split_whitespace().any(|k| k == self.peek()) {
             if self.take("let") {
                 self.binding()?;
@@ -429,7 +454,20 @@ impl<'a> Parser<'a> {
             let i = self.i;
             let k = self.pop()?;
             let ix = arr(&v[k]).len() + 1;
-            let key = format!("{id}.{k}.{ix}");
+            let named = match k {
+                "require" | "invariant" | "prefer" | "confirm" => true,
+                "approval" => v["kind"] != "policy",
+                _ => false,
+            };
+            let mut name = None;
+            if named && self.after() == ":" {
+                name = Some(self.name()?);
+                self.want(":")?;
+            }
+            let key = match name {
+                Some(n) => self.unique(format!("{stem}.{n}"))?,
+                None => format!("{id}.{k}.{ix}"),
+            };
             if k == "budget" {
                 self.want("{")?;
                 loop {
@@ -479,8 +517,12 @@ impl<'a> Parser<'a> {
                     if let Some(action) = target {
                         json!([action, role, when])
                     } else {
+                        self.because(&key)?;
                         self.want("{")?;
                         let mut a = json!({"role":role,"when":when});
+                        if let Some(n) = name {
+                            a["name"] = json!(n);
+                        }
                         self.binding_mode(&mut a)?;
                         self.want("expires")?;
                         let expires = self.expr(3, 0)?;
@@ -501,6 +543,7 @@ impl<'a> Parser<'a> {
                         let when = self.expression()?;
                         rule = json!(["Bool", "or", ["Bool", "not", when], rule]);
                     }
+                    self.because(&key)?;
                     json!([key, rule])
                 }
             };
@@ -630,6 +673,64 @@ impl<'a> Parser<'a> {
         }
         Ok(())
     }
+    /// Several actions in order, each with the one that undoes it.
+    fn plan(&mut self, v: &mut V, id: &str) -> Result<(), String> {
+        self.want("{")?;
+        v["steps"] = json!([]);
+        v["budget"] = json!({});
+        v["approval"] = V::Null;
+        v["undo"] = V::Null;
+        loop {
+            let i = self.i;
+            match self.peek() {
+                "step" => {
+                    self.pop()?;
+                    let name = self.name()?;
+                    let key = self.unique(format!("{id}.{name}"))?;
+                    self.want(":")?;
+                    let action = self.reference()?;
+                    // `undo within` sets the limit for the whole plan.
+                    let undo = if self.peek() == "undo" && self.after() != "within" {
+                        self.pop()?;
+                        json!(self.reference()?)
+                    } else {
+                        V::Null
+                    };
+                    let steps = v["steps"].as_array_mut().ok_or("STEPS")?;
+                    steps.push(json!([name, action, undo]));
+                    self.span(&key, i);
+                }
+                "budget" => self.clauses(v, id, "budget")?,
+                "approval" => {
+                    self.pop()?;
+                    ensure(v["approval"].is_null(), "DUPLICATE")?;
+                    let role = self.reference()?;
+                    self.want("{")?;
+                    self.want("expires")?;
+                    let expires = self.expr(3, 0)?;
+                    self.want("}")?;
+                    v["approval"] = json!({"role":role,"expires":expires});
+                    self.span(&format!("{id}.approval"), i);
+                }
+                "undo" => {
+                    self.pop()?;
+                    self.want("within")?;
+                    ensure(v["undo"].is_null(), "DUPLICATE")?;
+                    v["undo"] = self.limit()?;
+                    let key = self.unique(format!("{id}.undo"))?;
+                    self.span(&key, i);
+                }
+                "}" => break,
+                "" => return Err("UNEXPECTED_EOF".into()),
+                found => {
+                    return Err(format!(
+                        "SYNTAX expected a step, budget, approval or undo but found {found}"
+                    ));
+                }
+            }
+        }
+        ensure(!v["approval"].is_null(), "PLAN_APPROVAL")
+    }
     /// Parse a whole file. A broken declaration is reported and skipped, so one
     /// run can report a mistake in each.
     fn module(&mut self, module: &str) -> Result<V, Vec<Problem>> {
@@ -657,7 +758,11 @@ impl<'a> Parser<'a> {
         if !problems.is_empty() {
             return Err(problems);
         }
-        Ok(json!({"imports":imports,"decls":decls,"sourceMap":self.spans}))
+        let mut ast = json!({"imports":imports,"decls":decls,"sourceMap":self.spans});
+        if !obj(&self.messages).is_empty() {
+            ast["messages"] = self.messages.clone();
+        }
+        Ok(ast)
     }
     fn problem(&self, text: String) -> Problem {
         let (_, start, end) = self.ts[self.i.min(self.ts.len() - 1)];
@@ -712,7 +817,10 @@ impl<'a> Parser<'a> {
         ensure(decls.get(&id).is_none(), "DUPLICATE")?;
         let mut v = json!({"kind":kind});
         self.closed = matches!(kind, "function" | "const" | "decision");
-        if matches!(kind, "action" | "goal" | "evidence" | "fact" | "decision") {
+        if matches!(
+            kind,
+            "action" | "goal" | "plan" | "evidence" | "fact" | "decision"
+        ) {
             self.want("for")?;
             v["input"] = self.binder()?;
             self.declare_binder(&v["input"])?;
@@ -820,6 +928,7 @@ impl<'a> Parser<'a> {
                 v["bind"] = self.paths()?;
             }
             "decision" => self.decision(&mut v, &id)?,
+            "plan" => self.plan(&mut v, &id)?,
             "connector" => {
                 self.want("{")?;
                 self.want("manifest")?;
@@ -967,6 +1076,7 @@ fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>
         file,
         source,
         spans: json!({}),
+        messages: json!({}),
         rule: module.into(),
         locals: vec![],
         closed: false,

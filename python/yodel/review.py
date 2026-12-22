@@ -8,6 +8,8 @@ from typing import Any
 from . import Data, call
 
 LOOSER, TIGHTER, UNCLEAR = "looser", "tighter", "unclear"
+# A rule was renamed, or says something else to a customer. It decides the same.
+WORDING = "wording"
 FLIP = {LOOSER: TIGHTER, TIGHTER: LOOSER, UNCLEAR: UNCLEAR}
 COMMENT = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*|/\*.*?\*/', re.S)
 
@@ -20,6 +22,7 @@ class Side:
         self.semantic: Data = bundle["semantic"]
         self.fields: Data = bundle.get("fields", {})
         self.spans: Data = bundle["sourceMap"]
+        self.messages: Data = bundle.get("messages", {})
         self.source = source.encode()
         self.exports = exports
 
@@ -62,6 +65,8 @@ class Review:
     def __init__(self, old: Side, new: Side):
         self.old, self.new = old, new
         self.rows: list[Data] = []
+        # The new ID of each rule that kept its meaning or moved.
+        self.pairs: dict[str, str] = {}
         goal = next(id for id, d in new.decls.items() if d["kind"] == "goal")
         self.module = goal.rsplit(".", 1)[0]
 
@@ -130,6 +135,7 @@ class Review:
             if twin:
                 a.remove(rule)
                 b.remove(twin)
+                self.pairs[rule[0]] = twin[0]
 
         def about(e: Any) -> set[str]:
             if not isinstance(e, list):
@@ -146,6 +152,7 @@ class Review:
             if near and (fields & about(near[0][1]) or not fields):
                 twin = near[0]
                 b.remove(twin)
+                self.pairs[rule[0]] = twin[0]
                 self.add(
                     twin[0],
                     effect or self.condition(rule[1], twin[1]),
@@ -172,12 +179,12 @@ class Review:
             for n in range(max(len(before), len(after))):
                 (i, a) = before[n] if n < len(before) else (0, {})
                 (j, b) = after[n] if n < len(after) else (0, {})
-                if a == b:
+                was, now = approval(id, i, a), approval(id, j, b)
+                if a and b:
+                    self.pairs[was] = now
+                if unnamed(a) == unnamed(b):
                     continue
-                texts = (
-                    self.old.text(f"{id}.approval.{i}"),
-                    self.new.text(f"{id}.approval.{j}"),
-                )
+                texts = (self.old.text(was), self.new.text(now))
                 effects = set()
                 if not a or not b:
                     effects = {LOOSER if a else TIGHTER}
@@ -197,9 +204,13 @@ class Review:
                     if a.get("contract") != b.get("contract"):
                         effects.add(UNCLEAR)
                     elif a["bind"] != b["bind"]:
-                        was, now = set(a["bind"]), set(b["bind"])
+                        less, more = set(b["bind"]), set(a["bind"])
                         effects.add(
-                            LOOSER if now < was else TIGHTER if was < now else UNCLEAR
+                            LOOSER
+                            if less < more
+                            else TIGHTER
+                            if more < less
+                            else UNCLEAR
                         )
                     modes = {a.get("mode"), b.get("mode")}
                     if len(modes) == 2 and (
@@ -207,10 +218,11 @@ class Review:
                     ):
                         effects.add(UNCLEAR)
                     done = {"when", "expires", "contract", "bind", "role", "mode"}
+                    done.add("name")
                     if any(a.get(k) != b.get(k) for k in (a.keys() | b.keys()) - done):
                         effects.add(UNCLEAR)
                 effect = effects.pop() if len(effects) == 1 else UNCLEAR
-                self.add(f"{id}.approval.{j or i}", effect, *texts)
+                self.add(now if b else was, effect, *texts)
 
     def allowed(self, id: str, old: list[Data], new: list[Data]) -> None:
         a = {x["action"]: (i, x) for i, x in enumerate(old, 1)}
@@ -278,11 +290,45 @@ class Review:
                 effect = TIGHTER if y > x else LOOSER
                 self.add(id, effect, self.old.text(id), self.new.text(id))
                 done.add("suppress")
+        if old["kind"] == "plan":
+            self.undone(id, old, new)
+            done |= {"undo", "steps", "approval"}
         if old["kind"] in ("function", "const", "decision", "fact", "contract"):
             if old != new:
                 self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
             return
         self.rest(id, old, new, done)
+
+    def undone(self, id: str, old: Data, new: Data) -> None:
+        """A plan's steps, who agrees to it and what undoing it may cost."""
+        for part in ("steps", "approval"):
+            if old[part] != new[part]:
+                self.add(id, UNCLEAR, brief(part, old[part]), brief(part, new[part]))
+        a, b = old["undo"], new["undo"]
+        if a != b:
+            # Without a limit, every undo asks.
+            x, y = (s.value(e) if e else Decimal(0) for s, e in self.sides(a, b))
+            known = x is not None and y is not None and x != y
+            effect = (LOOSER if y > x else TIGHTER) if known else UNCLEAR  # type: ignore[operator]
+            rule = f"{id}.undo"
+            self.add(rule, effect, self.old.text(rule), self.new.text(rule))
+
+    def sides(self, a: Any, b: Any) -> list[tuple[Side, Any]]:
+        return [(self.old, a), (self.new, b)]
+
+    def wording(self) -> None:
+        """Rules that decide the same under another name or with other words."""
+        said, now = self.old.messages, self.new.messages
+        moved = {id: id for id in self.old.spans.keys() & self.new.spans.keys()}
+        for id in self.pairs.values():
+            moved.pop(id, None)
+        for a, b in sorted((moved | self.pairs).items()):
+            renamed = a != b and not (PLACE.search(a) and PLACE.search(b))
+            if said.get(a) == now.get(b) and not renamed:
+                continue
+            if any(r["rule"] == b for r in self.rows):
+                continue  # Its text is there already.
+            self.add(b, WORDING, self.old.text(a), self.new.text(b))
 
     def run(self) -> list[Data]:
         a, b = self.old, self.new
@@ -297,6 +343,7 @@ class Review:
             elif a.decls[id] != b.decls[id]:
                 self.declaration(id, a.decls[id], b.decls[id])
         # The rest of the program is worked out from the rules and the exports.
+        self.wording()
         derived = {"decls", "dependencies", "features", "graphs", "packages"}
         self.rest("", a.semantic, b.semantic, derived)
         for part in sorted(a.exports.keys() | b.exports.keys()):
@@ -324,6 +371,17 @@ class Review:
                         brief("", y.get(name)),
                     )
         return self.rows
+
+
+PLACE = re.compile(r"\.(require|invariant|prefer|confirm|approval)\.\d+$")
+
+
+def approval(action: str, place: int, a: Data) -> str:
+    return f"{action}.{a['name']}" if "name" in a else f"{action}.approval.{place}"
+
+
+def unnamed(a: Data) -> Data:
+    return {k: v for k, v in a.items() if k != "name"}
 
 
 def rename(allow: Data, old: str, new: str) -> Data:
@@ -361,7 +419,7 @@ def render(rows: list[Data]) -> str:
     if not rows:
         return "No rule changed."
     out = []
-    for effect in (LOOSER, UNCLEAR, TIGHTER):
+    for effect in (LOOSER, UNCLEAR, TIGHTER, WORDING):
         found = [r for r in rows if r["effect"] == effect]
         if not found:
             continue

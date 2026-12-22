@@ -193,7 +193,9 @@ def cases(bundle: Data, exports: Data) -> list[Data]:
                     out += walk(row[1], names, row[0])
             if owner["kind"] == "action" if "kind" in owner else False:
                 for n, a in enumerate(owner["approval"], 1):
-                    out += walk(a["when"], names, f"{id}.approval.{n}")
+                    out += walk(
+                        a["when"], names, f"{id}.{a.get('name') or f'approval.{n}'}"
+                    )
     unique: list[Data] = []
     for case in out:
         if case not in unique:

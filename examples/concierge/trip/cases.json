@@ -1,0 +1,304 @@
+{
+  "base": {
+    "tenant": "home",
+    "principal": "ana",
+    "request": {
+      "trip": {
+        "id": "trip-1",
+        "type": "Trip",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "traveler": {
+        "id": "ana",
+        "type": "Person",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "origin": "New York",
+      "destination": "Lisbon",
+      "depart": "2027-04-08",
+      "back": "2027-04-12",
+      "travelers": "1",
+      "limit": "1500",
+      "undoLimit": "100"
+    },
+    "candidates": [
+      {
+        "id": "TP210-2027-04-08",
+        "trip": {
+          "id": "trip-1",
+          "type": "Trip",
+          "tenant": "home",
+          "catalog": "concierge"
+        },
+        "flight": "TP 210",
+        "origin": "New York",
+        "destination": "Lisbon",
+        "day": "2027-04-08",
+        "departs": "2027-04-08T22:00:00.000Z",
+        "arrives": "2027-04-09T05:00:00.000Z",
+        "stops": "0",
+        "travelers": "1",
+        "international": true,
+        "refundable": true,
+        "base": "512",
+        "fees": "88",
+        "total": "600"
+      }
+    ],
+    "history": {
+      "clear": true,
+      "verified": false
+    },
+    "now": "2027-03-01T15:00:00.000Z",
+    "deadline": "2027-03-03T15:00:00.000Z",
+    "trusted": true,
+    "facts": {
+      "Fares": [
+        {
+          "issuer": "trip.core.Airline",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "id": "TP210-2027-04-08",
+              "trip": {
+                "id": "trip-1",
+                "type": "Trip",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "flight": "TP 210",
+              "origin": "New York",
+              "destination": "Lisbon",
+              "day": "2027-04-08",
+              "departs": "2027-04-08T22:00:00.000Z",
+              "arrives": "2027-04-09T05:00:00.000Z",
+              "stops": "0",
+              "travelers": "1",
+              "international": true,
+              "refundable": true,
+              "base": "512",
+              "fees": "88",
+              "total": "600"
+            }
+          ],
+          "subject": {
+            "id": "trip-1",
+            "type": "Trip",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ],
+      "Profile": [
+        {
+          "issuer": "trip.core.Documents",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "person": {
+                "id": "ana",
+                "type": "Person",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "expires": "2031-05-01T00:00:00.000Z"
+            }
+          ],
+          "subject": {
+            "id": "ana",
+            "type": "Person",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ],
+      "Rooms": [
+        {
+          "issuer": "trip.core.Hotels",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [],
+          "subject": {
+            "id": "trip-1",
+            "type": "Trip",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ],
+      "Wallet": [
+        {
+          "issuer": "trip.core.Household",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "owner": {
+                "id": "ana",
+                "type": "Person",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "remaining": "2472.82"
+            }
+          ],
+          "subject": {
+            "id": "ana",
+            "type": "Person",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ],
+      "Terms": [
+        {
+          "issuer": "trip.core.Merchants",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [],
+          "subject": {
+            "id": "trip-1",
+            "type": "Trip",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "elapsedSeconds": "0",
+      "interruptions": "0",
+      "spend": "0",
+      "steps": "0",
+      "writes": "0"
+    },
+    "action": "trip.BookFlight"
+  },
+  "cases": [
+    {
+      "name": "a refundable $600 fare needs the traveler",
+      "expect": "NEEDS_APPROVAL",
+      "rule": "BookFlight.approval.1"
+    },
+    {
+      "name": "the traveler can approve it",
+      "approve": [
+        "Traveler"
+      ],
+      "expect": "ALLOW"
+    },
+    {
+      "name": "$150 refundable needs nobody",
+      "change": {
+        "candidates.0.total": "150",
+        "candidates.0.base": "62",
+        "facts.Fares.0.rows.0.total": "150",
+        "facts.Fares.0.rows.0.base": "62"
+      },
+      "expect": "ALLOW"
+    },
+    {
+      "name": "a cent more needs the traveler",
+      "change": {
+        "candidates.0.total": "150.01",
+        "candidates.0.base": "62.01",
+        "facts.Fares.0.rows.0.total": "150.01",
+        "facts.Fares.0.rows.0.base": "62.01"
+      },
+      "expect": "NEEDS_APPROVAL"
+    },
+    {
+      "name": "a cheap nonrefundable fare still needs the traveler",
+      "change": {
+        "candidates.0.total": "150",
+        "candidates.0.base": "62",
+        "facts.Fares.0.rows.0.total": "150",
+        "facts.Fares.0.rows.0.base": "62",
+        "candidates.0.refundable": false,
+        "facts.Fares.0.rows.0.refundable": false
+      },
+      "expect": "NEEDS_APPROVAL"
+    },
+    {
+      "name": "nobody can approve more than the customer's limit",
+      "change": {
+        "candidates.0.total": "1500.01",
+        "candidates.0.base": "1412.01",
+        "facts.Fares.0.rows.0.total": "1500.01",
+        "facts.Fares.0.rows.0.base": "1412.01"
+      },
+      "approve": [
+        "Traveler"
+      ],
+      "expect": "DENY",
+      "rule": "BookTrip.BookFlight.withinLimit"
+    },
+    {
+      "name": "the household budget applies too",
+      "change": {
+        "facts.Wallet.0.rows.0.remaining": "599.99"
+      },
+      "approve": [
+        "Traveler"
+      ],
+      "expect": "DENY",
+      "rule": "BookTrip.BookFlight.affordable"
+    },
+    {
+      "name": "a passport about to expire stops an international flight",
+      "change": {
+        "facts.Profile.0.rows.0.expires": "2027-08-01T00:00:00.000Z"
+      },
+      "expect": "DENY",
+      "rule": "BookTrip.BookFlight.passportValid"
+    },
+    {
+      "name": "the flight back can't be sold as the flight there",
+      "change": {
+        "candidates.0.origin": "Lisbon",
+        "candidates.0.destination": "New York"
+      },
+      "expect": "DENY",
+      "rule": "BookTrip.BookFlight.rightLeg"
+    },
+    {
+      "name": "a price the airline didn't quote is refused",
+      "change": {
+        "candidates.0.total": "100",
+        "candidates.0.base": "12"
+      },
+      "approve": [
+        "Traveler"
+      ],
+      "expect": "NEEDS_EVIDENCE",
+      "rule": "BookFlight.fareKnown"
+    },
+    {
+      "name": "an old fare has to be looked up again",
+      "change": {
+        "facts.Fares.0.observed": "2027-03-01T14:50:00.000Z"
+      },
+      "expect": "NEEDS_EVIDENCE",
+      "rule": "BookFlight.fareKnown"
+    },
+    {
+      "name": "an unsettled booking blocks another",
+      "change": {
+        "history.clear": false
+      },
+      "expect": "DENY",
+      "rule": "HouseRules.settled"
+    },
+    {
+      "name": "a flight that has already left is refused",
+      "change": {
+        "candidates.0.departs": "2027-03-01T15:00:00.000Z",
+        "facts.Fares.0.rows.0.departs": "2027-03-01T15:00:00.000Z"
+      },
+      "approve": [
+        "Traveler"
+      ],
+      "expect": "DENY",
+      "rule": "BookTrip.BookFlight.notLeft"
+    }
+  ]
+}

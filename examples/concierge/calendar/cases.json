@@ -1,0 +1,177 @@
+{
+  "base": {
+    "tenant": "home",
+    "principal": "ana",
+    "request": {
+      "event": {
+        "id": "meet-1",
+        "type": "Event",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "owner": {
+        "id": "ana",
+        "type": "Person",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "title": "planning",
+      "length": "2700000",
+      "windows": [
+        {
+          "starts": "2027-03-04T14:00:00.000Z",
+          "ends": "2027-03-04T22:00:00.000Z"
+        }
+      ],
+      "guests": [
+        "Sam"
+      ],
+      "fixed": false
+    },
+    "candidates": [
+      {
+        "id": "planning",
+        "event": {
+          "id": "meet-1",
+          "type": "Event",
+          "tenant": "home",
+          "catalog": "concierge"
+        },
+        "owner": {
+          "id": "ana",
+          "type": "Person",
+          "tenant": "home",
+          "catalog": "concierge"
+        },
+        "title": "planning",
+        "starts": "2027-03-04T15:00:00.000Z",
+        "ends": "2027-03-04T15:45:00.000Z",
+        "guests": [
+          "Sam"
+        ]
+      }
+    ],
+    "history": {
+      "clear": true,
+      "verified": false
+    },
+    "now": "2027-03-01T15:00:00.000Z",
+    "deadline": "2027-03-03T15:00:00.000Z",
+    "trusted": true,
+    "facts": {
+      "Agenda": [
+        {
+          "issuer": "calendar.core.Calendar",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "owner": {
+                "id": "ana",
+                "type": "Person",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "blocks": [
+                {
+                  "event": "standup",
+                  "starts": "2027-03-04T14:00:00.000Z",
+                  "ends": "2027-03-04T15:00:00.000Z"
+                },
+                {
+                  "event": "dentist",
+                  "starts": "2027-03-04T16:00:00.000Z",
+                  "ends": "2027-03-04T17:00:00.000Z"
+                }
+              ]
+            }
+          ],
+          "subject": {
+            "id": "ana",
+            "type": "Person",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "elapsedSeconds": "0",
+      "interruptions": "0",
+      "steps": "0",
+      "writes": "0"
+    },
+    "action": "calendar.AddEvent"
+  },
+  "cases": [
+    {
+      "name": "inviting somebody needs the owner",
+      "expect": "NEEDS_APPROVAL",
+      "rule": "AddEvent.approval.1"
+    },
+    {
+      "name": "the owner can approve it",
+      "approve": [
+        "Owner"
+      ],
+      "expect": "ALLOW"
+    },
+    {
+      "name": "an event of your own needs nobody",
+      "change": {
+        "request.guests": [],
+        "candidates.0.guests": []
+      },
+      "expect": "ALLOW"
+    },
+    {
+      "name": "an extra guest is refused",
+      "change": {
+        "candidates.0.guests": [
+          "Sam",
+          "Mallory"
+        ]
+      },
+      "approve": [
+        "Owner"
+      ],
+      "expect": "DENY",
+      "rule": "ArrangeTime.AddEvent.sameGuests"
+    },
+    {
+      "name": "a clash is refused",
+      "change": {
+        "request.guests": [],
+        "candidates.0.guests": [],
+        "facts.Agenda.0.rows.0.blocks.0.ends": "2027-03-04T15:00:00.001Z"
+      },
+      "expect": "DENY",
+      "rule": "ArrangeTime.AddEvent.free"
+    },
+    {
+      "name": "a flight goes in over a clash",
+      "change": {
+        "request.guests": [],
+        "candidates.0.guests": [],
+        "request.fixed": true,
+        "facts.Agenda.0.rows.0.blocks.0.ends": "2027-03-04T15:00:00.001Z"
+      },
+      "expect": "ALLOW"
+    },
+    {
+      "name": "an event outside the times given is refused",
+      "change": {
+        "request.windows.0.starts": "2027-03-04T15:30:00.000Z"
+      },
+      "expect": "DENY",
+      "rule": "ArrangeTime.AddEvent.inWindow"
+    },
+    {
+      "name": "an old view of the calendar isn't enough",
+      "change": {
+        "facts.Agenda.0.observed": "2027-03-01T14:55:00.000Z"
+      },
+      "expect": "NEEDS_EVIDENCE",
+      "rule": "AddEvent.calendarKnown"
+    }
+  ]
+}

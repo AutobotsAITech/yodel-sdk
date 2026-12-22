@@ -224,9 +224,15 @@ class Approval:
     when: str | None = None
     material: tuple[str, ...] = ()
     contract: str | None = None
+    # A name keeps the approval's ID when others move.
+    name: str | None = None
+    because: str | None = None
 
     def render(self) -> str:
         trigger = f"when {self.when}" if self.when else ""
+        if self.because:
+            trigger += f" because {json.dumps(self.because, ensure_ascii=False)}"
+        name = f"{identifier(self.name)}: " if self.name else ""
         if self.material and self.contract:
             raise ValueError("BINDING")
         bind = "all"
@@ -234,7 +240,46 @@ class Approval:
             bind = f"material {{ {' '.join(self.material)} }}"
         elif self.contract:
             bind = f"contract {self.contract}"
-        return f"approval {self.role} {trigger} {{ bind {bind} expires {self.expires} uses 1 }}"
+        return f"approval {name}{self.role} {trigger} {{ bind {bind} expires {self.expires} uses 1 }}"
+
+
+@dataclass(frozen=True)
+class Step:
+    """One action of a plan and the action that undoes it."""
+
+    name: str
+    action: str
+    undo: str | None = None
+
+    def render(self) -> str:
+        undo = f" undo {self.undo}" if self.undo else ""
+        return f"step {identifier(self.name)}: {self.action}{undo}"
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Several actions in order, agreed to with one answer."""
+
+    name: str
+    input: str
+    steps: tuple[Step, ...]
+    role: str
+    expires: str
+    limits: dict[str, int | str] = field(default_factory=dict)
+    # What undoing may cost in all without asking again.
+    undo_within: str | None = None
+
+    def render(self) -> str:
+        steps = " ".join(s.render() for s in self.steps)
+        undo = f"undo within {self.undo_within}" if self.undo_within else ""
+        return f"plan {identifier(self.name)} for {self.input} {{ {steps} {budget(self.limits)} approval {self.role} {{ expires {self.expires} }} {undo} }}"
+
+
+def rule(test: str, name: str | None = None, because: str | None = None) -> str:
+    """A condition with a name and the words for a customer it refuses."""
+    named = f"{identifier(name)}: " if name else ""
+    said = f" because {json.dumps(because, ensure_ascii=False)}" if because else ""
+    return f"{named}{test}{said}"
 
 
 @dataclass(frozen=True)

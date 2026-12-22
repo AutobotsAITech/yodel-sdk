@@ -1,0 +1,65 @@
+language 2.0
+import shopping.core
+
+const AskAbove = $75
+
+function goods(c: Cart) returns USD { sum(l in c.lines, l.price * l.quantity) }
+
+policy HouseRules {
+    invariant settled: history.clear because "An earlier order for this is still unsettled."
+    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 spend: $500 }
+}
+
+goal BuyThings for t: Request {
+    subject t.errand
+    apply HouseRules
+    allow Look
+    allow Lookup
+    allow PlaceOrder as c {
+        let wanted = t.items
+        require sameErrand: c.errand == t.errand because "It was put together for something else."
+        require nothingExtra: size(c.lines) == size(wanted)
+            because "It has more or fewer things than you asked for."
+        require nothingMissing: all(i in wanted, any(l in c.lines, l.item == i))
+            because "It leaves out something you asked for."
+        require oneOfEach: all(l in c.lines, l.quantity == 1 and l.price >= $0)
+            because "It has the wrong quantity of something."
+        require addsUp: c.shipping >= $0 and c.tax >= $0 and goods(c) + c.shipping + c.tax == c.total
+            because "The price doesn't add up."
+        require noSubscription: not c.subscription
+            because "It would sign you up for repeat deliveries."
+        require wellRated: c.rating >= 3.5 because "The seller's rating is too low."
+        require inTime: c.arrives <= t.needBy because "It would arrive too late."
+        require withinLimit: c.total <= t.limit because "It costs more than you said to spend."
+        require budgetKnown: fresh(Wallet(t.buyer), 10m)
+            because "The household budget is out of date."
+        require affordable: c.total <= Wallet(t.buyer).remaining
+            because "There isn't enough left in the household budget."
+        prefer c.known
+    }
+    confirm history.verified
+}
+
+strategy Steps for BuyThings { graph Errands }
+
+fact Carts for errand: EntityRef<Errand> returns Cart from Shops
+fact Wallet for person: EntityRef<Person> returns Money from Household
+
+claim Once(errand: EntityRef<Errand>) { suppress 48h }
+
+action PlaceOrder for c: Cart observes o: Order {
+    authority Act
+    require priceKnown: fresh(Carts(c.errand), 15m) because "The price is out of date."
+    approval Buyer when c.total > AskAbove or not c.known {
+        bind all
+        expires 1h uses 1
+    }
+    acquire Once(c.errand)
+    confirm Placed(c, o)
+}
+
+evidence Placed for c: Cart observes o: Order {
+    issuer Orders
+    require o.errand == c.errand and o.cart == c.id
+    confirm o.accepted and o.charged == c.total
+}

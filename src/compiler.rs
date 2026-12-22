@@ -54,6 +54,22 @@ fn set(v: &mut V) -> Result<(), String> {
     a.sort_by_cached_key(|x| x.to_string());
     ensure(!a.windows(2).any(|w| w[0] == w[1]), "DUPLICATE")
 }
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Rule,
+    Prefer,
+    Approval,
+    /// The terms an approval covers.
+    Bind,
+    Acquire,
+}
+/// A record field, the rule that reads it and what the rule reads it for.
+struct Read {
+    record: String,
+    field: String,
+    rule: String,
+    part: Part,
+}
 struct Env<'a> {
     ex: &'a V,
     decls: &'a V,
@@ -63,7 +79,9 @@ struct Env<'a> {
     tracked: BTreeSet<String>,
     deps: Deps,
     /// Record fields read by each rule, for checks against field descriptions.
-    reads: Vec<(String, String, String)>,
+    reads: Vec<Read>,
+    /// The kind of clause being checked. A rule's name doesn't say.
+    part: Part,
     /// IR features beyond the original 1.0 set.
     features: BTreeSet<&'static str>,
     /// Described records, published beside the program rather than inside it.
@@ -234,9 +252,17 @@ impl Env<'_> {
     fn read(&mut self, ctx: &Scope, n: &str, id: &str) -> Result<String, String> {
         let (ty, steps) = self.steps(ctx, n)?;
         for (record, field) in steps {
-            self.reads.push((record, field, id.to_owned()));
+            self.record(record, field, id);
         }
         Ok(ty)
+    }
+    fn record(&mut self, record: String, field: String, id: &str) {
+        self.reads.push(Read {
+            record,
+            field,
+            rule: id.to_owned(),
+            part: self.part,
+        });
     }
     /// Resolve a constant to a literal, or leave the expression alone.
     fn literal(&self, e: &V) -> V {
@@ -526,7 +552,7 @@ impl Env<'_> {
                     .as_str()
                     .ok_or_else(|| format!("FIELD {field} of {record}"))?;
                 let ty = self.typ(ty)?;
-                self.reads.push((record, field, id.to_owned()));
+                self.record(record, field, id);
                 ty
             }
             "match" => self.match_expr(e, ctx, id, expected)?,
@@ -722,6 +748,11 @@ impl Env<'_> {
     fn rules(&mut self, v: &mut V, ctx: &Scope, id: &str) -> Result<(), String> {
         for key in ["require", "prefer", "invariant", "confirm"] {
             if let Some(xs) = v.get_mut(key).and_then(V::as_array_mut) {
+                self.part = if key == "prefer" {
+                    Part::Prefer
+                } else {
+                    Part::Rule
+                };
                 for r in xs {
                     let rid = s(&r[0]).to_owned();
                     if let Err(text) = self.expr(&mut r[1], ctx, &rid, "Bool") {
@@ -734,6 +765,7 @@ impl Env<'_> {
                 }
             }
         }
+        self.part = Part::Rule;
         if let Some(b) = v.get_mut("budget").and_then(V::as_object_mut) {
             for (k, e) in b {
                 let ty = types::meter(k).ok_or_else(|| format!("UNIT {k} is not a budget"))?;
@@ -761,6 +793,7 @@ impl Env<'_> {
         Ok(())
     }
     fn lower(&mut self, id: &str, v: &mut V, global: &Scope) -> Result<(), String> {
+        self.part = Part::Rule;
         let kind = s(&v["kind"]).to_owned();
         let mut ctx = if matches!(kind.as_str(), "action" | "policy" | "goal") {
             global.clone()
@@ -806,6 +839,7 @@ impl Env<'_> {
                 return set(&mut v["bind"]);
             }
             "decision" => return self.decision(id, v),
+            "plan" => return self.plan(id, v, &ctx),
             "goal" => {
                 let mut allowed = BTreeSet::new();
                 for a in arr(&v["allow"]) {
@@ -844,6 +878,7 @@ impl Env<'_> {
                 }
             }
             "policy" => {
+                self.part = Part::Approval;
                 for (i, a) in v["approval"].as_array_mut().unwrap().iter_mut().enumerate() {
                     let (name, ty) = self.resolve_action(s(&a[0]), false)?;
                     a[0] = json!(name);
@@ -915,19 +950,22 @@ impl Env<'_> {
                     validate_action(v)?;
                     let input = v["input"].clone();
                     for (i, a) in v["approval"].as_array_mut().unwrap().iter_mut().enumerate() {
-                        let rid = format!("{id}.approval.{}", i + 1);
+                        let rid = engine::approval_id(id, i, a);
+                        self.part = Part::Approval;
                         a["role"] = json!(self.symbol(s(&a["role"]), "roles")?);
                         self.expr(&mut a["when"], &ctx, &rid, "Bool")?;
                         self.expr(&mut a["expires"], &ctx, &rid, "Duration")?;
                         a["expires"] = self.literal(&a["expires"]);
                         self.binding(a, &input, &ctx)?;
                         set(&mut a["bind"])?;
+                        self.part = Part::Bind;
                         for p in arr(&a["bind"]) {
                             self.read(&ctx, s(p), &format!("{rid}.bind"))?;
                             self.dep(s(p), &rid, "current")
                         }
                         self.dep("subject", &rid, "current");
                     }
+                    self.part = Part::Acquire;
                     for (i, a) in v["acquire"].as_array_mut().unwrap().iter_mut().enumerate() {
                         self.expr(a, &ctx, &format!("{id}.acquire.{}", i + 1), "Claim")?;
                     }
@@ -1144,6 +1182,68 @@ impl Env<'_> {
         self.checks.extend(decision::analyze(id, v, self.ex)?);
         Ok(())
     }
+    /// A plan names actions the goal allows. If a step fails, what came before it
+    /// has to be undone, so every step but the last needs a way back.
+    fn plan(&mut self, id: &str, v: &mut V, ctx: &Scope) -> Result<(), String> {
+        self.features.insert("plans");
+        let decls = self.decls;
+        let (_, goal) = engine::only(decls, "goal")?;
+        let asked = self.typ(s(&goal["input"][1]))?;
+        ensure(v["input"][1] == asked, &format!("PLAN_INPUT {asked}"))?;
+        let allowed: BTreeSet<String> = arr(&goal["allow"])
+            .iter()
+            .map(|a| self.local(s(&a["action"])))
+            .collect();
+        let steps = v["steps"].as_array_mut().ok_or("PLAN_STEPS")?;
+        let count = steps.len();
+        ensure((2..=16).contains(&count), "PLAN_STEPS")?;
+        let mut done = BTreeSet::new();
+        let mut undone = BTreeSet::new();
+        for (i, step) in steps.iter_mut().enumerate() {
+            ensure(
+                !step[2].is_null() || i + 1 == count,
+                &format!("PLAN_STRANDED {}", s(&step[0])),
+            )?;
+            for k in [1usize, 2] {
+                if step[k].is_null() {
+                    continue;
+                }
+                let action = self.local(s(&step[k]));
+                let writes = arr(&decls[&action]["effect"]).iter().any(|e| e == "write");
+                ensure(
+                    allowed.contains(&action) && writes,
+                    &format!("PLAN_ACTION {}", s(&step[k])),
+                )?;
+                step[k] = json!(action);
+                if k == 1 {
+                    done.insert(action);
+                } else {
+                    undone.insert(action);
+                }
+            }
+        }
+        if let Some(both) = done.intersection(&undone).next() {
+            return Err(format!("PLAN_UNDO {both}"));
+        }
+        for (meter, limit) in v["budget"].as_object_mut().ok_or("LIMIT")? {
+            ensure(
+                matches!(meter.as_str(), "spend" | "liability"),
+                &format!("PLAN_BUDGET {meter}"),
+            )?;
+            self.isolated(limit, ctx, id, "USD")?;
+        }
+        let role = self.symbol(s(&v["approval"]["role"]), "roles")?;
+        v["approval"]["role"] = json!(role);
+        let expires = &mut v["approval"]["expires"];
+        self.isolated(expires, ctx, id, "Duration")?;
+        *expires = self.literal(expires);
+        ensure(expires[1] == "lit", "DURATION")?;
+        if !v["undo"].is_null() {
+            ensure(!undone.is_empty(), "PLAN_UNDO nothing to undo")?;
+            self.isolated(&mut v["undo"], ctx, id, "USD")?;
+        }
+        Ok(())
+    }
     /// A decision sees only its input. Facts and evidence belong in that record.
     fn pure(&self, e: &V) -> Result<(), String> {
         let mut bad = None;
@@ -1286,10 +1386,8 @@ impl Env<'_> {
             let Some(limit) = f["freshness"].as_str() else {
                 continue;
             };
-            let read = |(r, k, rule): &&(String, String, String)| {
-                r == ty && k == n && !rule.ends_with(".bind")
-            };
-            if !self.reads.iter().any(|x| read(&x)) {
+            let read = |x: &Read| x.record == ty && x.field == *n && x.part != Part::Bind;
+            if !self.reads.iter().any(read) {
                 continue;
             }
             let limit = limit.parse::<i64>().map_err(|_| "DURATION")?;
@@ -1313,17 +1411,15 @@ impl Env<'_> {
         }
     }
     fn check_reads(&self) -> Result<(), String> {
-        for (record, field, rule) in &self.reads {
+        for x in &self.reads {
+            let (record, field, rule) = (&x.record, &x.field, &x.rule);
             let f = &self.fields[record][field];
-            let part = |k: &str| rule.split('.').any(|p| p == k);
-            let (needed, bind) = if part("prefer") {
-                ("ranking", false)
-            } else if part("approval") {
-                ("approval", rule.ends_with(".bind"))
-            } else if part("acquire") {
-                continue;
-            } else {
-                ("policy", false)
+            let bind = x.part == Part::Bind;
+            let needed = match x.part {
+                Part::Prefer => "ranking",
+                Part::Approval | Part::Bind => "approval",
+                Part::Acquire => continue,
+                Part::Rule => "policy",
             };
             ensure(
                 f.get("uses")
@@ -1569,6 +1665,7 @@ fn build(
         tracked: BTreeSet::new(),
         deps: Deps::new(),
         reads: vec![],
+        part: Part::Rule,
         features: BTreeSet::new(),
         fields: json!({}),
         checks: vec![],
@@ -1708,6 +1805,13 @@ fn build(
                 .map_err(about)?;
         }
     }
+    for (id, v) in obj(&decls).iter().filter(|(_, d)| d["kind"] == "plan") {
+        plan::check(v, &decls, ex).map_err(|text| Problem {
+            text,
+            rule: id.clone(),
+            ..Default::default()
+        })?;
+    }
     if obj(&graphs).is_empty() {
         checks.push(json!({"rule":goal_id,"code":"GRAPH_ABSENT","result":"RUNTIME_CHECK","owner":"host","point":"run"}));
     }
@@ -1723,10 +1827,14 @@ fn build(
     }
     checks.append(&mut env.checks);
     checks.extend(lint::review(&written, &decls, ex, module)?);
+    checks.extend(lint::unexplained(&ast["messages"], &decls));
     let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});
     let mut bundle = json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks});
     if !obj(&env.fields).is_empty() {
         bundle["fields"] = env.fields;
+    }
+    if ast["messages"].is_object() {
+        bundle["messages"] = ast["messages"].clone();
     }
     Ok(bundle)
 }

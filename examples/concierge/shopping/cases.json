@@ -1,0 +1,216 @@
+{
+  "base": {
+    "tenant": "home",
+    "principal": "ana",
+    "request": {
+      "errand": {
+        "id": "buy-1",
+        "type": "Errand",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "buyer": {
+        "id": "ana",
+        "type": "Person",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "items": [
+        "umbrella"
+      ],
+      "limit": "100",
+      "needBy": "2027-03-09T04:00:00.000Z"
+    },
+    "candidates": [
+      {
+        "id": "CornerGoods",
+        "errand": {
+          "id": "buy-1",
+          "type": "Errand",
+          "tenant": "home",
+          "catalog": "concierge"
+        },
+        "seller": "Corner Goods",
+        "rating": "4.7",
+        "known": true,
+        "lines": [
+          {
+            "item": "umbrella",
+            "quantity": "1",
+            "price": "21"
+          }
+        ],
+        "shipping": "4.5",
+        "tax": "1.68",
+        "total": "27.18",
+        "arrives": "2027-03-03T00:00:00.000Z",
+        "subscription": false
+      }
+    ],
+    "history": {
+      "clear": true,
+      "verified": false
+    },
+    "now": "2027-03-01T15:00:00.000Z",
+    "deadline": "2027-03-03T15:00:00.000Z",
+    "trusted": true,
+    "facts": {
+      "Carts": [
+        {
+          "issuer": "shopping.core.Shops",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "id": "CornerGoods",
+              "errand": {
+                "id": "buy-1",
+                "type": "Errand",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "seller": "Corner Goods",
+              "rating": "4.7",
+              "known": true,
+              "lines": [
+                {
+                  "item": "umbrella",
+                  "quantity": "1",
+                  "price": "21"
+                }
+              ],
+              "shipping": "4.5",
+              "tax": "1.68",
+              "total": "27.18",
+              "arrives": "2027-03-03T00:00:00.000Z",
+              "subscription": false
+            }
+          ],
+          "subject": {
+            "id": "buy-1",
+            "type": "Errand",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ],
+      "Wallet": [
+        {
+          "issuer": "shopping.core.Household",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "owner": {
+                "id": "ana",
+                "type": "Person",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "remaining": "2472.82"
+            }
+          ],
+          "subject": {
+            "id": "ana",
+            "type": "Person",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "elapsedSeconds": "0",
+      "interruptions": "0",
+      "spend": "0",
+      "steps": "0",
+      "writes": "0"
+    },
+    "action": "shopping.PlaceOrder"
+  },
+  "cases": [
+    {
+      "name": "a small order from a shop you know needs nobody",
+      "expect": "ALLOW"
+    },
+    {
+      "name": "$75 needs nobody",
+      "change": {
+        "candidates.0.lines.0.price": "65",
+        "candidates.0.tax": "5.5",
+        "candidates.0.total": "75",
+        "facts.Carts.0.rows.0.lines.0.price": "65",
+        "facts.Carts.0.rows.0.tax": "5.5",
+        "facts.Carts.0.rows.0.total": "75"
+      },
+      "expect": "ALLOW"
+    },
+    {
+      "name": "a cent more needs the buyer",
+      "change": {
+        "candidates.0.lines.0.price": "65.01",
+        "candidates.0.tax": "5.5",
+        "candidates.0.total": "75.01",
+        "facts.Carts.0.rows.0.lines.0.price": "65.01",
+        "facts.Carts.0.rows.0.tax": "5.5",
+        "facts.Carts.0.rows.0.total": "75.01"
+      },
+      "expect": "NEEDS_APPROVAL",
+      "rule": "PlaceOrder.approval.1"
+    },
+    {
+      "name": "a new shop needs the buyer whatever it costs",
+      "change": {
+        "candidates.0.known": false,
+        "facts.Carts.0.rows.0.known": false
+      },
+      "expect": "NEEDS_APPROVAL"
+    },
+    {
+      "name": "a subscription is refused even if the buyer agrees",
+      "change": {
+        "candidates.0.subscription": true,
+        "facts.Carts.0.rows.0.subscription": true
+      },
+      "approve": [
+        "Buyer"
+      ],
+      "expect": "DENY",
+      "rule": "BuyThings.PlaceOrder.noSubscription"
+    },
+    {
+      "name": "something else in the cart is refused",
+      "change": {
+        "candidates.0.lines.0.item": "toaster",
+        "facts.Carts.0.rows.0.lines.0.item": "toaster"
+      },
+      "expect": "DENY",
+      "rule": "BuyThings.PlaceOrder.nothingMissing"
+    },
+    {
+      "name": "two of a thing is refused",
+      "change": {
+        "candidates.0.lines.0.quantity": "2",
+        "facts.Carts.0.rows.0.lines.0.quantity": "2"
+      },
+      "expect": "DENY",
+      "rule": "BuyThings.PlaceOrder.oneOfEach"
+    },
+    {
+      "name": "a badly rated seller is refused",
+      "change": {
+        "candidates.0.rating": "3.4",
+        "facts.Carts.0.rows.0.rating": "3.4"
+      },
+      "expect": "DENY",
+      "rule": "BuyThings.PlaceOrder.wellRated"
+    },
+    {
+      "name": "a price that doesn't add up is refused",
+      "change": {
+        "candidates.0.tax": "0",
+        "facts.Carts.0.rows.0.tax": "0"
+      },
+      "expect": "DENY",
+      "rule": "BuyThings.PlaceOrder.addsUp"
+    }
+  ]
+}

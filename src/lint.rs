@@ -71,6 +71,35 @@ fn unused(written: &V, module: &str) -> Vec<V> {
     }
     checks
 }
+/// Once one rule says why it refuses, a customer is reading, so every rule that can
+/// refuse needs words. It needs a name too, or an edit elsewhere renumbers it.
+pub fn unexplained(messages: &V, decls: &V) -> Vec<V> {
+    let mut checks = vec![];
+    if obj(messages).is_empty() {
+        return checks;
+    }
+    for d in obj(decls).values() {
+        if !matches!(s(&d["kind"]), "goal" | "policy" | "action") {
+            continue;
+        }
+        for owner in std::iter::once(d).chain(arr(&d["allow"])) {
+            for key in ["require", "invariant"] {
+                for (i, r) in arr(&owner[key]).iter().enumerate() {
+                    let id = s(&r[0]);
+                    if messages.get(id).is_none() {
+                        let detail = "Other rules say why they refuse. Add because \"...\" here.";
+                        checks.push(warn(id, "UNEXPLAINED", detail.into()))
+                    }
+                    if id.ends_with(&format!(".{key}.{}", i + 1)) {
+                        let detail = "Adding a rule above this one changes its ID. Give it a name.";
+                        checks.push(warn(id, "UNNAMED", detail.into()))
+                    }
+                }
+            }
+        }
+    }
+    checks
+}
 pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, String> {
     let mut checks = unused(written, module);
     let goal = obj(decls).values().find(|d| d["kind"] == "goal");
@@ -121,7 +150,7 @@ pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, St
             tests.push(&when);
             if decision::satisfiable(&tests, ex)? == Some(false) {
                 checks.push(warn(
-                    &format!("{id}.approval.{}", i + 1),
+                    &engine::approval_id(id, i, a),
                     "APPROVAL_NEVER_ASKED",
                     "The requirements already refuse everything that needs this approval.".into(),
                 ))

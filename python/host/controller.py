@@ -86,6 +86,11 @@ def fingerprint(doc: Data) -> str:
     return digest(["review-v1", doc])
 
 
+def plan_review(steps: list[Data]) -> str:
+    """What one yes to several reviewed operations covers."""
+    return digest(["plan-review-v1", [[s["operation"], s["review"]] for s in steps]])
+
+
 def subject_row(db: store.DB, subject: str) -> Data:
     store.lock(db, "subject:" + subject)
     return store.one(
@@ -346,6 +351,15 @@ class Host:
     def approve(self, token: Data, command: Data, now: int) -> Data:
         return self.command(token, command, now, "approve")
 
+    def approve_plan(self, token: Data, command: Data, now: int) -> Data:
+        """Approve several reviewed operations with one answer, or none of them.
+
+        `steps` gives the `operation`, `expected` sequence and `review` of each that
+        needs this role. `review` is their `plan_review`, which the person was shown.
+        """
+        require(type(command) is dict and "steps" in command, "COMMAND")
+        return self.command(token, command, now, "approve")
+
     def enforce(self, token: Data, command: Data, now: int) -> Data:
         return self.command(token, command, now, "reserve")
 
@@ -358,15 +372,37 @@ class Host:
         )
         if right == "approve":
             required.add("review")
-        require(
-            type(command) is dict
-            and set(command) == required
-            and type(command["expected"]) is int
-            and 0 <= command["expected"] < 2**63,
-            "COMMAND",
-        )
-        for key in required - {"expected"}:
-            identifier(command[key])
+        require(type(command) is dict, "COMMAND")
+        # One answer may cover several operations. Every other command names one.
+        bundle = right == "approve" and "steps" in command
+        steps = [command]
+        if bundle:
+            steps = command["steps"]
+            require(
+                set(command) == {"id", "steps", "review"}
+                and type(steps) is list
+                and 2 <= len(steps) <= 16,
+                "COMMAND",
+            )
+            identifier(command["id"])
+            identifier(command["review"])
+            required.remove("id")
+        for step in steps:
+            require(
+                type(step) is dict
+                and set(step) == required
+                and type(step["expected"]) is int
+                and 0 <= step["expected"] < 2**63,
+                "COMMAND",
+            )
+            for key in required - {"expected"}:
+                identifier(step[key])
+        if bundle:
+            require(
+                len({s["operation"] for s in steps}) == len(steps)
+                and command["review"] == plan_review(steps),
+                "APPROVAL_MISMATCH",
+            )
         auth = digest(
             [
                 actor["issuer"],
@@ -402,71 +438,24 @@ class Host:
                     effective.check(right)
                     if right == "submit":
                         result = self.create(actor, command, control, now)
-                    else:
-                        op = command["operation"]
-                        row = plan(db, op)
-                        self.owner(actor, row)
-                        require(command["expected"] == row["seq"], "VERSION_CONFLICT")
-                        require(row["phase"] == "REVIEWED", "STATE_CONFLICT")
-                        doc = row["document"]
-                        if right == "approve":
-                            require(
-                                actor["role"] in doc["roles"]
-                                and (
-                                    actor["role"]
-                                    not in self.dep.contracts[
-                                        doc["material"]["kind"]
-                                    ].get("distinctRoles", [])
-                                    or actor["actor"]
-                                    not in {
-                                        doc["authority"]["actor"],
-                                        actor["principal"],
-                                        actor["agent"],
-                                    }
+                    elif bundle:
+                        # Take the locks in one order, whatever order the plan has.
+                        for op in sorted(s["operation"] for s in steps):
+                            plan(db, op)
+                        result = dict(
+                            steps=[
+                                self.consent(
+                                    actor, s, control, now, [auth, cmd, s["operation"]]
                                 )
-                                and command["review"] == fingerprint(doc),
-                                "APPROVAL_MISMATCH",
-                            )
-                            check_generation(db, doc)
-                            require(not control["stops"], "STOPPED")
-                            require(
-                                now < doc["deadline"]
-                                and doc["policy"] == digest(control),
-                                "EXPIRED",
-                            )
-                            added = db.execute(
-                                """INSERT INTO approvals(operation,role,decision,fingerprint,expires)
-                                VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
-                                (
-                                    op,
-                                    actor["role"],
-                                    digest([auth, cmd]),
-                                    command["review"],
-                                    min(
-                                        doc["deadline"],
-                                        now
-                                        + self.dep.contracts[
-                                            doc["material"]["kind"]
-                                        ].get("approvalSeconds", 1800),
-                                    ),
-                                ),
-                            )
-                            require(added.rowcount == 1, "APPROVAL_EXISTS")
-                            result = transition(
-                                db,
-                                op,
-                                "APPROVED",
-                                "REVIEWED",
-                                "NONE",
-                                "EMPTY",
-                                "OPEN",
-                                actor,
-                                self.dep.audit,
-                                now,
-                            )
-                        else:
-                            valid(self.dep, db, row, control, now, used=False)
-                            result = self.reserve(actor, row, control, now)
+                                for s in steps
+                            ]
+                        )
+                    elif right == "approve":
+                        result = self.consent(actor, command, control, now, [auth, cmd])
+                    else:
+                        row = self.reviewed(actor, command)
+                        valid(self.dep, db, row, control, now, used=False)
+                        result = self.reserve(actor, row, control, now)
             except Refused as e:
                 result = dict(refused=str(e))
                 store.audit(
@@ -479,7 +468,8 @@ class Host:
                     now,
                 )
                 if str(e) == "FENCED" and right != "submit":
-                    self.release_fenced(actor, command["operation"], now)
+                    for step in steps:
+                        self.release_fenced(actor, step["operation"], now)
             db.execute(
                 "INSERT INTO commands(actor,command_id,fingerprint,result) VALUES(%s,%s,%s,%s)",
                 (auth, cmd, signature, Jsonb(result)),
@@ -487,6 +477,59 @@ class Host:
             self.hook("BeforeControllerCommit")
         self.hook("AfterControllerCommit")
         return result
+
+    def reviewed(self, actor: Data, command: Data) -> Data:
+        """The operation a command names, if it is still as it was reviewed."""
+        row = plan(self.db, command["operation"])
+        self.owner(actor, row)
+        require(command["expected"] == row["seq"], "VERSION_CONFLICT")
+        require(row["phase"] == "REVIEWED", "STATE_CONFLICT")
+        return row
+
+    def consent(
+        self, actor: Data, command: Data, control: Data, now: int, decision: list[str]
+    ) -> Data:
+        """Record a person's yes to one reviewed operation."""
+        db, op = self.db, command["operation"]
+        doc = self.reviewed(actor, command)["document"]
+        contract = self.dep.contracts[doc["material"]["kind"]]
+        own = {doc["authority"]["actor"], actor["principal"], actor["agent"]}
+        require(
+            actor["role"] in doc["roles"]
+            and (
+                actor["role"] not in contract.get("distinctRoles", [])
+                or actor["actor"] not in own
+            )
+            and command["review"] == fingerprint(doc),
+            "APPROVAL_MISMATCH",
+        )
+        check_generation(db, doc)
+        require(not control["stops"], "STOPPED")
+        require(now < doc["deadline"] and doc["policy"] == digest(control), "EXPIRED")
+        added = db.execute(
+            """INSERT INTO approvals(operation,role,decision,fingerprint,expires)
+            VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+            (
+                op,
+                actor["role"],
+                digest(decision),
+                command["review"],
+                min(doc["deadline"], now + contract.get("approvalSeconds", 1800)),
+            ),
+        )
+        require(added.rowcount == 1, "APPROVAL_EXISTS")
+        return transition(
+            db,
+            op,
+            "APPROVED",
+            "REVIEWED",
+            "NONE",
+            "EMPTY",
+            "OPEN",
+            actor,
+            self.dep.audit,
+            now,
+        )
 
     def revision(self, actor: Data, objective: str, expected: int) -> int:
         """Return the plan revision a submit may open for this objective.

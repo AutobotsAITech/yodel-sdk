@@ -1,0 +1,823 @@
+{
+  "aliases": {},
+  "authorities": [
+    "Act",
+    "Read"
+  ],
+  "connectors": {
+    "AddEventProvider": {
+      "costs": {
+        "steps": "1",
+        "writes": "1"
+      },
+      "effect": [
+        "external",
+        "reversible",
+        "write"
+      ],
+      "implementations": {
+        "SyntheticAddEvent": "calendar.AddEvent"
+      },
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "title",
+        "starts",
+        "ends",
+        "guests"
+      ],
+      "profile": "SingleAttempt",
+      "requires": [
+        "calendar.core.AtomicGuard",
+        "calendar.core.AuthoritativeProof",
+        "calendar.core.IntentCoverage",
+        "calendar.core.OperationLookup"
+      ]
+    },
+    "MoveEventProvider": {
+      "costs": {
+        "steps": "1",
+        "writes": "1"
+      },
+      "effect": [
+        "external",
+        "reversible",
+        "write"
+      ],
+      "implementations": {
+        "SyntheticMoveEvent": "calendar.MoveEvent"
+      },
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "title",
+        "starts",
+        "ends",
+        "guests"
+      ],
+      "profile": "SingleAttempt",
+      "requires": [
+        "calendar.core.AtomicGuard",
+        "calendar.core.AuthoritativeProof",
+        "calendar.core.IntentCoverage",
+        "calendar.core.OperationLookup"
+      ]
+    }
+  },
+  "constants": {},
+  "dependencies": {},
+  "entities": [
+    "Event",
+    "Person"
+  ],
+  "enums": {
+    "ActResultTag": [
+      "lost",
+      "refused",
+      "sent"
+    ],
+    "ApproveResultTag": [
+      "another",
+      "no",
+      "pending",
+      "yes"
+    ],
+    "ChooseResultTag": [
+      "none",
+      "picked"
+    ],
+    "LookResultTag": [
+      "found",
+      "nothing"
+    ],
+    "RecoverResultTag": [
+      "found",
+      "never",
+      "pending",
+      "unresolved"
+    ],
+    "RefreshResultTag": [
+      "blocked",
+      "changed",
+      "same"
+    ],
+    "ReviewResultTag": [
+      "ask",
+      "ready",
+      "refused"
+    ],
+    "VerifyResultTag": [
+      "pending",
+      "proven",
+      "unresolved"
+    ],
+    "WaitResultTag": [
+      "answer",
+      "expired",
+      "proof",
+      "trace"
+    ]
+  },
+  "excluded": [],
+  "functions": {},
+  "graphs": {
+    "Errands": {
+      "bounds": {
+        "approvals": "4",
+        "clarifications": "1",
+        "elapsedSeconds": "172800",
+        "replans": "4",
+        "steps": "64",
+        "verificationReads": "5"
+      },
+      "entry": "look",
+      "facts": {
+        "agenda": "Agenda"
+      },
+      "nodes": {
+        "act": {
+          "agent": null,
+          "edges": {
+            "lost": "recover",
+            "refused": "stop",
+            "sent": "verify"
+          },
+          "harness": "act",
+          "input": "State",
+          "output": "ActResult",
+          "requires": [
+            "agenda",
+            "choice",
+            "review"
+          ],
+          "results": {
+            "lost": {
+              "means": "unknown",
+              "provides": [
+                "receipt"
+              ]
+            },
+            "refused": {
+              "means": "closed"
+            },
+            "sent": {
+              "means": "sent",
+              "provides": [
+                "receipt"
+              ]
+            }
+          },
+          "role": "effect",
+          "tools": [
+            "AddEvent",
+            "MoveEvent"
+          ]
+        },
+        "approve": {
+          "agent": null,
+          "edges": {
+            "another": "look",
+            "no": "stop",
+            "pending": "wait",
+            "yes": "refresh"
+          },
+          "harness": "approve",
+          "input": "State",
+          "output": "ApproveResult",
+          "requires": [
+            "choice",
+            "review"
+          ],
+          "results": {
+            "another": {
+              "invalidates": [
+                "choice"
+              ],
+              "means": "restart"
+            },
+            "yes": {
+              "means": "granted",
+              "provides": [
+                "approval"
+              ]
+            }
+          },
+          "role": "approval",
+          "tools": []
+        },
+        "choose": {
+          "agent": null,
+          "edges": {
+            "none": "stop",
+            "picked": "review"
+          },
+          "harness": "choose",
+          "input": "State",
+          "output": "ChooseResult",
+          "requires": [
+            "agenda"
+          ],
+          "results": {
+            "picked": {
+              "provides": [
+                "choice"
+              ]
+            }
+          },
+          "role": "compute",
+          "tools": []
+        },
+        "look": {
+          "agent": null,
+          "edges": {
+            "found": "choose",
+            "nothing": "stop"
+          },
+          "harness": "look",
+          "input": "State",
+          "output": "LookResult",
+          "results": {
+            "found": {
+              "provides": [
+                "agenda"
+              ]
+            }
+          },
+          "role": "compute",
+          "tools": [
+            "Look"
+          ]
+        },
+        "recover": {
+          "agent": null,
+          "edges": {
+            "found": "verify",
+            "never": "stop",
+            "pending": "wait",
+            "unresolved": "reconcile"
+          },
+          "harness": "recover",
+          "input": "State",
+          "output": "RecoverResult",
+          "results": {
+            "never": {
+              "means": "closed"
+            }
+          },
+          "role": "reconciliation",
+          "tools": [
+            "Lookup"
+          ]
+        },
+        "refresh": {
+          "agent": null,
+          "edges": {
+            "blocked": "stop",
+            "changed": "look",
+            "same": "act"
+          },
+          "harness": "refresh",
+          "input": "State",
+          "output": "RefreshResult",
+          "requires": [
+            "choice",
+            "review"
+          ],
+          "results": {
+            "changed": {
+              "means": "restart"
+            },
+            "same": {
+              "provides": [
+                "agenda"
+              ]
+            }
+          },
+          "role": "refresh",
+          "tools": [
+            "Look"
+          ]
+        },
+        "review": {
+          "agent": null,
+          "edges": {
+            "ask": "approve",
+            "ready": "refresh",
+            "refused": "stop"
+          },
+          "harness": "review",
+          "input": "State",
+          "output": "ReviewResult",
+          "requires": [
+            "agenda",
+            "choice"
+          ],
+          "results": {
+            "ask": {
+              "means": "due",
+              "provides": [
+                "review"
+              ]
+            },
+            "ready": {
+              "means": "cleared",
+              "provides": [
+                "review"
+              ]
+            }
+          },
+          "role": "review",
+          "tools": []
+        },
+        "verify": {
+          "agent": null,
+          "edges": {
+            "pending": "wait",
+            "proven": "report",
+            "unresolved": "reconcile"
+          },
+          "harness": "verify",
+          "input": "State",
+          "output": "VerifyResult",
+          "results": {
+            "proven": {
+              "means": "proven",
+              "provides": [
+                "proof"
+              ]
+            }
+          },
+          "role": "verification",
+          "tools": [
+            "Lookup"
+          ]
+        },
+        "wait": {
+          "agent": null,
+          "edges": {
+            "answer": "approve",
+            "expired": "stop",
+            "proof": "verify",
+            "trace": "recover"
+          },
+          "harness": "wait",
+          "input": "State",
+          "output": "WaitResult",
+          "results": {
+            "answer": {
+              "means": "wake"
+            },
+            "proof": {
+              "means": "probe"
+            },
+            "trace": {
+              "means": "probe"
+            }
+          },
+          "role": "wait",
+          "tools": []
+        }
+      }
+    }
+  },
+  "harnesses": {
+    "act": {
+      "agent": null,
+      "checks": [
+        "CheckAct"
+      ],
+      "clear": "controller",
+      "handler": "act",
+      "id": "act",
+      "input": "State",
+      "patches": [
+        "receipt"
+      ],
+      "result": "ActResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "lost",
+        "refused",
+        "sent"
+      ],
+      "tools": [
+        "AddEvent",
+        "MoveEvent"
+      ],
+      "writes": [
+        "receipt"
+      ]
+    },
+    "approve": {
+      "agent": null,
+      "checks": [
+        "CheckApprove"
+      ],
+      "clear": "controller",
+      "handler": "approve",
+      "id": "approve",
+      "input": "State",
+      "patches": [
+        "approval"
+      ],
+      "result": "ApproveResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "another",
+        "no",
+        "pending",
+        "yes"
+      ],
+      "tools": [],
+      "writes": [
+        "approval"
+      ]
+    },
+    "choose": {
+      "agent": null,
+      "checks": [
+        "CheckChoose"
+      ],
+      "clear": "controller",
+      "handler": "choose",
+      "id": "choose",
+      "input": "State",
+      "patches": [
+        "choice"
+      ],
+      "result": "ChooseResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "none",
+        "picked"
+      ],
+      "tools": [],
+      "writes": [
+        "choice"
+      ]
+    },
+    "look": {
+      "agent": null,
+      "checks": [
+        "CheckLook"
+      ],
+      "clear": "controller",
+      "handler": "look",
+      "id": "look",
+      "input": "State",
+      "patches": [
+        "agenda"
+      ],
+      "result": "LookResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "found",
+        "nothing"
+      ],
+      "tools": [
+        "Look"
+      ],
+      "writes": [
+        "agenda"
+      ]
+    },
+    "recover": {
+      "agent": null,
+      "checks": [
+        "CheckRecover"
+      ],
+      "clear": "controller",
+      "handler": "recover",
+      "id": "recover",
+      "input": "State",
+      "patches": [],
+      "result": "RecoverResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "found",
+        "never",
+        "pending",
+        "unresolved"
+      ],
+      "tools": [
+        "Lookup"
+      ],
+      "writes": []
+    },
+    "refresh": {
+      "agent": null,
+      "checks": [
+        "CheckRefresh"
+      ],
+      "clear": "controller",
+      "handler": "refresh",
+      "id": "refresh",
+      "input": "State",
+      "patches": [
+        "agenda"
+      ],
+      "result": "RefreshResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "blocked",
+        "changed",
+        "same"
+      ],
+      "tools": [
+        "Look"
+      ],
+      "writes": [
+        "agenda"
+      ]
+    },
+    "review": {
+      "agent": null,
+      "checks": [
+        "CheckReview"
+      ],
+      "clear": "controller",
+      "handler": "review",
+      "id": "review",
+      "input": "State",
+      "patches": [
+        "review"
+      ],
+      "result": "ReviewResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "ask",
+        "ready",
+        "refused"
+      ],
+      "tools": [],
+      "writes": [
+        "review"
+      ]
+    },
+    "verify": {
+      "agent": null,
+      "checks": [
+        "CheckVerify"
+      ],
+      "clear": "controller",
+      "handler": "verify",
+      "id": "verify",
+      "input": "State",
+      "patches": [
+        "proof"
+      ],
+      "result": "VerifyResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "pending",
+        "proven",
+        "unresolved"
+      ],
+      "tools": [
+        "Lookup"
+      ],
+      "writes": [
+        "proof"
+      ]
+    },
+    "wait": {
+      "agent": null,
+      "checks": [
+        "CheckWait"
+      ],
+      "clear": "controller",
+      "handler": "wait",
+      "id": "wait",
+      "input": "State",
+      "patches": [],
+      "result": "WaitResult",
+      "spec": null,
+      "state": "State",
+      "tags": [
+        "answer",
+        "expired",
+        "proof",
+        "trace"
+      ],
+      "tools": [],
+      "writes": []
+    }
+  },
+  "issuers": {
+    "Calendar": "Day",
+    "Events": "Entry"
+  },
+  "module": "calendar.core",
+  "nominalIds": [],
+  "outcomes": {
+    "ArrangeTime": {
+      "order": [
+        "starts",
+        "id"
+      ]
+    }
+  },
+  "readActions": {
+    "Look": {
+      "authority": "Read",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "input": "EntityRef<Event>",
+      "maxAttempts": "1",
+      "observes": "State",
+      "onUnknown": "stop",
+      "profile": "ReadOnly",
+      "retries": "0"
+    },
+    "Lookup": {
+      "authority": "Read",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      },
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "input": "EntityRef<Event>",
+      "maxAttempts": "1",
+      "observes": "State",
+      "onUnknown": "stop",
+      "profile": "ReadOnly",
+      "retries": "0"
+    }
+  },
+  "records": {
+    "ActResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "ActResultPatch",
+      "reasons": "List<Text>",
+      "tag": "ActResultTag"
+    },
+    "ActResultPatch": {
+      "receipt": "Optional<Text>"
+    },
+    "ApproveResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "ApproveResultPatch",
+      "reasons": "List<Text>",
+      "tag": "ApproveResultTag"
+    },
+    "ApproveResultPatch": {
+      "approval": "Optional<Text>"
+    },
+    "Block": {
+      "ends": "Instant",
+      "event": "Text",
+      "starts": "Instant"
+    },
+    "ChooseResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "ChooseResultPatch",
+      "reasons": "List<Text>",
+      "tag": "ChooseResultTag"
+    },
+    "ChooseResultPatch": {
+      "choice": "Optional<Slot>"
+    },
+    "Day": {
+      "blocks": "List<Block>",
+      "owner": "EntityRef<Person>"
+    },
+    "Entry": {
+      "ends": "Instant",
+      "event": "EntityRef<Event>",
+      "guests": "List<Text>",
+      "operation": "Text",
+      "saved": "Bool",
+      "starts": "Instant"
+    },
+    "History": {
+      "clear": "Bool",
+      "verified": "Bool"
+    },
+    "LookResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "LookResultPatch",
+      "reasons": "List<Text>",
+      "tag": "LookResultTag"
+    },
+    "LookResultPatch": {
+      "agenda": "Optional<List<Day>>"
+    },
+    "RecoverResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "RecoverResultPatch",
+      "reasons": "List<Text>",
+      "tag": "RecoverResultTag"
+    },
+    "RecoverResultPatch": {},
+    "RefreshResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "RefreshResultPatch",
+      "reasons": "List<Text>",
+      "tag": "RefreshResultTag"
+    },
+    "RefreshResultPatch": {
+      "agenda": "Optional<List<Day>>"
+    },
+    "Request": {
+      "event": "EntityRef<Event>",
+      "fixed": "Bool",
+      "guests": "List<Text>",
+      "length": "Duration",
+      "owner": "EntityRef<Person>",
+      "title": "Text",
+      "windows": "List<Span>"
+    },
+    "ReviewResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "ReviewResultPatch",
+      "reasons": "List<Text>",
+      "tag": "ReviewResultTag"
+    },
+    "ReviewResultPatch": {
+      "review": "Optional<Text>"
+    },
+    "Slot": {
+      "ends": "Instant",
+      "event": "EntityRef<Event>",
+      "guests": "List<Text>",
+      "id": "Text",
+      "owner": "EntityRef<Person>",
+      "starts": "Instant",
+      "title": "Text"
+    },
+    "Span": {
+      "ends": "Instant",
+      "starts": "Instant"
+    },
+    "State": {
+      "agenda": "Optional<List<Day>>",
+      "approval": "Optional<Text>",
+      "choice": "Optional<Slot>",
+      "proof": "Optional<Text>",
+      "receipt": "Optional<Text>",
+      "review": "Optional<Text>"
+    },
+    "VerifyResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "VerifyResultPatch",
+      "reasons": "List<Text>",
+      "tag": "VerifyResultTag"
+    },
+    "VerifyResultPatch": {
+      "proof": "Optional<Text>"
+    },
+    "WaitResult": {
+      "costs": "List<Text>",
+      "evidence": "List<Text>",
+      "expectedSequence": "Int64",
+      "nodeRunId": "Text",
+      "patch": "WaitResultPatch",
+      "reasons": "List<Text>",
+      "tag": "WaitResultTag"
+    },
+    "WaitResultPatch": {}
+  },
+  "roles": [
+    "Owner"
+  ],
+  "version": "1.0.0"
+}

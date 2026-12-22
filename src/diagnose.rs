@@ -25,7 +25,7 @@ fn nearest<'a>(name: &str, options: impl Iterator<Item = &'a str>) -> Option<&'a
         .min_by_key(close)
         .filter(|o| close(o) * 3 <= name.len().max(3))
 }
-const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses";
+const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because step undo within";
 
 /// Explain a message, given the source text of the rule it is about.
 fn explain(text: &str, r: &V, names: &V) -> Option<String> {
@@ -78,6 +78,15 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
                 hint.map(|n| format!(" Did you mean {n}?")).unwrap_or_default()
             )
         }
+        "PLAN_STRANDED" => format!("If a later step fails, nothing takes {second} back. Name an action after `undo`, or make this the last step."),
+        "PLAN_ACTION" => format!("{second} has to be an action that writes and that the goal allows."),
+        "PLAN_UNASKED" => format!("Give {second} an approval from the role that agrees to the plan, without `when`. The plan's yes covers it up to `undo within`, and anything above that asks."),
+        "PLAN_UNDO" => "An action either does something in this plan or undoes it, not both.".into(),
+        "PLAN_APPROVAL" => "Say who agrees to the whole plan, as in `approval Traveler { expires 30m }`.".into(),
+        "PLAN_STEPS" => "A plan has between 2 and 16 steps, and a review needs a snapshot for each.".into(),
+        "PLAN_INPUT" => format!("A plan takes the same request as the goal, which is {second}."),
+        "PLAN_BUDGET" => "A plan limits spend or liability. Put other limits in a policy.".into(),
+        "DUPLICATE" if words.len() == 2 => format!("Something else is already called {second}."),
         "SCOPE_REMOVED" => "Policies no longer take a scope. Write `policy Name {`.".into(),
         "LANGUAGE_VERSION" => format!("This compiler reads language {}.", syntax::LANGUAGE),
         "GOAL_MULTIPLE" => "A module has one goal. Put the others in modules of their own.".into(),

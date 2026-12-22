@@ -1,0 +1,149 @@
+{
+  "base": {
+    "tenant": "home",
+    "principal": "ana",
+    "request": {
+      "purchase": {
+        "id": "e2ccf44a9ccad4ef27a490f66caf054a5dff40e5dbb085b0174095f00bfa1dfa",
+        "type": "Purchase",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "owner": {
+        "id": "ana",
+        "type": "Person",
+        "tenant": "home",
+        "catalog": "concierge"
+      },
+      "feeLimit": "0"
+    },
+    "candidates": [
+      {
+        "id": "terms-e2ccf44a",
+        "purchase": {
+          "id": "e2ccf44a9ccad4ef27a490f66caf054a5dff40e5dbb085b0174095f00bfa1dfa",
+          "type": "Purchase",
+          "tenant": "home",
+          "catalog": "concierge"
+        },
+        "description": "Corner Goods",
+        "paid": "27.18",
+        "fee": "0",
+        "refund": "27.18",
+        "until": "2027-03-31T15:00:00.000Z"
+      }
+    ],
+    "history": {
+      "clear": true,
+      "verified": false
+    },
+    "now": "2027-03-01T15:00:00.000Z",
+    "deadline": "2027-03-31T15:00:00.000Z",
+    "trusted": true,
+    "facts": {
+      "Terms": [
+        {
+          "issuer": "aftercare.core.Merchants",
+          "observed": "2027-03-01T15:00:00.000Z",
+          "rows": [
+            {
+              "id": "terms-e2ccf44a",
+              "purchase": {
+                "id": "e2ccf44a9ccad4ef27a490f66caf054a5dff40e5dbb085b0174095f00bfa1dfa",
+                "type": "Purchase",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "description": "Corner Goods",
+              "paid": "27.18",
+              "fee": "0",
+              "refund": "27.18",
+              "until": "2027-03-31T15:00:00.000Z"
+            }
+          ],
+          "subject": {
+            "id": "e2ccf44a9ccad4ef27a490f66caf054a5dff40e5dbb085b0174095f00bfa1dfa",
+            "type": "Purchase",
+            "tenant": "home",
+            "catalog": "concierge"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "elapsedSeconds": "0",
+      "interruptions": "0",
+      "steps": "0",
+      "writes": "0"
+    },
+    "action": "aftercare.ReturnItem"
+  },
+  "cases": [
+    {
+      "name": "undoing a purchase always needs the owner",
+      "expect": "NEEDS_APPROVAL",
+      "rule": "ReturnItem.approval.1"
+    },
+    {
+      "name": "the owner can approve it",
+      "approve": [
+        "Owner"
+      ],
+      "expect": "ALLOW"
+    },
+    {
+      "name": "a surprise fee is refused even if the owner agreed",
+      "change": {
+        "candidates.0.fee": "5",
+        "candidates.0.refund": "22.18",
+        "facts.Terms.0.rows.0.fee": "5",
+        "facts.Terms.0.rows.0.refund": "22.18"
+      },
+      "approve": [
+        "Owner"
+      ],
+      "expect": "DENY",
+      "rule": "UndoPurchase.ReturnItem.feeAccepted"
+    },
+    {
+      "name": "a fee within the limit can be approved",
+      "change": {
+        "candidates.0.fee": "5",
+        "candidates.0.refund": "22.18",
+        "facts.Terms.0.rows.0.fee": "5",
+        "facts.Terms.0.rows.0.refund": "22.18",
+        "request.feeLimit": "5"
+      },
+      "approve": [
+        "Owner"
+      ],
+      "expect": "ALLOW"
+    },
+    {
+      "name": "a refund that doesn't add up is refused",
+      "change": {
+        "candidates.0.fee": "0",
+        "candidates.0.refund": "1",
+        "facts.Terms.0.rows.0.fee": "0",
+        "facts.Terms.0.rows.0.refund": "1"
+      },
+      "approve": [
+        "Owner"
+      ],
+      "expect": "DENY",
+      "rule": "UndoPurchase.ReturnItem.addsUp"
+    },
+    {
+      "name": "a closed return window is refused",
+      "change": {
+        "candidates.0.until": "2027-03-01T15:00:00.000Z",
+        "facts.Terms.0.rows.0.until": "2027-03-01T15:00:00.000Z"
+      },
+      "approve": [
+        "Owner"
+      ],
+      "expect": "DENY",
+      "rule": "UndoPurchase.ReturnItem.inTime"
+    }
+  ]
+}

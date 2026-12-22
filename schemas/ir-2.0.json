@@ -378,6 +378,10 @@
           ],
           "minItems": 2,
           "items": false
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
         }
       },
       "required": [
@@ -575,6 +579,101 @@
             "kind",
             "goal",
             "graph"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "plan"
+            },
+            "input": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "items": false
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 16,
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                  },
+                  {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                      }
+                    ]
+                  }
+                ],
+                "minItems": 3,
+                "items": false
+              }
+            },
+            "budget": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Expr"
+              }
+            },
+            "approval": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                },
+                "expires": {
+                  "$ref": "#/$defs/Expr"
+                }
+              },
+              "required": [
+                "role",
+                "expires"
+              ],
+              "additionalProperties": false
+            },
+            "undo": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/Expr"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "input",
+            "steps",
+            "budget",
+            "approval",
+            "undo"
           ],
           "additionalProperties": false
         },
@@ -1229,7 +1328,8 @@
               "claims",
               "approvalBinding",
               "decisions",
-              "expressions"
+              "expressions",
+              "plans"
             ]
           },
           "uniqueItems": true
@@ -1388,6 +1488,16 @@
             "additionalProperties": {
               "$ref": "#/$defs/Field"
             }
+          }
+        },
+        "messages": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
           }
         }
       },

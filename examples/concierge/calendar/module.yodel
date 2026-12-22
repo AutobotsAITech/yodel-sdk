@@ -1,0 +1,76 @@
+language 2.0
+import calendar.core
+
+function apart(s: Slot, b: Block) { b.ends <= s.starts or b.starts >= s.ends }
+
+function fits(s: Slot, t: Request) {
+    s.ends - s.starts == t.length and any(w in t.windows, s.starts >= w.starts and s.ends <= w.ends)
+}
+
+policy HouseRules {
+    invariant settled: history.clear because "An earlier change to this event is still unsettled."
+    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 }
+}
+
+goal ArrangeTime for t: Request {
+    subject t.event
+    apply HouseRules
+    allow Look
+    allow Lookup
+    // A fixed event, such as a flight, goes in whatever else is on.
+    allow AddEvent as s {
+        require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title
+            because "It's a different event."
+        require sameGuests: s.guests == t.guests because "It has a different guest list."
+        require inWindow: fits(s, t) because "It's outside the times you gave."
+        require free: all(b in Agenda(t.owner).blocks, apart(s, b)) when not t.fixed
+            because "You're busy then."
+    }
+    allow MoveEvent as s {
+        require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title
+            because "It's a different event."
+        require sameGuests: s.guests == t.guests because "It has a different guest list."
+        require movable: not t.fixed because "That one can't be moved."
+        require inWindow: fits(s, t) because "It's outside the times you gave."
+        require exists: any(b in Agenda(t.owner).blocks, b.event == s.id)
+            because "It isn't on your calendar."
+        require free: all(b in Agenda(t.owner).blocks, b.event == s.id or apart(s, b))
+            because "You're busy then."
+    }
+    confirm history.verified
+}
+
+strategy Steps for ArrangeTime { graph Errands }
+
+fact Agenda for person: EntityRef<Person> returns Day from Calendar
+
+claim OneChange(event: EntityRef<Event>, starts: Instant) { suppress 5m }
+
+// Adding something to your own calendar is easy to undo. Writing to guests isn't.
+action AddEvent for s: Slot observes e: Entry {
+    authority Act
+    require calendarKnown: fresh(Agenda(s.owner), 5m) because "The calendar is out of date."
+    approval Owner when size(s.guests) > 0 {
+        bind all
+        expires 12h uses 1
+    }
+    acquire OneChange(s.event, s.starts)
+    confirm Saved(s, e)
+}
+
+action MoveEvent for s: Slot observes e: Entry {
+    authority Act
+    require calendarKnown: fresh(Agenda(s.owner), 5m) because "The calendar is out of date."
+    approval Owner {
+        bind all
+        expires 12h uses 1
+    }
+    acquire OneChange(s.event, s.starts)
+    confirm Saved(s, e)
+}
+
+evidence Saved for s: Slot observes e: Entry {
+    issuer Events
+    require e.event == s.event
+    confirm e.saved and e.starts == s.starts and e.ends == s.ends and e.guests == s.guests
+}

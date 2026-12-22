@@ -735,18 +735,98 @@ fn covered(
 }
 /// Does a condition hold for this proposal, as far as the proposal alone can say?
 pub fn holds(e: &V, alias: &str, proposal: &V, exports: &V) -> bool {
+    value(e, alias, proposal, exports) == Some(json!(true))
+}
+/// What an expression comes to if this record is all there is to go by.
+pub fn value(e: &V, alias: &str, record: &V, exports: &V) -> Option<V> {
     let mut ctx = Context {
         snap: &V::Null,
         decls: &V::Null,
         exports,
-        vars: json!({alias: proposal}),
+        vars: json!({alias: record}),
         items: vec![],
         proposes: "",
         steps: 4096,
         aborted: false,
         sights: BTreeMap::new(),
     };
-    matches!(finding(ctx.expr(e)), True)
+    ctx.expr(e).ok()
+}
+/// The ID of an action's approval: its name, or else its place.
+pub fn approval_id(action: &str, i: usize, approval: &V) -> String {
+    match approval["name"].as_str() {
+        Some(name) => format!("{action}.{name}"),
+        None => format!("{action}.approval.{}", i + 1),
+    }
+}
+/// The manifest of the connector that carries out an action.
+pub fn manifest<'a>(action: &str, decls: &'a V, exports: &'a V) -> Result<&'a V, String> {
+    let (module, local) = action.rsplit_once('.').ok_or("ACTION")?;
+    let connector = &decls[s(&decls[format!("{module}.binding.{local}")]["connector"])];
+    let found = &exports["connectors"][s(&connector["manifest"]).rsplit('.').next().unwrap()];
+    ensure(found.is_object(), "MANIFEST")?;
+    Ok(found)
+}
+/// A misspelled `declined` must not turn a no into a yes.
+pub fn check_approvals(approvals: &V, exports: &V) -> Result<(), String> {
+    for a in arr(approvals) {
+        ensure(
+            obj(a).len() == 6
+                && ["role", "issued", "fingerprint"]
+                    .iter()
+                    .all(|k| a[*k].is_string())
+                && ["declined", "revoked", "used"]
+                    .iter()
+                    .all(|k| a[*k].is_boolean()),
+            "APPROVAL_FIELDS",
+        )?;
+        types::check(&a["issued"], "Instant", exports, &V::Null)?
+    }
+    Ok(())
+}
+/// Why a role's answers so far don't approve these terms, or `None` if they do. A
+/// no holds even if the terms have changed since. A yes covers only the terms it
+/// was given for.
+pub fn unapproved(
+    snap: &V,
+    role: &V,
+    fingerprint: &str,
+    expires: &V,
+) -> Option<(usize, &'static str)> {
+    let answers: Vec<&V> = arr(&snap["approvals"])
+        .iter()
+        .filter(|x| x["role"] == *role)
+        .collect();
+    if answers.iter().any(|x| x["declined"] == true) {
+        return Some((1, "DECLINED"));
+    }
+    let usable: Vec<&V> = answers
+        .into_iter()
+        .filter(|x| {
+            s(&x["fingerprint"]) == fingerprint && x["revoked"] != true && x["used"] != true
+        })
+        .collect();
+    if usable.is_empty() {
+        return Some((4, "APPROVAL_REQUIRED"));
+    }
+    let current = |x: &V| {
+        s(&x["issued"]) <= s(&snap["cutoff"])
+            && millis(&snap["instant"])
+                .and_then(|n| Ok(n - millis(&x["issued"])?))
+                .is_ok_and(|age| age >= 0 && age < s(expires).parse().unwrap_or(0))
+    };
+    if usable.iter().any(|x| current(x)) {
+        None
+    } else {
+        Some((4, "APPROVAL_EXPIRED"))
+    }
+}
+/// How bad a verdict is. The lowest rank decides.
+pub fn rank(verdict: &str) -> usize {
+    VERDICTS.iter().position(|v| *v == verdict).unwrap_or(0)
+}
+pub fn verdict(rank: usize) -> &'static str {
+    VERDICTS[rank]
 }
 /// One approval an action may need.
 pub struct Trigger<'a> {
@@ -772,7 +852,7 @@ pub fn triggers<'a>(id: &str, action: &'a V, goal: &'a V, decls: &'a V) -> Vec<T
         let mut when = vec![&a["when"]];
         when.extend(roles.remove(s(&a["role"])).unwrap_or_default());
         found.push(Trigger {
-            id: format!("{id}.approval.{}", i + 1),
+            id: approval_id(id, i, a),
             terms: a,
             when,
         });
@@ -847,13 +927,14 @@ fn choose(r: &V) -> Res {
     Ok(json!({"decision":id,"rule":rule,"outcome":outcome,"finding":found,"expired":expired}))
 }
 /// Every clause this evaluator enforces, by declaration kind.
-const CLAUSES: [(&str, &str); 12] = [
+const CLAUSES: [(&str, &str); 13] = [
     (
         "goal",
         "kind input subject apply allow prohibit invariant budget confirm",
     ),
     ("policy", "kind prohibit invariant approval budget"),
     ("strategy", "kind goal graph"),
+    ("plan", "kind input steps budget approval undo"),
     ("fact", "kind input returns from keys"),
     (
         "claim",
@@ -871,10 +952,10 @@ const CLAUSES: [(&str, &str); 12] = [
         "kind input returns exclusive waits rules otherwise outcomes",
     ),
     ("allow", "action alias require prefer track budget"),
-    ("approval", "role when bind expires uses mode contract"),
+    ("approval", "role when bind expires uses mode contract name"),
 ];
 const FEATURES: &str =
-    "claims graph graphContracts typedEvidence expressions approvalBinding decisions";
+    "claims graph graphContracts typedEvidence expressions approvalBinding decisions plans";
 /// Snapshot fields that affect a decision. A misspelled one is refused, because
 /// ignoring `prohibited` would allow what the host meant to stop.
 const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";
@@ -894,7 +975,7 @@ fn clauses(id: &str, kind: &str, d: &V) -> Result<(), String> {
     Ok(())
 }
 /// Refuse a program unless every part of it will be enforced.
-fn supported(program: &V, exports: &V) -> Result<(), String> {
+pub fn supported(program: &V, exports: &V) -> Result<(), String> {
     for key in ["ir", "language", "minimum"] {
         ensure(
             program[key] == syntax::LANGUAGE,
@@ -982,20 +1063,7 @@ fn decide(r: &V) -> Res {
     for key in obj(snap).keys() {
         ensure(listed(SNAPSHOT, key), &format!("SNAPSHOT_FIELD {key}"))?
     }
-    // A misspelled `declined` must not turn a no into a yes.
-    for a in arr(&snap["approvals"]) {
-        ensure(
-            obj(a).len() == 6
-                && ["role", "issued", "fingerprint"]
-                    .iter()
-                    .all(|k| a[*k].is_string())
-                && ["declined", "revoked", "used"]
-                    .iter()
-                    .all(|k| a[*k].is_boolean()),
-            "APPROVAL_FIELDS",
-        )?;
-        types::check(&a["issued"], "Instant", exports, &V::Null)?
-    }
+    check_approvals(&snap["approvals"], exports)?;
     // Instants compare as text below, so another spelling could miss a deadline.
     for key in ["instant", "cutoff", "deadline"] {
         types::check(&snap[key], "Instant", exports, &V::Null)?
@@ -1039,10 +1107,7 @@ fn decide(r: &V) -> Res {
             check_observation(id, d, seen, exports, &snap["tenant"])?
         }
     }
-    let (module, local) = action_id.rsplit_once('.').ok_or("ACTION")?;
-    let connector = &decls[s(&decls[format!("{module}.binding.{local}")]["connector"])];
-    let manifest = &exports["connectors"][s(&connector["manifest"]).rsplit('.').next().unwrap()];
-    ensure(manifest.is_object(), "MANIFEST")?;
+    let manifest = manifest(action_id, decls, exports)?;
     let position = arr(&goal["allow"])
         .iter()
         .position(|a| a["action"] == *action_id)
@@ -1325,30 +1390,10 @@ fn decide(r: &V) -> Res {
                         snap["cutoff"]
                     ])));
                     dec.approvals.insert(id.clone());
-                    // A no from this role holds even if the terms have changed
-                    // since. A yes covers only the terms it was given for.
-                    let answers = arr(&snap["approvals"])
-                        .iter()
-                        .filter(|x| x["role"] == a["role"]);
-                    let declined = answers.clone().any(|x| x["declined"] == true);
-                    let given: Vec<_> = answers
-                        .filter(|x| x["fingerprint"] == fingerprint)
-                        .collect();
-                    let current = |x: &V| {
-                        s(&x["issued"]) <= s(&snap["cutoff"])
-                            && millis(&snap["instant"])
-                                .and_then(|n| Ok(n - millis(&x["issued"])?))
-                                .is_ok_and(|age| {
-                                    age >= 0 && age < s(&a["expires"][2]).parse().unwrap_or(0)
-                                })
-                    };
-                    let usable = |x: &&&V| x["revoked"] != true && x["used"] != true;
-                    if declined {
-                        dec.reason(1, &id, "DECLINED")
-                    } else if !given.iter().any(|x| usable(&x)) {
-                        dec.reason(4, &id, "APPROVAL_REQUIRED")
-                    } else if !given.iter().filter(usable).any(|x| current(x)) {
-                        dec.reason(4, &id, "APPROVAL_EXPIRED")
+                    if let Some((priority, code)) =
+                        unapproved(snap, &a["role"], &fingerprint, &a["expires"][2])
+                    {
+                        dec.reason(priority, &id, code)
                     }
                 } else if trigger != False {
                     dec.check(&id, trigger, snap, &snap["evidence"])

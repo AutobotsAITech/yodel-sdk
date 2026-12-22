@@ -11,6 +11,7 @@ mod engine;
 mod explore;
 mod graph;
 mod lint;
+mod plan;
 mod primitives;
 mod syntax;
 mod types;
@@ -42,6 +43,8 @@ fn run(r: &V) -> Res {
         "compile" => compiler::compile(r),
         "verifyGraph" => compiler::verify(r),
         "compare" => decision::compare(r),
+        "plan" => plan::review(r),
+        "planUndo" => plan::undo(r),
         "builtins" => {
             Ok(json!({"builtins":compiler::BUILTINS.map(|(n, _, detail)| json!([n, detail]))}))
         }

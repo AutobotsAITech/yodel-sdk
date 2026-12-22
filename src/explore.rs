@@ -766,6 +766,11 @@ fn judge(name: &str, g: &V, ex: &V, decls: &V, map: Map) -> Result<Vec<V>, Strin
     for w in &writes {
         report.write(w)?;
     }
+    for (id, plan) in obj(decls).iter().filter(|(_, d)| d["kind"] == "plan") {
+        for (verdict, claim, more) in plan::claims(id, plan, decls) {
+            report.row("compensation", verdict, claim, more);
+        }
+    }
     for (property, claim, detail) in [
         (
             "privacy",

@@ -79,6 +79,7 @@ workflow engine. In v0.1 every option runs against synthetic providers.
 | Write rules for your own tools | `yodel init --template purchase` | [Your first policy](examples/purchase/README.md) |
 | Check an agent's proposed action before it runs | `yodel.load` in Python | [Check a proposal](#check-a-proposal-in-python) |
 | Make the same checks from another language | The `yodel-core` binary, JSON over stdin | [Call the evaluator](#call-the-evaluator-from-another-language) |
+| Do several things or none, with one approval | `plan` and `yodel.plan` | [Plans](LANGUAGE.md#do-several-things-or-none) |
 | Review and test rule changes like code | `yodel check`, `diff` and `test` | [Gate rule changes](#gate-rule-changes-in-ci) |
 | Build a workflow with typed agents and handoffs | `Package`, `AgentSpec`, `Harness` and `Graph` | [SDK guide](SDK.md) and [accounting builder](packages/accounting.ap/builder.py) |
 | Keep tool credentials away from the model | The gateway's submit, approve, enforce and dispatch steps | [Tool integration](examples/protect.py) |
