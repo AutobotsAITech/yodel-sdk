@@ -167,15 +167,19 @@ class PythonArm:
                     ),
                 )
                 if pick["fee"]:
+                    # Ask again for a different trip or price, not for seats left.
+                    asked = [
+                        pick[x] for x in ("id", "legs", "fee", "arrival", "destination")
+                    ]
                     previous = state.get("approval")
                     if (
                         not previous
-                        or previous[0] != pick
+                        or previous[0] != asked
                         or api.now - previous[1] >= 30
                     ):
                         if not api.approve(pick):
                             return finish("open")
-                        state["approval"] = [pick, api.now]
+                        state["approval"] = [asked, api.now]
                         return 1
                 if len(pick["legs"]) > 1 and "hold" not in done:
                     return dispatch("hold", offer=pick)

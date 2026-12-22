@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 from host.gateway import Gateway
 import yodel as y
+from yodel.snapshot import starting_usage
 from yodel.world import reference, instant
 from yodel.simulation import Controller
 from yodel.deployment import validate_reply
@@ -282,7 +283,7 @@ class Operations(LabCase):
             )
 
     def test_X05_repeat_refund_conflicts_while_second_line_is_allowed(self):
-        self.assertEqual(y.compile("inquiry")["semantic"]["ir"], "1.0")
+        self.assertEqual(y.compile("inquiry")["semantic"]["ir"], "2.0")
         for key, line in (("one", "L1"), ("repeat", "L1"), ("other", "L2")):
             ref = reference("Line", line, self.dep.tenant)
             credit = dict(line=ref, amount="80", operation=key)
@@ -294,24 +295,32 @@ class Operations(LabCase):
                 principal="guest",
                 instant=instant(0),
                 cutoff=instant(0),
-                observed=instant(0),
                 deadline=instant(3600),
                 history=dict(clear=True, complete=True, verified=False),
                 trusted=True,
                 evidence=[],
                 candidates=[credit],
-                current=[credit],
+                facts=dict(
+                    Current=dict(
+                        issuer="refund.core.Catalog", observed=instant(0), rows=[credit]
+                    )
+                ),
+                usage=starting_usage(
+                    y.compile("refund"), y.closure(y.directory("refund"))[0]
+                ),
             )
             result = y.evaluate("refund", snap)
             self.assertTrue(result["approvalRequired"])
-            snap["approval"] = dict(
-                fingerprint=result["fingerprint"],
-                role="refund.core.Principal",
-                issued=instant(0),
-                revoked=False,
-                used=False,
-                declined=False,
-            )
+            snap["approvals"] = [
+                dict(
+                    fingerprint=result["fingerprint"],
+                    role="refund.core.Principal",
+                    issued=instant(0),
+                    revoked=False,
+                    used=False,
+                    declined=False,
+                )
+            ]
             self.assertEqual(y.authorize("refund", snap)["verdict"], "ALLOW")
             _, cmd = self.prepare(
                 key,

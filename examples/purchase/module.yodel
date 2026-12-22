@@ -1,0 +1,46 @@
+language 2.0
+import purchase.core
+
+// Limits on everything this policy allows.
+policy Limits {
+    invariant history.clear // nothing from an earlier attempt is unresolved
+    budget { writes: 1 spend: $300 }
+}
+
+// What the assistant may do on its own, and what counts as done.
+goal BuyItem for t: Request {
+    subject t.subject
+    apply Limits
+    allow PlaceOrder as p {
+        require p.intent == t.subject
+        require p.item == t.item
+        require p.quantity == 1
+        require p.total <= $300
+        prefer p.delivery <= 3d
+    }
+    confirm history.verified
+}
+
+action PlaceOrder for p: Offer observes e: Order {
+    authority Buy
+    require fresh(Current(p.intent), 15m)
+    approval Buyer when p.total > $100 {
+        bind all
+        expires 30m uses 1
+    }
+    acquire Once(p.intent)
+    confirm Placed(p, e)
+}
+
+// What the shop says now. A stale or missing answer blocks the order.
+fact Current for intent: EntityRef<Purchase> returns Offer from Catalog
+
+// Stops a second order for the same request.
+claim Once(intent: EntityRef<Purchase>) { suppress 24h }
+
+// What the shop's receipt has to show.
+evidence Placed for p: Offer observes e: Order {
+    issuer Shop
+    require e.intent == p.intent and e.item == p.item
+    confirm e.accepted and e.charged == p.total
+}

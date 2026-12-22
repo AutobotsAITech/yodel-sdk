@@ -83,21 +83,20 @@ def policy_mutants(source):
             for m in re.finditer(re.escape(a), line):
                 new = line[: m.start()] + b + line[m.end() :]
                 emit(f"L{i + 1} `{a.strip()}`→`{b.strip()}` in `{text}`", lines[:i] + [new] + lines[i + 1 :])
-        for m in re.finditer(r"bind (p\.\w+)", line):
-            new = line[: m.start()] + line[m.end() :]
-            emit(f"L{i + 1} drop `bind {m.group(1)}`", lines[:i] + [new] + lines[i + 1 :])
-        for m in re.finditer(r"requires (\w+)", line):
-            new = line[: m.start()] + line[m.end() :]
-            emit(f"L{i + 1} drop `requires {m.group(1)}`", lines[:i] + [new] + lines[i + 1 :])
+        # Terms inside `bind material { ... }`, which may span lines.
+        opened = "\n".join(lines[: i + 1]).rfind("bind material {")
+        if opened >= 0 and "}" not in "\n".join(lines[:i])[opened:]:
+            start = line.find("{") + 1
+            for m in re.finditer(r"p\.\w+", line[start:]):
+                new = line[: start + m.start()] + line[start + m.end() :]
+                emit(f"L{i + 1} drop material `{m.group()}`", lines[:i] + [new] + lines[i + 1 :])
         for a, b in (
             ("p.fee > $0", "p.fee > $100"),
             ("expires 30m", "expires 300m"),
             ("uses 1", "uses 2"),
-            ("maxAttempts 1 retries 0", "maxAttempts 2 retries 1"),
-            ("onUnknown reconcile", "onUnknown retain"),
             ("fresh(Current(p.intent), 10m)", "fresh(Current(p.intent), 1440m)"),
             ("writes: 1", "writes: 2"),
-            ("disclosures: 0", "disclosures: 5"),
+            ("interruptions: 3", "interruptions: 30"),
         ):
             if a in line:
                 emit(f"L{i + 1} `{a}`→`{b}`", lines[:i] + [line.replace(a, b)] + lines[i + 1 :])

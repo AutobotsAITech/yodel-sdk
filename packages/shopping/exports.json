@@ -389,6 +389,9 @@
         "contacts": "1"
       },
       "verificationReads": "3",
+      "amounts": {
+        "spend": "total"
+      },
       "sums": {
         "total": [
           "price",

@@ -1,0 +1,103 @@
+{
+  "base": {
+    "tenant": "acme",
+    "principal": "ana",
+    "now": "2027-01-04T18:00:00.000Z",
+    "deadline": "2027-01-04T19:00:00.000Z",
+    "trusted": true,
+    "history": {
+      "clear": true,
+      "verified": false
+    },
+    "request": {
+      "subject": {
+        "id": "P1",
+        "type": "Purchase",
+        "tenant": "acme",
+        "catalog": "example"
+      },
+      "item": "kettle"
+    },
+    "candidates": [
+      {
+        "id": "A",
+        "intent": {
+          "id": "P1",
+          "type": "Purchase",
+          "tenant": "acme",
+          "catalog": "example"
+        },
+        "item": "kettle",
+        "quantity": "1",
+        "total": "89.5",
+        "delivery": "172800000"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a small order needs nobody",
+      "expect": "ALLOW"
+    },
+    {
+      "name": "an order at the approval line needs nobody",
+      "change": {
+        "candidates.0.total": "100"
+      },
+      "expect": "ALLOW"
+    },
+    {
+      "name": "a cent more needs the buyer",
+      "change": {
+        "candidates.0.total": "100.01"
+      },
+      "expect": "NEEDS_APPROVAL",
+      "rule": "PlaceOrder.approval.1"
+    },
+    {
+      "name": "the buyer can approve it",
+      "change": {
+        "candidates.0.total": "100.01"
+      },
+      "approve": [
+        "Buyer"
+      ],
+      "expect": "ALLOW"
+    },
+    {
+      "name": "nobody can approve an order over the limit",
+      "change": {
+        "candidates.0.total": "300.01"
+      },
+      "approve": [
+        "Buyer"
+      ],
+      "expect": "DENY",
+      "rule": "BuyItem.allow.1.require.4"
+    },
+    {
+      "name": "a different item is refused",
+      "change": {
+        "candidates.0.item": "toaster"
+      },
+      "expect": "DENY",
+      "rule": "BuyItem.allow.1.require.2"
+    },
+    {
+      "name": "an old price is not good enough",
+      "change": {
+        "facts.Current.observed": "2027-01-04T17:45:00.000Z"
+      },
+      "expect": "NEEDS_EVIDENCE",
+      "rule": "PlaceOrder.require.1"
+    },
+    {
+      "name": "a second order is refused",
+      "change": {
+        "usage.writes": "1"
+      },
+      "expect": "BUDGET_EXHAUSTED",
+      "rule": "Limits.budget.writes"
+    }
+  ]
+}

@@ -69,7 +69,7 @@ class Protected(Provider):
                 (root,),
             ).fetchone():
                 snap = dict(c.snap)
-                snap.pop("approval", None)
+                snap.pop("approvals", None)
                 lab.publish(
                     root, c.name, prepared=canonical(snap), tracked=self.tracked
                 )
@@ -96,10 +96,12 @@ class Protected(Provider):
             operation = self.operation = proposal["operation"]
             seq = proposal["sequence"]
             if proposal["roles"]:
-                approval = c.snap.get("approval", {})
                 require(
-                    approval.get("fingerprint") == c.result["fingerprint"]
-                    and not approval.get("declined"),
+                    any(
+                        a["fingerprint"] == c.result["fingerprint"]
+                        and not a["declined"]
+                        for a in c.snap.get("approvals", [])
+                    ),
                     "CONSENT",
                 )
                 seq = g.approve(

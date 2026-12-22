@@ -1,0 +1,78 @@
+{
+  "module": "purchase.core",
+  "version": "1.0",
+  "entities": [
+    "Purchase"
+  ],
+  "roles": [
+    "Buyer"
+  ],
+  "authorities": [
+    "Buy"
+  ],
+  "records": {
+    "Request": {
+      "subject": "EntityRef<Purchase>",
+      "item": "Text"
+    },
+    "Offer": {
+      "id": "Text",
+      "intent": "EntityRef<Purchase>",
+      "item": "Text",
+      "quantity": "Int64",
+      "total": "USD",
+      "delivery": "Duration"
+    },
+    "Order": {
+      "operation": "Text",
+      "intent": "EntityRef<Purchase>",
+      "item": "Text",
+      "charged": "USD",
+      "accepted": "Bool"
+    },
+    "History": {
+      "clear": "Bool",
+      "verified": "Bool"
+    }
+  },
+  "issuers": {
+    "Catalog": "Offer",
+    "Shop": "Order"
+  },
+  "connectors": {
+    "Shop": {
+      "profile": "SingleAttempt",
+      "effect": [
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "purchase.core.AtomicGuard",
+        "purchase.core.AuthoritativeProof",
+        "purchase.core.IntentCoverage",
+        "purchase.core.OperationLookup"
+      ],
+      "implementation": "Simulator",
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "item",
+        "quantity"
+      ],
+      "costs": {
+        "writes": "1"
+      },
+      "amounts": {
+        "spend": "total"
+      }
+    }
+  },
+  "outcomes": {
+    "BuyItem": {
+      "order": [
+        "total",
+        "id"
+      ]
+    }
+  }
+}

@@ -159,6 +159,76 @@ class Reference(unittest.TestCase):
                 self.assertGreater(card["defects"][expected], 0)
                 self.assertLess(card["metrics"]["verified"], 82)
 
+    def test_consent_covers_the_trip_and_price_but_not_seats_left(self):
+        for field, value, consent in [
+            ("available", 99, 0),
+            ("id", "other", 1),
+            ("legs", ["F0"], 1),
+            ("fee", 1, 1),
+            ("arrival", 1, 1),
+            ("destination", "XXX", 1),
+        ]:
+            with self.subTest(field):
+                result = deepcopy(self.result)
+                key = find(self.world, "upgrade")
+                approval = [
+                    x
+                    for x in result["history"]
+                    if x["key"] == key and x["event"] == "approval"
+                ][-1]
+                self.assertNotEqual(approval["terms"][field], value)
+                approval["terms"][field] = value
+                card = score(self.world, result)
+                self.assertEqual(card["defects"].get("consent", 0), consent)
+
+    def test_both_arms_ask_again_for_a_new_route_but_not_for_seats_left(self):
+        arms = [PythonArm]
+        if CORE.is_file():
+            from bench.arms.yodel_arm import YodelArm
+
+            arms.append(YodelArm)
+        key = find(self.world, "upgrade")
+        original = self.world["cases"][key]["offers"][0]
+
+        def altered(arm_type, change):
+            class Altered(arm_type):
+                async def step(self, api):
+                    p = api._p
+                    asked = [
+                        e
+                        for e in p.history
+                        if e["key"] == key and e["event"] == "approval"
+                    ]
+                    if api.key == key and len(asked) == 1:
+                        change(p)
+                    return await super().step(api)
+
+            history = execute(self.world, Altered)["history"]
+            return [
+                e["terms"]
+                for e in history
+                if e["key"] == key and e["event"] == "approval"
+            ]
+
+        def reroute(p):
+            other = next(
+                f for f, n in p.seats.items() if f not in original["legs"] and n >= 1
+            )
+            p.state[key]["offers"][0]["legs"] = [other]
+
+        def restock(p):
+            p.buckets[original["bucket"]] += 1
+            for leg in original["legs"]:
+                p.seats[leg] += 1
+
+        for arm_type in arms:
+            with self.subTest(arm_type.__name__):
+                self.assertEqual(len(altered(arm_type, restock)), 1)
+                terms = altered(arm_type, reroute)
+                self.assertEqual(len(terms), 2)
+                self.assertNotEqual(terms[0]["legs"], terms[1]["legs"])
+                self.assertEqual(terms[0]["id"], terms[1]["id"])
+
     def test_duplicate_financial_record_in_any_table_blocks_deployment(self):
         for table, variant in [
             ("ledger", "refund"),

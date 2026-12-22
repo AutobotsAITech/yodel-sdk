@@ -1,6 +1,14 @@
 # SDK candidate
 
-Start with [dinner](examples/dinner/README.md), [shopping](examples/shopping/README.md)
+To write rules for tools you already have, start with the
+[purchase template](examples/purchase/README.md). `yodel.load` compiles it once
+and answers each decision from one long-lived process.
+
+```sh
+yodel init orders --template purchase
+```
+
+The rest of this guide covers workflows with typed agents and handoffs. Start with [dinner](examples/dinner/README.md), [shopping](examples/shopping/README.md)
 and [returns](examples/returns/README.md). These tutorials use the same frozen
 inputs as the host tests. To experiment, work in an empty directory.
 
@@ -46,9 +54,12 @@ See the [accounting builder](packages/accounting.ap/builder.py) for a complete
 AgentSpec, Limits, Harness and Graph example. Register every result tag,
 check and permitted patch, then call `sources, lock = pkg.seal()` and
 `yodel.compile(sources, lock)`. Canonical exports belong in `exports.json`,
-the lock in `yodel.lock` and source in `module.yodel`. Review each pinned
+the lock in `yodel.lock` and source in `module.yodel`. If you edit
+`exports.json` by hand, `yodel lock` updates the lock. Review each pinned
 digest. The expression builder supports conjunctions of typed equality
-tests on arguments and history. It has no executable callbacks.
+tests on arguments and history. It has no executable callbacks. For other
+conditions, use the functions, decision tables and approval modes in the
+[policy language guide](LANGUAGE.md).
 
 Deploy reviewed implementations using a tenant-specific `Registry` with
 preconfigured descriptor hashes. Register catalog, facts, runner, handler,
@@ -67,7 +78,7 @@ whitespace is allowed.
  * Limits for one purchase.
  * Every goal that applies this policy inherits them.
  */
-policy Protection scope objective {
+policy Protection {
     invariant history.clear // no open uncertainty
     budget { writes: 1 /* one checkout */ reads: 40 }
 }

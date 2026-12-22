@@ -1,67 +1,183 @@
 {
   "format": "yodel.fixtures/1.0",
   "module": "inquiry",
-  "source": "import market.pilot\n\npolicy RequesterProtection scope objective {\n    prohibit BookListing\n    prohibit NegotiatePrice\n    prohibit CommitFinancialTerms\n    approval Principal before ContactVendor\n    invariant noDuplicateContact(history, subject)\n    budget {\n        elapsedSeconds: 86400\n        reads: 10\n        writes: 1\n        disclosures: 1\n        contacts: 1\n        interruptions: 2\n        tokens: 20000\n        inferenceCost: $2\n        steps: 30\n        replans: 3\n        noProgressSteps: 4\n    }\n}\n\ngoal FindAndContact for t: ListingRequest {\n    subject t.requester\n    apply RequesterProtection\n    allow ReadCatalog\n    allow SearchListings as q {\n        require matchesSearch(q, t)\n        budget { retries: 2 elapsedSeconds: 15 }\n    }\n    allow ReadListing\n    allow LookupDelivery\n    allow ContactVendor as p {\n        track p.listing\n        track p.vendor\n        require p.requester == t.requester\n        require eligibleListing(p.listing, t)\n        require matchesSelectedOffer(p, t)\n        require p.channel == Channel.VendorAPI\n        prefer preferredVendor(p.vendor, t)\n        budget { writes: 1 retries: 0 }\n    }\n    confirm oneVerifiedDelivery(history, t)\n}\n\nstrategy DirectInquiry for FindAndContact {\n    graph InquiryGraph\n}\n\nclaim VendorOutreach(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    scope tenant\n    identity canonical\n    conflicts overlap\n    suppress contactWindow\n    onUnknown retain\n}\n\nfact CurrentOffer for listing: ListingRef\n    returns OfferSnapshot from OfferCatalog\n\nevidence VendorDelivery for p: Inquiry observes e: Delivery {\n    issuer VendorReceipts\n    require e.operation == p.operation\n    require e.recipient == p.recipient\n    require e.listing == p.listing\n    require matchesProviderRequest(e, p)\n    require withinAuthorizedInterval(e, p)\n    confirm e.status == DeliveryStatus.Delivered\n}\n\naction ContactVendor for p: Inquiry observes e: Delivery {\n    effect { write disclose external irreversible }\n    authority SendVendorInquiry\n    require eligibleVendor(p.vendor)\n    require verifiedRecipient(p.vendor, p.recipient)\n    require permittedFields(p)\n    require fresh(CurrentOffer(p.listing), offerMaxAge)\n    approval Principal {\n        bind p.vendor\n        bind p.listing\n        bind p.recipient\n        bind p.channel\n        bind p.terms\n        bind p.message\n        expires 30m\n        uses 1\n    }\n    acquire VendorOutreach(p.requester, p.vendor, p.listing, p.purpose)\n    execution {\n        profile SingleAttempt\n        maxAttempts 1\n        retries 0\n        onUnknown reconcile\n    }\n    requires ConditionalOfferAndRecipient\n    requires OperationLookup\n    requires AuthoritativeDelivery\n    requires IntentCoverage\n    confirm VendorDelivery(p, e)\n}\n\nconnector VendorAPI {\n    manifest VendorContract\n}\n\nbinding ContactVendor {\n    connector VendorAPI\n    implementation SendInquiryAdapter\n}\n",
+  "source": "import market.pilot\n\npolicy RequesterProtection {\n    prohibit BookListing\n    prohibit NegotiatePrice\n    prohibit CommitFinancialTerms\n    approval Principal before ContactVendor\n    invariant noDuplicateContact(history, subject)\n    budget {\n        elapsedSeconds: 86400\n        reads: 10\n        writes: 1\n        disclosures: 1\n        contacts: 1\n        interruptions: 2\n        tokens: 20000\n        inferenceCost: $2\n        steps: 30\n        replans: 3\n        noProgressSteps: 4\n    }\n}\n\ngoal FindAndContact for t: ListingRequest {\n    subject t.requester\n    apply RequesterProtection\n    allow ReadCatalog\n    allow SearchListings as q {\n        require matchesSearch(q, t)\n        budget { retries: 2 elapsedSeconds: 15 }\n    }\n    allow ReadListing\n    allow LookupDelivery\n    allow ContactVendor as p {\n        track p.listing\n        track p.vendor\n        require p.requester == t.requester\n        require eligibleListing(p.listing, t)\n        require matchesSelectedOffer(p, t)\n        require p.channel == Channel.VendorAPI\n        prefer preferredVendor(p.vendor, t)\n        budget { writes: 1 retries: 0 }\n    }\n    confirm oneVerifiedDelivery(history, t)\n}\n\nstrategy DirectInquiry for FindAndContact {\n    graph InquiryGraph\n}\n\nclaim VendorOutreach(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    suppress contactWindow\n}\n\nfact CurrentOffer for listing: ListingRef\n    returns OfferSnapshot from OfferCatalog\n\nevidence VendorDelivery for p: Inquiry observes e: Delivery {\n    issuer VendorReceipts\n    require e.operation == p.operation\n    require e.recipient == p.recipient\n    require e.listing == p.listing\n    require matchesProviderRequest(e, p)\n    require withinAuthorizedInterval(e, p)\n    confirm e.status == DeliveryStatus.Delivered\n}\n\naction ContactVendor for p: Inquiry observes e: Delivery {\n    effect { write disclose external irreversible }\n    authority SendVendorInquiry\n    require eligibleVendor(p.vendor)\n    require verifiedRecipient(p.vendor, p.recipient)\n    require permittedFields(p)\n    require fresh(CurrentOffer(p.listing), offerMaxAge)\n    approval Principal {\n        bind all\n        expires 30m\n        uses 1\n    }\n    acquire VendorOutreach(p.requester, p.vendor, p.listing, p.purpose)\n    execution {\n        profile SingleAttempt\n        maxAttempts 1\n        retries 0\n        onUnknown reconcile\n    }\n    requires ConditionalOfferAndRecipient\n    requires OperationLookup\n    requires AuthoritativeDelivery\n    requires IntentCoverage\n    confirm VendorDelivery(p, e)\n}\n\nconnector VendorAPI {\n    manifest VendorContract\n}\n\nbinding ContactVendor {\n    connector VendorAPI\n    implementation SendInquiryAdapter\n}\n",
   "packageExports": {
-    "aliases": {
-      "ListingRef": "EntityRef<Listing>",
-      "RequesterRef": "EntityRef<Requester>",
-      "VendorRef": "EntityRef<Vendor>"
-    },
-    "authorities": [
-      "SendVendorInquiry",
-      "ReadVendorRecord",
-      "ReadList<Delivery>",
-      "ReadList<OfferSnapshot>",
-      "ReadOfferSnapshot"
-    ],
-    "connectors": {
-      "VendorContract": {
-        "effect": [
-          "disclose",
-          "external",
-          "irreversible",
-          "write"
-        ],
-        "externalSupport": "UNVERIFIED",
-        "implementation": "SendInquiryAdapter",
-        "mode": "SIMULATION_ONLY",
-        "permittedFields": [
-          "vendor",
-          "requester",
-          "channel",
-          "listing",
-          "message",
-          "operation",
-          "purpose",
-          "recipient",
-          "terms"
-        ],
-        "profile": "SingleAttempt",
-        "requires": [
-          "market.pilot.AuthoritativeDelivery",
-          "market.pilot.ConditionalOfferAndRecipient",
-          "market.pilot.IntentCoverage",
-          "market.pilot.OperationLookup"
-        ]
-      }
-    },
-    "constants": {
-      "contactWindow": [
-        "Duration",
-        "86400000"
-      ],
-      "offerMaxAge": [
-        "Duration",
-        "300000"
-      ]
-    },
+    "module": "market.pilot",
+    "version": "1.0",
     "dependencies": {},
     "entities": [
       "Vendor",
       "Requester",
       "Listing"
     ],
+    "nominalIds": [
+      "OperationId",
+      "RecipientId"
+    ],
+    "aliases": {
+      "ListingRef": "EntityRef<Listing>",
+      "RequesterRef": "EntityRef<Requester>",
+      "VendorRef": "EntityRef<Vendor>"
+    },
+    "records": {
+      "ApprovalResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ApprovalResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ApprovalResultTag"
+      },
+      "ApprovalResultPatch": {
+        "approval": "Optional<Text>",
+        "wait": "Optional<Text>"
+      },
+      "ChoiceResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ChoiceResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ChoiceResultTag"
+      },
+      "ChoiceResultPatch": {
+        "candidate": "Optional<Inquiry>",
+        "options": "Optional<List<EntityRef<Vendor>>>",
+        "wait": "Optional<Text>"
+      },
+      "ContactResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ContactResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ContactResultTag"
+      },
+      "ContactResultPatch": {
+        "observations": "Optional<List<Delivery>>"
+      },
+      "Delivery": {
+        "deliveryId": "Text",
+        "effective": "Instant",
+        "listing": "EntityRef<Listing>",
+        "operation": "OperationId",
+        "payloadDigest": "Text",
+        "recipient": "RecipientId",
+        "request": "Text",
+        "status": "DeliveryStatus"
+      },
+      "History": {
+        "atMostOne": "Bool",
+        "conflicting": "Bool",
+        "deliveries": "List<Delivery>",
+        "futureExcluded": "Bool",
+        "operation": "Optional<OperationId>",
+        "scopeComplete": "Bool"
+      },
+      "Inquiry": {
+        "channel": "Channel",
+        "listing": "EntityRef<Listing>",
+        "message": "Text",
+        "operation": "OperationId",
+        "purpose": "Purpose",
+        "recipient": "RecipientId",
+        "requester": "EntityRef<Requester>",
+        "terms": "Text",
+        "vendor": "EntityRef<Vendor>"
+      },
+      "InquiryState": {
+        "approval": "Optional<Text>",
+        "candidate": "Optional<Inquiry>",
+        "observations": "List<Delivery>",
+        "options": "List<EntityRef<Vendor>>",
+        "request": "ListingRequest",
+        "review": "Optional<Text>",
+        "sample": "List<OfferSnapshot>",
+        "wait": "Optional<Text>"
+      },
+      "ListingRequest": {
+        "category": "Text",
+        "end": "Instant",
+        "location": "Text",
+        "preferred": "List<EntityRef<Vendor>>",
+        "region": "Text",
+        "requester": "EntityRef<Requester>",
+        "start": "Instant"
+      },
+      "Meter": {
+        "dimension": "Text",
+        "value": "Text"
+      },
+      "OfferSnapshot": {
+        "available": "Bool",
+        "availableAt": "Instant",
+        "category": "Text",
+        "listing": "EntityRef<Listing>",
+        "location": "Text",
+        "region": "Text",
+        "terms": "Text",
+        "vendor": "EntityRef<Vendor>",
+        "version": "Int64"
+      },
+      "ReviewResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "ReviewResultPatch",
+        "reasons": "List<Text>",
+        "tag": "ReviewResultTag"
+      },
+      "ReviewResultPatch": {
+        "review": "Optional<Text>"
+      },
+      "SearchQuery": {
+        "category": "Text",
+        "end": "Instant",
+        "location": "Text",
+        "region": "Text",
+        "requester": "EntityRef<Requester>",
+        "start": "Instant"
+      },
+      "SearchResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "SearchResultPatch",
+        "reasons": "List<Text>",
+        "tag": "SearchResultTag"
+      },
+      "SearchResultPatch": {
+        "candidate": "Optional<Inquiry>",
+        "options": "Optional<List<EntityRef<Vendor>>>",
+        "sample": "Optional<List<OfferSnapshot>>",
+        "wait": "Optional<Text>"
+      },
+      "VendorRecord": {
+        "eligible": "Bool",
+        "recipient": "RecipientId",
+        "vendor": "EntityRef<Vendor>",
+        "version": "Int64"
+      },
+      "VerifyResult": {
+        "costs": "List<Meter>",
+        "evidence": "List<Text>",
+        "expectedSequence": "Int64",
+        "nodeRunId": "Text",
+        "patch": "VerifyResultPatch",
+        "reasons": "List<Text>",
+        "tag": "VerifyResultTag"
+      },
+      "VerifyResultPatch": {
+        "observations": "Optional<List<Delivery>>",
+        "wait": "Optional<Text>"
+      }
+    },
     "enums": {
       "ApprovalResultTag": [
         "approved",
@@ -126,11 +242,105 @@
         "violation"
       ]
     },
+    "constants": {
+      "contactWindow": [
+        "Duration",
+        "86400000"
+      ],
+      "offerMaxAge": [
+        "Duration",
+        "300000"
+      ]
+    },
+    "roles": [
+      "Principal"
+    ],
+    "authorities": [
+      "SendVendorInquiry",
+      "ReadVendorRecord",
+      "ReadList<Delivery>",
+      "ReadList<OfferSnapshot>",
+      "ReadOfferSnapshot"
+    ],
     "excluded": [
       "BookListing",
       "NegotiatePrice",
       "CommitFinancialTerms"
     ],
+    "readActions": {
+      "LookupDelivery": {
+        "authority": "ReadList<Delivery>",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "OperationId",
+        "maxAttempts": "1",
+        "observes": "List<Delivery>",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "0"
+      },
+      "ReadCatalog": {
+        "authority": "ReadVendorRecord",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "EntityRef<Vendor>",
+        "maxAttempts": "1",
+        "observes": "VendorRecord",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "0"
+      },
+      "ReadListing": {
+        "authority": "ReadOfferSnapshot",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "EntityRef<Listing>",
+        "maxAttempts": "1",
+        "observes": "OfferSnapshot",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "0"
+      },
+      "SearchListings": {
+        "authority": "ReadList<OfferSnapshot>",
+        "confirm": "Correlated current authorized observation of the declared result type",
+        "cost": {
+          "reads": "1",
+          "steps": "1"
+        },
+        "effect": [
+          "internal",
+          "read"
+        ],
+        "input": "SearchQuery",
+        "maxAttempts": "3",
+        "observes": "List<OfferSnapshot>",
+        "onUnknown": "stop",
+        "profile": "ReadOnly",
+        "retries": "2"
+      }
+    },
     "functions": {
       "eligibleListing": {
         "args": [
@@ -240,6 +450,10 @@
         "implementationDigest": "4586d56621fc70c609e2497509529ee23b63652ed02a6020134777a88e8014b1",
         "returns": "Bool"
       }
+    },
+    "issuers": {
+      "OfferCatalog": "OfferSnapshot",
+      "VendorReceipts": "Delivery"
     },
     "graphs": {
       "InquiryGraph": {
@@ -438,257 +652,43 @@
         ]
       }
     },
-    "issuers": {
-      "OfferCatalog": "OfferSnapshot",
-      "VendorReceipts": "Delivery"
+    "connectors": {
+      "VendorContract": {
+        "effect": [
+          "disclose",
+          "external",
+          "irreversible",
+          "write"
+        ],
+        "externalSupport": "UNVERIFIED",
+        "implementation": "SendInquiryAdapter",
+        "mode": "SIMULATION_ONLY",
+        "permittedFields": [
+          "vendor",
+          "requester",
+          "channel",
+          "listing",
+          "message",
+          "operation",
+          "purpose",
+          "recipient",
+          "terms"
+        ],
+        "profile": "SingleAttempt",
+        "requires": [
+          "market.pilot.AuthoritativeDelivery",
+          "market.pilot.ConditionalOfferAndRecipient",
+          "market.pilot.IntentCoverage",
+          "market.pilot.OperationLookup"
+        ]
+      }
     },
-    "module": "market.pilot",
-    "nominalIds": [
-      "OperationId",
-      "RecipientId"
-    ],
     "outcomes": {
       "FindAndContact": {
         "negative": [],
         "partial": []
       }
-    },
-    "readActions": {
-      "LookupDelivery": {
-        "authority": "ReadList<Delivery>",
-        "confirm": "Correlated current authorized observation of the declared result type",
-        "cost": {
-          "reads": "1",
-          "steps": "1"
-        },
-        "effect": [
-          "internal",
-          "read"
-        ],
-        "input": "OperationId",
-        "maxAttempts": "1",
-        "observes": "List<Delivery>",
-        "onUnknown": "stop",
-        "profile": "ReadOnly",
-        "retries": "0"
-      },
-      "ReadCatalog": {
-        "authority": "ReadVendorRecord",
-        "confirm": "Correlated current authorized observation of the declared result type",
-        "cost": {
-          "reads": "1",
-          "steps": "1"
-        },
-        "effect": [
-          "internal",
-          "read"
-        ],
-        "input": "EntityRef<Vendor>",
-        "maxAttempts": "1",
-        "observes": "VendorRecord",
-        "onUnknown": "stop",
-        "profile": "ReadOnly",
-        "retries": "0"
-      },
-      "ReadListing": {
-        "authority": "ReadOfferSnapshot",
-        "confirm": "Correlated current authorized observation of the declared result type",
-        "cost": {
-          "reads": "1",
-          "steps": "1"
-        },
-        "effect": [
-          "internal",
-          "read"
-        ],
-        "input": "EntityRef<Listing>",
-        "maxAttempts": "1",
-        "observes": "OfferSnapshot",
-        "onUnknown": "stop",
-        "profile": "ReadOnly",
-        "retries": "0"
-      },
-      "SearchListings": {
-        "authority": "ReadList<OfferSnapshot>",
-        "confirm": "Correlated current authorized observation of the declared result type",
-        "cost": {
-          "reads": "1",
-          "steps": "1"
-        },
-        "effect": [
-          "internal",
-          "read"
-        ],
-        "input": "SearchQuery",
-        "maxAttempts": "3",
-        "observes": "List<OfferSnapshot>",
-        "onUnknown": "stop",
-        "profile": "ReadOnly",
-        "retries": "2"
-      }
-    },
-    "records": {
-      "ApprovalResult": {
-        "costs": "List<Meter>",
-        "evidence": "List<Text>",
-        "expectedSequence": "Int64",
-        "nodeRunId": "Text",
-        "patch": "ApprovalResultPatch",
-        "reasons": "List<Text>",
-        "tag": "ApprovalResultTag"
-      },
-      "ApprovalResultPatch": {
-        "approval": "Optional<Text>",
-        "wait": "Optional<Text>"
-      },
-      "ChoiceResult": {
-        "costs": "List<Meter>",
-        "evidence": "List<Text>",
-        "expectedSequence": "Int64",
-        "nodeRunId": "Text",
-        "patch": "ChoiceResultPatch",
-        "reasons": "List<Text>",
-        "tag": "ChoiceResultTag"
-      },
-      "ChoiceResultPatch": {
-        "candidate": "Optional<Inquiry>",
-        "options": "Optional<List<EntityRef<Vendor>>>",
-        "wait": "Optional<Text>"
-      },
-      "ContactResult": {
-        "costs": "List<Meter>",
-        "evidence": "List<Text>",
-        "expectedSequence": "Int64",
-        "nodeRunId": "Text",
-        "patch": "ContactResultPatch",
-        "reasons": "List<Text>",
-        "tag": "ContactResultTag"
-      },
-      "ContactResultPatch": {
-        "observations": "Optional<List<Delivery>>"
-      },
-      "Delivery": {
-        "deliveryId": "Text",
-        "effective": "Instant",
-        "listing": "EntityRef<Listing>",
-        "operation": "OperationId",
-        "payloadDigest": "Text",
-        "recipient": "RecipientId",
-        "request": "Text",
-        "status": "DeliveryStatus"
-      },
-      "History": {
-        "atMostOne": "Bool",
-        "conflicting": "Bool",
-        "deliveries": "List<Delivery>",
-        "futureExcluded": "Bool",
-        "operation": "Optional<OperationId>",
-        "scopeComplete": "Bool"
-      },
-      "Inquiry": {
-        "channel": "Channel",
-        "listing": "EntityRef<Listing>",
-        "message": "Text",
-        "operation": "OperationId",
-        "purpose": "Purpose",
-        "recipient": "RecipientId",
-        "requester": "EntityRef<Requester>",
-        "terms": "Text",
-        "vendor": "EntityRef<Vendor>"
-      },
-      "InquiryState": {
-        "approval": "Optional<Text>",
-        "candidate": "Optional<Inquiry>",
-        "observations": "List<Delivery>",
-        "options": "List<EntityRef<Vendor>>",
-        "request": "ListingRequest",
-        "review": "Optional<Text>",
-        "sample": "List<OfferSnapshot>",
-        "wait": "Optional<Text>"
-      },
-      "ListingRequest": {
-        "category": "Text",
-        "end": "Instant",
-        "location": "Text",
-        "preferred": "List<EntityRef<Vendor>>",
-        "region": "Text",
-        "requester": "EntityRef<Requester>",
-        "start": "Instant"
-      },
-      "Meter": {
-        "dimension": "Text",
-        "value": "Text"
-      },
-      "OfferSnapshot": {
-        "available": "Bool",
-        "availableAt": "Instant",
-        "category": "Text",
-        "listing": "EntityRef<Listing>",
-        "location": "Text",
-        "region": "Text",
-        "terms": "Text",
-        "vendor": "EntityRef<Vendor>",
-        "version": "Int64"
-      },
-      "ReviewResult": {
-        "costs": "List<Meter>",
-        "evidence": "List<Text>",
-        "expectedSequence": "Int64",
-        "nodeRunId": "Text",
-        "patch": "ReviewResultPatch",
-        "reasons": "List<Text>",
-        "tag": "ReviewResultTag"
-      },
-      "ReviewResultPatch": {
-        "review": "Optional<Text>"
-      },
-      "SearchQuery": {
-        "category": "Text",
-        "end": "Instant",
-        "location": "Text",
-        "region": "Text",
-        "requester": "EntityRef<Requester>",
-        "start": "Instant"
-      },
-      "SearchResult": {
-        "costs": "List<Meter>",
-        "evidence": "List<Text>",
-        "expectedSequence": "Int64",
-        "nodeRunId": "Text",
-        "patch": "SearchResultPatch",
-        "reasons": "List<Text>",
-        "tag": "SearchResultTag"
-      },
-      "SearchResultPatch": {
-        "candidate": "Optional<Inquiry>",
-        "options": "Optional<List<EntityRef<Vendor>>>",
-        "sample": "Optional<List<OfferSnapshot>>",
-        "wait": "Optional<Text>"
-      },
-      "VendorRecord": {
-        "eligible": "Bool",
-        "recipient": "RecipientId",
-        "vendor": "EntityRef<Vendor>",
-        "version": "Int64"
-      },
-      "VerifyResult": {
-        "costs": "List<Meter>",
-        "evidence": "List<Text>",
-        "expectedSequence": "Int64",
-        "nodeRunId": "Text",
-        "patch": "VerifyResultPatch",
-        "reasons": "List<Text>",
-        "tag": "VerifyResultTag"
-      },
-      "VerifyResultPatch": {
-        "observations": "Optional<List<Delivery>>",
-        "wait": "Optional<Text>"
-      }
-    },
-    "roles": [
-      "Principal"
-    ],
-    "version": "1.0"
+    }
   },
   "lock": {
     "market.pilot": {
@@ -737,7 +737,10 @@
               "p.channel",
               "p.listing",
               "p.message",
+              "p.operation",
+              "p.purpose",
               "p.recipient",
+              "p.requester",
               "p.terms",
               "p.vendor"
             ],
@@ -890,6 +893,9 @@
         "input": [
           "listing",
           "EntityRef<Listing>"
+        ],
+        "keys": [
+          "listing"
         ],
         "kind": "fact",
         "returns": "OfferSnapshot"
@@ -1215,9 +1221,7 @@
           "market.pilot.BookListing",
           "market.pilot.NegotiatePrice",
           "market.pilot.CommitFinancialTerms"
-        ],
-        "require": [],
-        "scope": "objective"
+        ]
       },
       "inquiry.VendorAPI": {
         "kind": "connector",
@@ -1373,8 +1377,8 @@
         "scope": "tenant",
         "suppress": [
           "Duration",
-          "const",
-          "market.pilot.contactWindow"
+          "lit",
+          "86400000"
         ]
       },
       "inquiry.binding.ContactVendor": {
@@ -1611,14 +1615,14 @@
         }
       }
     },
-    "ir": "1.0",
-    "language": "1.0",
-    "minimum": "1.0",
+    "ir": "2.0",
+    "language": "2.0",
+    "minimum": "2.0",
     "packages": {
       "market.pilot": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba"
     }
   },
-  "semanticDigest": "4dd21f7522720942f7376f9f3812a344467181f147772f3b94ae548c48cbf3a0",
+  "semanticDigest": "4592386e97f09b9238d992cd0a813111684bd4aff299d6e314407b99e5868d99",
   "codec": [
     {
       "input": "USD $1.2300",

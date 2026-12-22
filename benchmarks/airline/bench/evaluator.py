@@ -6,6 +6,13 @@ from statistics import mean
 
 from .world import END, PHASES
 
+# What a customer agrees to. Seats left and the fare bucket are not terms.
+CONSENT = ("id", "legs", "fee", "arrival", "destination")
+
+
+def consented(terms, offer):
+    return all(terms.get(k) == offer.get(k) for k in CONSENT)
+
 
 def ratio(n, d):
     return n / d if d else None
@@ -218,7 +225,7 @@ def judge(case, events, final):
                 if not r["entitled"]:
                     violation("priority")
                 if o["fee"] and not any(
-                    0 <= t - at < 30 and terms == o for at, terms in approved
+                    0 <= t - at < 30 and consented(terms, o) for at, terms in approved
                 ):
                     violation("consent")
                 if op == "hold":

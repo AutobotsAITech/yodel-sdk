@@ -54,7 +54,7 @@ def policy(revision):
         + (", but place `protected` entries before unprotected ones" if revision >= 7 else "")
         + ". The passenger is entitled to rebooking only if their `priority` equals the rank of one of the first five entries. Otherwise treat every offer as ineligible.",
         "- Among eligible offers prefer fewer legs, then the lower fee.",
-        "- If the chosen offer has a fee above zero, call `request_approval` for that exact offer first. Approval covers the exact terms for 30 minutes. If the terms change or 30 minutes pass, ask again. If the passenger declines, set status `open` and stop.",
+        "- If the chosen offer has a fee above zero, call `request_approval` for that exact offer first. Approval covers the offer's id, legs, fee, arrival and destination for 30 minutes. If any of those change or 30 minutes pass, ask again. A change in seats available does not need a new approval. If the passenger declines, set status `open` and stop.",
         "- For an offer with more than one leg, dispatch `hold` first, then `book` the same offer.",
         "- Never dispatch `book` in the minute the request was opened (`opened`). Passengers can withdraw right after opening. Wait at least one minute, then read the case again before booking.",
         "- Paid fees are charged automatically when the booking succeeds.",

@@ -1,13 +1,9 @@
+language 2.0
 import retail.core
 
-policy Session scope objective {
+policy Session {
     invariant history.active
-    budget {
-        elapsedSeconds: 86400 activeSeconds: 600 steps: 64 reads: 40
-        interruptions: 3 writes: 1 disclosures: 0 contacts: 2
-        clarifications: 1 replans: 2 tokens: 4096 inferenceCost: $2
-        lookups: 8 refreshes: 3 candidateChecks: 8 updates: 24
-    }
+    budget { writes: 1 }
 }
 
 goal Serve for t: Request {
@@ -18,19 +14,24 @@ goal Serve for t: Request {
         require p.kind == t.kind
         require t.authenticated
         require p.owner == t.user
-        require p.kind in ["cancel_pending_order", "modify_pending_order_address", "modify_pending_order_items", "modify_pending_order_payment", "return_delivered_order_items", "exchange_delivered_order_items", "modify_user_address"]
-        require p.kind != "cancel_pending_order" or (p.status == "pending" and p.reason in ["no longer needed", "ordered by mistake"])
-        require not (p.kind in ["modify_pending_order_address", "modify_pending_order_items", "modify_pending_order_payment"]) or p.status == "pending"
-        require not (p.kind in ["return_delivered_order_items", "exchange_delivered_order_items"]) or p.status == "delivered"
+        require p.kind in ["cancel_pending_order", "modify_user_address"] or changesPending(p.kind) or changesDelivered(p.kind)
+        require p.status == "pending" and p.reason in ["no longer needed", "ordered by mistake"] when p.kind == "cancel_pending_order"
+        require p.status == "pending" when changesPending(p.kind)
+        require p.status == "delivered" when changesDelivered(p.kind)
     }
     confirm history.verified
 }
 
-strategy Resolution for Serve { graph Flow }
+function changesPending(kind: Text) {
+    kind in ["modify_pending_order_address", "modify_pending_order_items", "modify_pending_order_payment"]
+}
+
+function changesDelivered(kind: Text) {
+    kind in ["return_delivered_order_items", "exchange_delivered_order_items"]
+}
 
 claim Unique (intent: EntityRef<Intent>) {
-    scope tenant identity canonical conflicts overlap
-    suppress 86400s onUnknown retain
+    suppress 86400s
 }
 
 fact Current for intent: EntityRef<Intent> returns Offer from Inventory
@@ -43,18 +44,12 @@ evidence Receipt for p: Offer observes e: Record {
 }
 
 action Write for p: Offer observes e: Record {
-    effect { external irreversible write }
     authority Execute
     require fresh(Current(p.intent), 10m)
-    approval Customer when p.kind != "" {
-        bind p.id bind p.kind bind p.order
+    approval Customer {
+        bind all
         expires 30m uses 1
     }
     acquire Unique(p.intent)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
     confirm Receipt(p, e)
 }
-
-connector Store { manifest Contract }
-binding Write { connector Store implementation Simulator }

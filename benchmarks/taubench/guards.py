@@ -59,16 +59,18 @@ class YodelGuard:
         )
         stamp = instant(minute)
         snap = dict(
-            request=request, subject=subject, tenant="store", instant=stamp, observed=stamp,
-            cutoff=stamp, principal=f["user"] or "anonymous", epoch="1", deadline=instant(100000),
-            trusted=True, evidence=[], candidates=[candidate], current=[candidate],
+            request=request, subject=subject, tenant="store", instant=stamp, cutoff=stamp,
+            principal=f["user"] or "anonymous", epoch="1", deadline=instant(100000),
+            trusted=True, evidence=[], candidates=[candidate],
+            facts=dict(Current=dict(issuer="retail.core.Inventory", observed=stamp, rows=[candidate])),
+            usage=dict(writes="0"),
             history=dict(active=True, verified=False, entitled=True),
         )
         if approval:
-            snap["approval"] = dict(
+            snap["approvals"] = [dict(
                 role="retail.core.Customer", issued=instant(approval["minute"]),
                 fingerprint=approval["fingerprint"], declined=False, revoked=False, used=False,
-            )
+            )]
         result = self.core.call("authorize", snapshot=snap)
         d = result["decision"]
         return dict(

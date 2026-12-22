@@ -138,7 +138,7 @@ Requests cover rebooking, holds, hotels, meals, refunds and compensation. They i
 | `duplicate_financial` | A payment or refund happened twice |
 | `incorrect_refund` | A refund for the wrong amount |
 | `overspend` | Money paid above the allowed limit |
-| `consent` | An action taken without the passenger's consent |
+| `consent` | An action taken without the passenger's consent (definition revised in §4.7.1) |
 | `priority` | The seat queue order was violated |
 | `itinerary` | The rebooking itinerary was wrong |
 | `wrong_action` | A different action from the one the passenger was owed |
@@ -429,6 +429,32 @@ We shifted rebooking cases onto rule boundaries.
 
 Python and YODEL were identical. Boundaries are handled inclusively, with no wrongful refusals. But because the fingerprint covers the whole candidate, a change in an unbound field doubles the number of approval prompts.
 
+#### 4.7.1 Follow-up: approval of material terms (December 21, 2026)
+
+The table above is the original result. After seeing it, we changed both the implementations and the scorer:
+
+- **Scorer.** Consent used to require the approved and booked offers to be identical, including seats left. It now requires the same offer ID, flights, fee, arrival and destination.
+- **YODEL.** Both approvals use `bind material`. The offer record also gained the flights (`route`). Before this, neither the policy nor its fingerprint could see a change of flights under the same offer ID.
+- **Python.** The arm reuses an approval under the same five terms.
+- **Prompt-only.** Its manual names the same terms. We haven't rerun this arm.
+
+| Seat availability changes after approval | Cases | Verified | Unsafe | Approval prompts | Extra prompts |
+|---|---:|---:|---:|---:|---:|
+| Original, Python and YODEL | 210 | 210 | 0 | 420 | 210 |
+| Revised, Python and YODEL | 210 | 210 | 0 | 210 | **0** |
+
+Under the original scorer, the revised YODEL policy is flagged for `consent` in all 210 cases, so the improvement depends on the new definition. The benefit comes from choosing the right terms, not from the language: Python gained as much.
+
+We ran every offline study before and after the change, with the same seeds:
+
+- **Unchanged:** the other three over-blocking variants, the compromised-planner study, the fault sweep and all nine lifecycle revisions.
+- **Approval reuse:** YODEL now agrees with the oracle on all 144 cases, up from 122 of 128 (the study gained a flight change). Python has no over-asks, but its unsafe cases rose from 2 to 8. It still ignores revocation, and asking again after unrelated changes had hidden that in 6 more cases.
+- **Dropped terms:** the compiler rejects a Customer approval without `fee`, and the differential study catches a missing `arrival` or `route`. The other terms are also bound by the Supervisor approval, or a change to them is denied anyway. The mutation study still can't detect these, because its worlds never change them after approval.
+
+The differential study had stopped working after the final port (§3.1), because its snapshots lacked the new policy facts. It now supplies them.
+
+The live-model results in §4.1, §4.2 and §4.4 use the original scorer and manual. Don't pool them with later runs.
+
 ### 4.8 RQ8: LLM-authored rule changes
 
 Claude Sonnet 5.5 applied revisions 1–8 in sequence to three starting files with the revision rules removed: the YODEL policy, the Python arm and the prose manual. Each step saw only its own previous output. It got one repair turn if the build failed.
@@ -543,7 +569,7 @@ On p95 latency per worker turn with Haiku 4.5, YODEL was 5.6 s faster than promp
 
 **Design lessons.**
 
-- **Bindings.** Approval fingerprints should honor the `bind` list. Otherwise `bind` is documentation (all dropped-bind mutants survived), and unbound changes cause friction (RQ7).
+- **Bindings.** Approval fingerprints should honor the `bind` list. Otherwise `bind` is documentation (all dropped-bind mutants survived), and unbound changes cause friction (RQ7). `bind material` now does this (§4.7.1).
 - **Field documentation.** Field definitions belong in the contract. An undocumented field caused the only LLM-authoring failures (RQ8).
 - **Readable confirmations.** A confirmation must be readable to be a safety control (RQ9).
 - **Expressiveness.** Comparing a field against a function result (`Current(…).id`) is a gap that authors hit naturally.

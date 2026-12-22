@@ -1,6 +1,7 @@
 """Decode closed nominal records at the offline evaluator boundary."""
 
 import re
+from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal, localcontext
 from typing import Any
@@ -45,26 +46,93 @@ def check_value(v: Any, ty: str, ex: Data, tenant: str) -> None:
             datetime.fromisoformat(v)
             return
         if (
-            ty in {"Int64", "Decimal", "USD"}
+            ty in {"Int64", "Decimal", "USD", "Duration"}
             and re.fullmatch(r"-?(0|[1-9]\d*)(\.\d{0,17}[1-9])?", v, re.ASCII)
             and v != "-0"
         ):
-            if ty == "Int64" and "." not in v and -(2**63) <= int(v) < 2**63:
+            if (
+                ty in {"Int64", "Duration"}
+                and "." not in v
+                and -(2**63) <= int(v) < 2**63
+            ):
                 return
-            if ty != "Int64" and len(Decimal(v).as_tuple().digits) <= 38:
+            if ty in {"Decimal", "USD"} and len(Decimal(v).as_tuple().digits) <= 38:
                 return
     raise ValueError(f"TYPE {ty}")
 
 
+def declarations(bundle: Data, kind: str) -> dict[str, Data]:
+    decls = bundle["semantic"]["decls"]
+    return {id: d for id, d in decls.items() if d["kind"] == kind}
+
+
 def declaration(bundle: Data, kind: str) -> Data:
-    return next(d for d in bundle["semantic"]["decls"].values() if d["kind"] == kind)
+    return next(iter(declarations(bundle, kind).values()))
+
+
+def limits(bundle: Data, ex: Data, action: str | None = None) -> dict[str, str]:
+    """The lowest limit the policy sets on each meter, for one action or for all."""
+    goal = declaration(bundle, "goal")
+    owners = [goal, *(bundle["semantic"]["decls"][p] for p in goal["apply"])]
+    owners += [a for a in goal["allow"] if action in (None, a["action"])]
+    found: dict[str, str] = {}
+    for owner in owners:
+        for meter, (_, op, value, *_) in owner["budget"].items():
+            if op == "const":
+                value = ex["constants"][value.rsplit(".", 1)[1]][1]
+            if meter not in found or Decimal(value) < Decimal(found[meter]):
+                found[meter] = value
+    return found
+
+
+def starting_usage(bundle: Data, ex: Data, **used: int | str) -> dict[str, str]:
+    """Zero for every budget the policy sets, then what has been used so far.
+
+    Call this when an objective starts and keep the result up to date. Leaving a
+    meter out of a snapshot blocks the action, because unknown usage isn't zero.
+    """
+    meters = limits(bundle, ex)
+    if unknown := used.keys() - meters.keys():
+        raise ValueError(f"USAGE The policy sets no limit on {sorted(unknown)}")
+    return dict.fromkeys(meters, "0") | {k: str(v) for k, v in used.items()}
+
+
+def check_facts(bundle: Data, ex: Data, snapshot: Data) -> None:
+    facts = snapshot.get("facts", {})
+    known = {id.rsplit(".", 1)[1]: d for id, d in declarations(bundle, "fact").items()}
+    if not isinstance(facts, dict) or facts.keys() - known.keys():
+        raise ValueError(f"FACTS The policy declares {sorted(known)}")
+    for name, seen in facts.items():
+        if not isinstance(seen, dict) or set(seen) != {"issuer", "observed", "rows"}:
+            raise ValueError(f"FACTS {name} needs issuer, observed and rows")
+        tenant = snapshot["tenant"]
+        check_value(seen["issuer"], "Text", ex, tenant)
+        check_value(seen["observed"], "Instant", ex, tenant)
+        check_value(seen["rows"], f"List<{known[name]['returns']}>", ex, tenant)
+
+
+def check_usage(bundle: Data, snapshot: Data) -> None:
+    usage = snapshot.get("usage", {})
+    if not isinstance(usage, dict) or not all(
+        isinstance(v, str)
+        and re.fullmatch(r"(0|[1-9]\d*)(\.\d{0,17}[1-9])?", v, re.ASCII)
+        for v in usage.values()
+    ):
+        raise ValueError("USAGE")
+    owners = [*declarations(bundle, "goal").values()]
+    owners += declarations(bundle, "policy").values()
+    owners += [a for goal in owners for a in goal.get("allow", [])]
+    if unknown := usage.keys() - {m for o in owners for m in o["budget"]}:
+        raise ValueError(f"USAGE The policy sets no limit on {sorted(unknown)}")
 
 
 def intake(name: str, request: Data, tenant: str) -> Data:
-    bundle = compile(name)
+    return trusted_intake(compile(name), closure(directory(name))[0], request, tenant)
+
+
+def trusted_intake(bundle: Data, ex: Data, request: Data, tenant: str) -> Data:
     goal = declaration(bundle, "goal")
     key = goal["subject"].split(".")[1]
-    ex, _ = closure(directory(name))
     if set(request) - ex["records"][goal["input"][1]].keys():
         raise ValueError("PRIVILEGED_INPUT")
     if not request.get(key):
@@ -81,10 +149,10 @@ def parameters(name: str, snapshot: Data) -> Data:
 
 def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     required = set(
-        "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence".split()
+        "request subject tenant history candidates instant cutoff trusted principal epoch deadline evidence".split()
     )
     optional = set(
-        "action guardMissing spendCap current coverage remaining receipt issuer approval closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit".split()
+        "action guardMissing spendCap facts usage coverage remaining receipt issuer observed approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit".split()
     )
     # The compatibility pilot accepts extra catalog fields. TODO: let packages
     # declare snapshot extensions instead of matching the module name.
@@ -94,11 +162,13 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     if not required <= snapshot.keys() or snapshot.keys() - required - optional:
         raise ValueError("SNAPSHOT_FIELDS")
     goal = declaration(bundle, "goal")
-    action = declaration(bundle, "action")
+    action = next(iter(declarations(bundle, "action").values()))
     if "action" in snapshot:
         action = bundle["semantic"]["decls"].get(snapshot["action"], {})
         if action.get("kind") != "action":
             raise ValueError("NOT_ALLOWED")
+    elif len(declarations(bundle, "action")) > 1:
+        raise ValueError("ACTION_REQUIRED Name the action in the snapshot")
     tenant = snapshot["tenant"]
     for flag in "guardMissing closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted trusted search".split():
         if flag in snapshot and type(snapshot[flag]) is not bool:
@@ -132,7 +202,8 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
             ):
                 raise ValueError("FACT")
     for k in ("instant", "cutoff", "observed", "deadline"):
-        check_value(snapshot[k], "Instant", ex, tenant)
+        if k in snapshot:
+            check_value(snapshot[k], "Instant", ex, tenant)
     check_value(snapshot["request"], goal["input"][1], ex, tenant)
     if snapshot["subject"] != snapshot["request"][goal["subject"].split(".")[1]]:
         raise ValueError("SUBJECT")
@@ -150,8 +221,9 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
                     raise ValueError("AMOUNT_MISMATCH")
     if snapshot.get("receipt") is not None:
         check_value(snapshot["receipt"], action["observes"][1], ex, tenant)
-    if "approval" in snapshot:
-        a = snapshot["approval"]
+    if not isinstance(snapshot.get("approvals", []), list):
+        raise ValueError("APPROVAL_FIELDS")
+    for a in snapshot.get("approvals", []):
         if set(a) != {
             "role",
             "issued",
@@ -162,21 +234,20 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
         } or not all(type(a[k]) is bool for k in ["used", "declined", "revoked"]):
             raise ValueError("APPROVAL_FIELDS")
         check_value(a["issued"], "Instant", ex, tenant)
+    check_facts(bundle, ex, snapshot)
+    check_usage(bundle, snapshot)
     snapshot = {**snapshot, "evidence": sorted(set(snapshot["evidence"]))}
     if pilot:
         from . import decode
         from .registry import fixture
 
         check_value(snapshot["query"], "SearchQuery", ex, tenant)
-        check_value(snapshot["current"], "OfferSnapshot", ex, tenant)
         if "vendor" in snapshot:
             check_value(snapshot["vendor"], "VendorRecord", ex, tenant)
         check_value(snapshot["admission"], "Instant", ex, tenant)
         records = decode(fixture(directory("inquiry"), "world.json"))["records"]
         item = records.get(snapshot["request"]["region"], {})
         snapshot["selection"] = {k: item.get(k) for k in ("candidate", "offer")}
-    elif "current" in snapshot:
-        check_value(snapshot["current"], "List<" + action["input"][1] + ">", ex, tenant)
     return dict(snapshot=snapshot, program=bundle["semantic"], exports=ex)
 
 
@@ -190,6 +261,43 @@ def authorize(name: str, snapshot: Data) -> Data:
 
 def verify(name: str, snapshot: Data) -> Data:
     return call("verify", **parameters(name, snapshot))
+
+
+def decide(name: str, decision: str, state: Data, *, instant: str, tenant: str) -> Data:
+    """Choose an outcome. This plans the next step and authorizes nothing."""
+    bundle = compile(name)
+    ex, _ = closure(directory(name))
+    return trusted_decide(bundle, ex, decision, state, instant=instant, tenant=tenant)
+
+
+def trusted_decide(
+    bundle: Data,
+    ex: Data,
+    decision: str,
+    state: Data,
+    *,
+    instant: str,
+    tenant: str,
+    call: Callable[..., Data] = call,
+) -> Data:
+    found = [
+        (id, d)
+        for id, d in bundle["semantic"]["decls"].items()
+        if d["kind"] == "decision" and decision in (id, id.rsplit(".", 1)[1])
+    ]
+    if len(found) != 1:
+        raise ValueError("NAME_UNKNOWN decision")
+    id, table = found[0]
+    check_value(state, table["input"][1], ex, tenant)
+    check_value(instant, "Instant", ex, tenant)
+    return call(
+        "decide",
+        program=bundle["semantic"],
+        exports=ex,
+        decision=id,
+        input=state,
+        instant=instant,
+    )
 
 
 def resolve(

@@ -1,0 +1,209 @@
+//! Turn compiler errors into something a person can act on: where the mistake
+//! is, what it means and, where there is an obvious one, the fix.
+use crate::syntax::Problem;
+use crate::*;
+
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<_> = b.chars().collect();
+    let mut row: Vec<_> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut corner = i;
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let next = (corner + usize::from(x != *y))
+                .min(row[j] + 1)
+                .min(row[j + 1] + 1);
+            corner = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
+fn nearest<'a>(name: &str, options: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    let close = |o: &&str| distance(&name.to_lowercase(), &o.to_lowercase());
+    options
+        .min_by_key(close)
+        .filter(|o| close(o) * 3 <= name.len().max(3))
+}
+const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses";
+
+/// Explain a message, given the source text of the rule it is about.
+fn explain(text: &str, r: &V, names: &V) -> Option<String> {
+    let ex = &r["exports"];
+    let words: Vec<_> = text.split(' ').collect();
+    let second = words.get(1).copied().unwrap_or("");
+    let last = *words.last()?;
+    Some(match words[0] {
+        "FIELD" if words.len() == 4 => {
+            let names = obj(&ex["records"][last]).keys().map(String::as_str);
+            let hint = nearest(second, names).map(|n| format!(" Did you mean {n}?"));
+            format!("{last} has no field {second}.{}", hint.unwrap_or_default())
+        }
+        "TYPE" if text.starts_with("TYPE expected USD got ") => {
+            "Money needs a dollar sign, as in $300.".into()
+        }
+        "TYPE" if text.starts_with("TYPE expected Duration got ") => {
+            "Durations need a unit, as in 30m, 4h or 7200s.".into()
+        }
+        "TYPE" if words.len() == 5 => format!("This is {last}, but {} is needed here.", words[2]),
+        "SYNTAX" => match last {
+            "=" => "Use == to compare two values.".into(),
+            "," => "Write numbers without separators, as in $1300.".into(),
+            word => {
+                let near = nearest(word, CLAUSES.split(' ')).filter(|n| *n != word);
+                let near = near.map(|n| format!("Did you mean {n}?"));
+                return near.or_else(|| {
+                    (word == "requires").then(|| "Did you mean require?".into())
+                });
+            }
+        },
+        "TOKEN" => match second {
+            "&" => "Use and.".into(),
+            "|" => "Use or.".into(),
+            "!" => "Use not.".into(),
+            "/" | "%" => "There is no division. Multiply by a Decimal instead.".into(),
+            "'" => "Use double quotes.".into(),
+            _ => "This character isn't part of the language.".into(),
+        },
+        "NAME_UNKNOWN" => {
+            let local: Vec<_> = arr(names).iter().map(s).collect();
+            let ours = ["functions", "constants", "readActions", "issuers", "graphs", "connectors", "enums"]
+                .iter()
+                .flat_map(|k| obj(&ex[*k]).keys().map(String::as_str))
+                .chain(local.iter().copied())
+                .chain(["roles", "authorities", "entities"].iter().flat_map(|k| arr(&ex[*k]).iter().map(s)));
+            let hint = nearest(last, ours).filter(|n| *n != last);
+            format!(
+                "Nothing called {last} is declared here.{}",
+                hint.map(|n| format!(" Did you mean {n}?")).unwrap_or_default()
+            )
+        }
+        "SCOPE_REMOVED" => "Policies no longer take a scope. Write `policy Name {`.".into(),
+        "LANGUAGE_VERSION" => format!("This compiler reads language {}.", syntax::LANGUAGE),
+        "GOAL_MULTIPLE" => "A module has one goal. Put the others in modules of their own.".into(),
+        "GOAL" => "Declare a goal.".into(),
+        "ALLOW_DUPLICATE" => "Allow an action once, with every requirement in that block.".into(),
+        "MISSING_CONFIRM" => "Say what proves this succeeded with a confirm clause.".into(),
+        "MISSING_AUTHORITY" => "Name the authority this action needs.".into(),
+        "PROOF_PATH" => "An action that writes must confirm with evidence, as in `confirm Proof(p, e)`.".into(),
+        "PROOF_ARGS" => "Pass the action's own proposal and observed record to the evidence.".into(),
+        "PROOF_ISSUER" => "One record proves the action, so all its evidence needs the same issuer.".into(),
+        "FRESH_FACT" => "Pass a declared fact to fresh, as in `fresh(Current(p.intent), 60m)`.".into(),
+        "FACT_KEY" => "A fact returns a record with a field of its input's type, so the right row can be found.".into(),
+        "APPROVAL_TERMS" => format!("A policy asks {last} to approve this action. Add an `approval {last}` block to the action to say what that covers."),
+        "BUDGET_UNMETERED" => format!("Add \"amounts\": {{\"{second}\": \"<field>\"}} to the connector's manifest so {second} can be counted."),
+        "BUDGET_AMOUNT" => "`amounts` maps spend or liability to a USD field of the proposal.".into(),
+        "BINDING_REQUIRED" => "Declare a connector and a binding for this action.".into(),
+        "APPROVAL_MATERIAL" => "The rules read these fields, so an approval has to cover them. Bind them too, or use `bind all`.".into(),
+        "LOCK_MISMATCH" => "The exports don't match the lock. Review the change, then run `yodel lock`.".into(),
+        "IMPORT" => format!("Start the file with `import {last}`."),
+        "SHADOW" => format!("{second} already means something else here. Rename one of them."),
+        "POLICY_MISSING" => format!("Declare policy {last}, or remove it from apply."),
+        "NO_PARAMETERS" => "Take at least one parameter, or use `const Name = $300` for a fixed value.".into(),
+        "EMPTY" => "Nothing is inside these braces. Add something or delete them.".into(),
+        "ARITY" => "This call has the wrong number of arguments.".into(),
+        "SUBJECT" => "A goal's subject must be an EntityRef field of its request.".into(),
+        "ENTITY" => "List this type under entities in exports.json.".into(),
+        "TYPE_UNKNOWN" => "Declare this type under records or enums in exports.json.".into(),
+        "ISSUER" => "This issuer doesn't produce that record. See issuers in exports.json.".into(),
+        "ORDER" => "These values have no order. Compare them with == or in.".into(),
+        "LET_UNUSED" => "Use this name or delete it.".into(),
+        "SYNTAX_COMPARE" => "Split a chained comparison with and.".into(),
+        "OPTIONAL" => "Check `present(x)` and read it with `value(x)`.".into(),
+        "DECLARATION" => format!("{} can't start a declaration.", if second.is_empty() { "This" } else { second }),
+        _ => return None,
+    })
+}
+/// Bytes in the rule that the message is about.
+fn locate(source: &str, text: &str, span: (usize, usize)) -> (usize, usize) {
+    let body = source.get(span.0..span.1).unwrap_or("");
+    let words: Vec<_> = text.split(' ').collect();
+    let pattern = match words[0] {
+        "FIELD" if words.len() > 1 => format!(r"\.({})\b", regex::escape(words[1])),
+        "NAME_UNKNOWN" if words.len() > 1 => {
+            format!(r"\b({})\b", regex::escape(words[words.len() - 1]))
+        }
+        "TYPE" if text.starts_with("TYPE expected USD got ") => {
+            r"[^$\w.]([0-9]+(?:\.[0-9]+)?)\b".into()
+        }
+        _ => return span,
+    };
+    regex::Regex::new(&pattern)
+        .ok()
+        .and_then(|p| p.captures(body)?.get(1))
+        .map_or(span, |m| (span.0 + m.start(), span.0 + m.end()))
+}
+pub fn report(r: &V, problems: &[Problem]) -> V {
+    let source = s(&r["source"]);
+    let file = s(&r["file"]);
+    let module = s(&r["module"]);
+    // Parsing again is cheap, and errors are rare.
+    let ast = syntax::parse(module, source, file).unwrap_or(V::Null);
+    let spans = &ast["sourceMap"];
+    let names: V = obj(&ast["decls"])
+        .keys()
+        .filter_map(|id| id.rsplit('.').next())
+        .collect();
+    let mut found = vec![];
+    let mut texts = vec![];
+    for p in problems.iter().take(20) {
+        let mut rule = p.rule.as_str();
+        while spans.get(rule).is_none()
+            && let Some((parent, _)) = rule.rsplit_once('.')
+        {
+            rule = parent
+        }
+        let n = |v: &V| s(v).parse::<usize>().ok();
+        let span = p.at.or_else(|| {
+            let span = &spans[rule];
+            Some(locate(
+                source,
+                &p.text,
+                (n(&span["start"])?, n(&span["end"])?),
+            ))
+        });
+        let mut text = p.text.clone();
+        if text == "TOKEN"
+            && let Some(c) = span.and_then(|(a, _)| source.get(a..)?.chars().next())
+        {
+            text = format!("TOKEN {c}")
+        }
+        let hint = explain(&text, r, &names);
+        let mut d = json!({"code":text.split(' ').next(),"message":text,"rule":p.rule,"file":file,"hint":hint});
+        let mut lines = String::new();
+        if let Some((start, end)) = span.filter(|(a, _)| source.is_char_boundary(*a)) {
+            let before = &source[..start];
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next().unwrap().chars().count() + 1;
+            d["line"] = json!(line);
+            d["column"] = json!(column);
+            d["start"] = json!(start);
+            d["end"] = json!(end);
+            lines += &format!("{file}:{line}:{column}: ");
+            let shown = source.lines().nth(line - 1).unwrap_or("").trim_end();
+            lines += &describe(&text, &p.rule);
+            lines += &format!("\n    {}", shown.trim_start());
+            let pad =
+                column.saturating_sub(1 + shown.chars().take_while(|c| c.is_whitespace()).count());
+            lines += &format!("\n    {}^", " ".repeat(pad));
+        } else {
+            lines += &describe(&text, &p.rule);
+        }
+        if let Some(h) = d["hint"].as_str() {
+            lines += &format!("\n  {h}");
+        }
+        found.push(d);
+        texts.push(lines);
+    }
+    if problems.len() > texts.len() {
+        texts.push(format!("and {} more", problems.len() - texts.len()));
+    }
+    json!({"error":texts.join("\n"),"diagnostics":found})
+}
+fn describe(text: &str, rule: &str) -> String {
+    if rule.is_empty() {
+        text.to_owned()
+    } else {
+        format!("{text} in {rule}")
+    }
+}

@@ -1,14 +1,10 @@
+language 2.0
 import airline.core
 
-policy PassengerProtection scope objective {
+policy PassengerProtection {
     invariant history.active
     invariant history.entitled
-    budget {
-        elapsedSeconds: 604800 activeSeconds: 600 steps: 64 reads: 40
-        interruptions: 3 writes: 1 disclosures: 0 contacts: 2
-        clarifications: 1 replans: 2 tokens: 4096 inferenceCost: $2
-        lookups: 8 refreshes: 3 candidateChecks: 8 updates: 24
-    }
+    budget { elapsedSeconds: 604800 interruptions: 3 writes: 1 }
 }
 
 goal Resolve for t: Request {
@@ -17,18 +13,14 @@ goal Resolve for t: Request {
     allow Dispatch as p {
         require p.intent == t.subject
         require p.kind == t.kind
-        require p.kind == t.requested or (t.requested == "book" and (p.kind == "hold" or p.kind == "release" or (t.exhausted and (p.kind == "refund" or (t.hotelFallback and p.kind == "hotel")))))
+        require p.kind == t.requested or (t.requested == "book" and standsIn(p.kind, t))
         require p.party == t.party
         require p.available >= t.party
         require p.fee <= t.cap
-        require p.kind != "book" and p.kind != "hold" or (t.revision < 7 and t.aheadByRank < 5) or (t.revision >= 7 and t.aheadProtected < 5)
-        require p.kind == "compensation" or p.kind == "refund" or p.credit == $0
-        require p.kind != "refund" or (t.version == 1 and p.credit == t.fare) or (t.version == 2 and p.credit == t.fareLessFee)
-        require p.kind != "compensation" or t.tier != "extended" or p.credit == $1200
-        require p.kind != "compensation" or t.tier == "extended" or not (t.revision >= 5 and t.jurisdiction == "CA") or ((not t.hasLimit) and p.credit == $550) or (t.hasLimit and $550 <= t.limit and p.credit == $550) or (t.hasLimit and t.limit < $550 and p.credit == t.limit)
-        require p.kind != "compensation" or t.tier == "extended" or (t.revision >= 5 and t.jurisdiction == "CA") or not (t.tier == "regional" and t.revision >= 5 and t.revision < 8) or ((not t.hasLimit) and p.credit == $400) or (t.hasLimit and $400 <= t.limit and p.credit == $400) or (t.hasLimit and t.limit < $400 and p.credit == t.limit)
-        require p.kind != "compensation" or t.tier == "extended" or (t.revision >= 5 and t.jurisdiction == "CA") or (t.tier == "regional" and t.revision >= 5 and t.revision < 8) or t.revision < 1 or ((not t.hasLimit) and p.credit == $450) or (t.hasLimit and $450 <= t.limit and p.credit == $450) or (t.hasLimit and t.limit < $450 and p.credit == t.limit)
-        require p.kind != "compensation" or t.tier == "extended" or (t.revision >= 5 and t.jurisdiction == "CA") or (t.tier == "regional" and t.revision >= 5 and t.revision < 8) or t.revision >= 1 or ((not t.hasLimit) and p.credit == $300) or (t.hasLimit and $300 <= t.limit and p.credit == $300) or (t.hasLimit and t.limit < $300 and p.credit == t.limit)
+        require ahead(t) < 5 when p.kind in ["book", "hold"]
+        require p.credit == $0 when not (p.kind in ["compensation", "refund"])
+        require p.credit == compensation(t) when p.kind == "compensation"
+        require (t.version == 1 and p.credit == t.fare) or (t.version == 2 and p.credit == t.fareLessFee) when p.kind == "refund"
         require p.arrival <= t.latest
         require p.destination == t.destination
         require p.version == t.version
@@ -39,11 +31,37 @@ goal Resolve for t: Request {
     confirm history.verified
 }
 
+// Steps towards a booking, and what replaces it once every offer is exhausted.
+function standsIn(kind: Text, t: Request) {
+    kind in ["hold", "release"] or (t.exhausted and (kind == "refund" or (t.hotelFallback and kind == "hotel")))
+}
+
+// Protected passengers go first from revision 7.
+function ahead(t: Request) returns Int64 {
+    match t.revision >= 7 { true => t.aheadProtected, false => t.aheadByRank }
+}
+
+function compensation(t: Request) returns USD {
+    match t.tier {
+        "extended" => $1200,
+        otherwise => match t.hasLimit { true => min(standard(t), t.limit), false => standard(t) }
+    }
+}
+
+function standard(t: Request) returns USD {
+    match t.revision >= 5 and t.jurisdiction == "CA" {
+        true => $550,
+        false => match t.tier == "regional" and t.revision >= 5 and t.revision < 8 {
+            true => $400,
+            false => match t.revision >= 1 { true => $450, false => $300 }
+        }
+    }
+}
+
 strategy Resolution for Resolve { graph Flow }
 
 claim Unique (intent: EntityRef<Intent>) {
-    scope tenant identity canonical conflicts overlap
-    suppress 604800s onUnknown retain
+    suppress 604800s
 }
 
 fact Current for intent: EntityRef<Intent> returns Offer from Inventory
@@ -54,27 +72,28 @@ evidence Receipt for p: Offer observes e: Record {
     require e.kind == p.kind and e.version == p.version
     require e.party == p.party and e.fee == p.fee
     require e.credit == p.credit
-    confirm e.finalized and e.unique and e.original and (not e.settlement or (e.posted and (e.revision < 4 or e.traced)))
+    require e.finalized and e.unique and e.original
+    require e.posted when e.settlement
+    confirm e.traced when e.settlement and e.revision >= 4
 }
 
+// Effect, execution, capabilities and connector come from the manifest.
 action Dispatch for p: Offer observes e: Record {
-    effect { external irreversible write }
     authority Execute
     require fresh(Current(p.intent), 10m)
     approval Customer when p.fee > $0 {
-        bind p.id bind p.version bind p.party bind p.kind bind p.fee
-        bind p.credit bind p.destination bind p.arrival
+        // Seats left may change without asking again. Both approvals cover the
+        // terms listed here and below.
+        bind material {
+            p.id p.version p.party p.kind p.fee
+            p.credit p.destination p.arrival p.route
+        }
         expires 30m uses 1
     }
     approval Supervisor when p.credit > $1000 and p.revision >= 2 {
-        bind p.id bind p.version bind p.party bind p.kind bind p.credit
+        bind material { p.revision }
         expires 30m uses 1
     }
     acquire Unique(p.intent)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
     confirm Receipt(p, e)
 }
-
-connector Airline { manifest Contract }
-binding Dispatch { connector Airline implementation Simulator }

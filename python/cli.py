@@ -6,11 +6,20 @@ import re
 from pathlib import Path
 import sys
 import subprocess
+from typing import Any
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yodel
-from yodel import Data, inquiry, vectors
+from yodel import (
+    Data,
+    cases as projectcases,
+    describe,
+    inquiry,
+    policy,
+    review,
+    vectors,
+)
 from yodel.faults import CONTRACTS, run_contract
 from yodel.replay import RUNS, load, save, write
 from yodel.simulation import registry, simulate
@@ -58,31 +67,84 @@ def summary(record: Data, run: str, index: int | None = None) -> Data:
     )
 
 
-def execute(args: argparse.Namespace) -> Data:
+def strict(args: argparse.Namespace, bundle: Data) -> None:
+    warnings = [c for c in bundle["checks"] if c["result"] == "WARNING"]
+    if args.strict and warnings:
+        raise ValueError(
+            "\n".join(f"{c['code']} {c['rule']} {c['detail']}" for c in warnings)
+        )
+
+
+def compare(args: argparse.Namespace) -> Any:
+    """Compare a package with another version of its rules."""
+    from yodel import project
+
+    root = project.locate(args.package)
+    found = policy.sources(root)
+    path = root / args.source
+    if not path.is_file():
+        path = Path(args.source).resolve()
+    # A whole folder brings its own exports. A file is read with this package's.
+    if path.is_dir():
+        changed = policy.sources(path)
+    else:
+        changed = dict(
+            found, source=yodel.read(path.parent, path.name).decode(), file=path.name
+        )
+    old, new = (yodel.call("compile", **f) for f in (found, changed))
+    rows = review.compare(
+        review.Side(old, found["source"], found["exports"]),
+        review.Side(new, changed["source"], changed["exports"]),
+    )
+    result = dict(yodel.diff(old, new), rules=rows)
+    if result["reviewRequired"] and not rows:
+        rows.append(
+            dict(rule="", effect="unclear", old="", new="", paths=result["changes"])
+        )
+    text = json.dumps(result, indent=2) if args.json else review.render(rows)
+    failing = {"looser": {"looser"}, "unclear": {"looser", "unclear"}}
+    if any(r["effect"] in failing.get(args.fail_on, ()) for r in rows):
+        print(text)
+        raise SystemExit(1)
+    return text
+
+
+def execute(args: argparse.Namespace) -> Any:
     cmd = args.command
     from yodel import project
 
+    if cmd == "init" and args.template:
+        return project.start(args.name, args.template)
+    if cmd == "lock":
+        return project.relock(project.locate(args.package))
     if cmd == "init":
         return project.init(args.name)
     if cmd == "generate":
         return project.generate(args.kind, args.name)
+    if cmd == "describe":
+        bundle = yodel.compile(args.package)
+        exports, _ = yodel.closure(yodel.directory(args.package))
+        return {
+            "docs": lambda: describe.documentation(bundle),
+            "completions": lambda: describe.completions(bundle, exports, args.prefix),
+            "cases": lambda: describe.cases(bundle, exports),
+            "model": lambda: {
+                r: describe.model_context(bundle, exports, r)
+                for r in ([args.record] if args.record else bundle.get("fields", {}))
+            },
+        }[args.format]()
     if cmd == "check" and not args.package and Path("yodel.toml").exists():
         root = project.project()
         if not (root / "module.yodel").exists():
             raise ValueError("INCOMPLETE project")
-        exports, lock = yodel.closure(root)
-        return yodel.call(
-            "compile",
-            module=project.tomllib.loads(yodel.read(root, "yodel.toml").decode())["id"],
-            file="module.yodel",
-            source=yodel.read(root, "module.yodel").decode(),
-            exports=exports,
-            lock=lock,
-        )
+        args.package = str(root)
     if cmd == "check":
         result: Data = {}
         for name in [args.package] if args.package else [*DEFAULTS, "inquiry"]:
-            bundle = yodel.compile(name)
+            found = policy.sources(project.locate(name))
+            bundle = yodel.call("compile", **found)
+            name = found["module"]
+            strict(args, bundle)
             result[name] = (
                 bundle
                 if args.full
@@ -90,13 +152,7 @@ def execute(args: argparse.Namespace) -> Data:
             )
         return result
     if cmd == "diff":
-        return yodel.diff(
-            yodel.compile(args.package),
-            yodel.compile(
-                args.package,
-                yodel.read(yodel.directory(args.package), args.source).decode(),
-            ),
-        )
+        return compare(args)
     if cmd in ("replay", "inspect", "step", "reset"):
         record = load(args.run)
         if cmd in ("step", "reset"):
@@ -119,6 +175,14 @@ def execute(args: argparse.Namespace) -> Data:
             write(cursor, pos)
             return summary(record, args.run, pos)
         return summary(record, args.run)
+    if cmd == "test" and not args.case and not args.list:
+        root = Path.cwd()
+        if args.package and args.package not in DEFAULTS:
+            root = project.locate(args.package)
+        if (root / "cases.json").is_file() and args.package not in DEFAULTS:
+            return projectcases.run(root.resolve())
+        if args.package and args.package not in DEFAULTS:
+            raise ValueError(f"No cases.json in {root}")
     cases = registry()
     if args.list:
         return (
@@ -194,6 +258,8 @@ def execute(args: argparse.Namespace) -> Data:
 
 
 def main() -> None:
+    from yodel import project
+
     parser = argparse.ArgumentParser(
         prog="yodel",
         description="Simulation • reserve dinner, buy headphones, return shoes",
@@ -201,27 +267,58 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     for cmd in ["demo", "simulate", "explain", "test"]:
         p = sub.add_parser(cmd)
-        p.add_argument("package", nargs="?", choices=list(DEFAULTS))
+        p.add_argument(
+            "package", nargs="?", choices=None if cmd == "test" else list(DEFAULTS)
+        )
         p.add_argument("--case", "--fixture", dest="case")
         p.add_argument("--seed", type=int, default=1729)
         p.add_argument("--variant")
         p.add_argument("--list", action="store_true")
         p.add_argument("--step", action="store_true")
-    sub.add_parser("init").add_argument("name")
+    p = sub.add_parser("init", help="start a project")
+    p.add_argument("name")
+    p.add_argument(
+        "--template",
+        choices=list(project.TEMPLATES),
+        help="begin with a small policy that already works",
+    )
+    p = sub.add_parser("lock", help="accept the exports as they are now")
+    p.add_argument("package", nargs="?")
     p = sub.add_parser("generate")
     p.add_argument("kind", choices=["entity", "action", "goal", "connector", "agent"])
     p.add_argument("name")
     p = sub.add_parser("check")
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
-    p = sub.add_parser("diff")
+    p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
+    p = sub.add_parser("describe")
     p.add_argument("package")
-    p.add_argument("source")
+    p.add_argument(
+        "--format", choices=["docs", "completions", "cases", "model"], default="docs"
+    )
+    p.add_argument("--record")
+    p.add_argument("--prefix", default="")
+    p = sub.add_parser("diff", help="explain a rule change")
+    p.add_argument("package")
+    p.add_argument("source", help="the changed file, or a folder with its own exports")
+    p.add_argument("--json", action="store_true")
+    p.add_argument(
+        "--fail-on",
+        choices=["looser", "unclear"],
+        help="exit with an error if a rule got looser, or might have",
+    )
     for cmd in ["inspect", "replay", "step", "reset"]:
         sub.add_parser(cmd).add_argument("--run", required=True)
     args = parser.parse_args()
     try:
-        print(json.dumps(execute(args), sort_keys=False, indent=2, ensure_ascii=False))
+        result = execute(args)
+        print(
+            result
+            if isinstance(result, str)
+            else json.dumps(result, sort_keys=False, indent=2, ensure_ascii=False)
+        )
+    except yodel.CompileError as e:
+        parser.exit(1, f"{e}\n")
     except (
         AttributeError,
         IndexError,
@@ -232,7 +329,9 @@ def main() -> None:
         subprocess.SubprocessError,
         RecursionError,
     ) as e:
-        detail = f"Simulation failed • {e}"
+        detail = str(e) or type(e).__name__
+        if args.command in ("demo", "simulate", "explain", "replay"):
+            detail = f"Simulation failed • {detail}"
         if args.command == "replay":
             detail += f"\nReproduce with yodel replay --run {args.run}"
         parser.exit(1, detail + "\n")

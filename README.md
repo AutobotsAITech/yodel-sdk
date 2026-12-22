@@ -10,9 +10,11 @@ offers and choose a pair. YODEL checks the total before checkout, requires
 approval for a $250.01 order, and checks the merchant's receipt before
 reporting success.
 
+[Write your first policy](examples/purchase/README.md) ·
 [Choose how to use it](#ways-to-use-yodel) ·
 [Try the offline playground](#try-the-offline-playground) ·
 [Read the SDK guide](SDK.md) ·
+[Learn the policy language](LANGUAGE.md) ·
 [See a tool integration](examples/protect.py)
 
 **Project status.** v0.1 is the first public release. It ships with
@@ -57,25 +59,25 @@ terms that approval covers.
 
 ```text
 approval Principal when p.total > $250 {
-    bind p.id bind p.version bind p.seller bind p.item bind p.quote bind p.stock
-    bind p.brand bind p.newItem bind p.approved bind p.inStock bind p.noiseCanceling
-    bind p.quantity bind p.price bind p.tax bind p.shipping bind p.total
+    bind all
     expires 30m uses 1
 }
 ```
 
-Approval is good for one use within 30 minutes. A change to any bound field,
-including shipping, invalidates that approval. Even a fresh approval cannot
-override the $300 limit.
+Approval is good for one use within 30 minutes. `bind all` means a change to any
+field of the order invalidates that approval. Even a fresh approval cannot override
+the $300 limit. The [language guide](LANGUAGE.md#choose-what-an-approval-covers)
+shows how to bind only the terms that matter.
 
 ## Ways to use YODEL
 
-You can adopt one piece at a time. The first three need no database or
+You can adopt one piece at a time. The first four need no database or
 workflow engine. In v0.1 every option runs against synthetic providers.
 
 | You want to | Use | Start with |
 | --- | --- | --- |
-| Check an agent's proposed action before it runs | `yodel.authorize` in Python | [Check a proposal](#check-a-proposal-in-python) |
+| Write rules for your own tools | `yodel init --template purchase` | [Your first policy](examples/purchase/README.md) |
+| Check an agent's proposed action before it runs | `yodel.load` in Python | [Check a proposal](#check-a-proposal-in-python) |
 | Make the same checks from another language | The `yodel-core` binary, JSON over stdin | [Call the evaluator](#call-the-evaluator-from-another-language) |
 | Review and test rule changes like code | `yodel check`, `diff` and `test` | [Gate rule changes](#gate-rule-changes-in-ci) |
 | Build a workflow with typed agents and handoffs | `Package`, `AgentSpec`, `Harness` and `Graph` | [SDK guide](SDK.md) and [accounting builder](packages/accounting.ap/builder.py) |
@@ -96,15 +98,18 @@ PYTHONPATH=python .venv/bin/python - <<'PY'
 import yodel
 
 snapshot = yodel.Fixture("BUY03").run()["snapshots"][0]
-decision = yodel.authorize("shopping", snapshot)
+with yodel.load("packages/shopping") as policy:
+    decision = policy.authorize(snapshot)
 print(decision["verdict"], decision["reasons"])
 PY
 ```
 
-It prints `NEEDS_APPROVAL` and the rule responsible. The first argument names a
-package under `packages/`, so add your own policy there. `authorize` decides but
-never sends anything, so your host must enforce the verdict. Use `yodel.verify`
-to check a provider's receipt against the goal afterwards.
+It prints `NEEDS_APPROVAL` and the rule responsible. Pass `load` the folder that
+holds your policy. Load it once when your program starts and share it between
+threads. It keeps one evaluator process open, so a decision takes well under a
+millisecond on a laptop. `authorize` decides but never sends anything, so your
+host must enforce the verdict. Use `policy.verify` to check a provider's receipt
+against the goal afterwards.
 
 ### Call the evaluator from another language
 
@@ -126,13 +131,24 @@ These commands need no network. Each exits with an error if a policy doesn't
 compile or a case no longer behaves as expected.
 
 ```sh
-yodel check shopping
+yodel check shopping --strict
 yodel test --case BUY03
 ```
 
-`yodel diff` lists what changed in the compiled rules and sets `reviewRequired`.
-It ignores comments and formatting. It reports changes without failing, so have
-your CI job read that field. See [Author and diagnose](#author-and-diagnose).
+`yodel diff` shows the old and new text of each rule that changed and whether it
+got looser, got tighter or is unclear.
+
+```text
+Looser (1)
+  orders.BuyItem.allow.1.require.4
+    - require p.total <= $300
+    + require p.total <= $400
+```
+
+It ignores comments and formatting. Add `--fail-on looser` to stop a CI job, or
+`--fail-on unclear` to stop on anything not shown to be tighter. `--json` gives
+the same rows as data, with `reviewRequired`. See
+[Author and diagnose](#author-and-diagnose).
 
 ## Try the offline playground
 
@@ -201,7 +217,7 @@ yodel demo dinner --case DIN07 --variant missing
 In [DIN01](examples/dinner/README.md), Bella Italia immediately confirms a
 table for four at 7:30 PM. In DIN06 the restaurant accepts the booking, but
 the reply disappears. The [reservation action](packages/dinner/module.yodel)
-specifies how to handle that uncertainty.
+writes, so by default it runs once and reconciles an unknown outcome.
 
 ```text
 execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
@@ -289,8 +305,8 @@ yodel test
 ```
 
 For a semantic diff, copy a module to another file inside its own directory, edit
-it and run `yodel diff dinner candidate.yodel`. Changes are conservatively marked
-for review. The typed Python equivalents are `compile`, `evaluate`, `authorize`,
+it and run `yodel diff dinner candidate.yodel`. A change is marked unclear unless
+it is certainly looser or tighter. The typed Python equivalents are `compile`, `evaluate`, `authorize`,
 `verify`, `resolve`, `intake`, `activate` and `diff`. Passing a validated snapshot to
 the SDK is a trusted host operation. User fields go through intake. No command
 returns a dispatch grant.

@@ -2,7 +2,7 @@
 
 from .registry import fixture
 from . import Data, call, closure, compile, decode, digest, directory
-from .snapshot import trusted_parameters
+from .snapshot import starting_usage, trusted_parameters
 from .simulation import Graph
 
 
@@ -26,12 +26,18 @@ def snapshot(region: str = "Phoenix") -> Data:
         candidates=[item["candidate"]],
         instant=params["clock"],
         cutoff=params["clock"],
-        observed=params["clock"],
         deadline=params["deadline"],
         admission=params["clock"],
         trusted=True,
         principal=params["principal"],
-        current=item["offer"],
+        facts=dict(
+            CurrentOffer=dict(
+                issuer="market.pilot.OfferCatalog",
+                observed=params["clock"],
+                rows=[item["offer"]],
+            )
+        ),
+        usage=starting_usage(compile("inquiry"), closure(directory("inquiry"))[0]),
         vendor=item["vendor"],
         evidence=[digest(item["offer"]), digest(item["vendor"])],
         query=item["query"],
@@ -61,14 +67,16 @@ def run(stage: str = "approved", region: str = "Phoenix") -> Data:
             graph.transition("verified", 2, review="review-1")
     result = evaluate()
     if stage in ("approved", "verified"):
-        snap["approval"] = dict(
-            fingerprint=result["fingerprint"],
-            role="market.pilot.Principal",
-            issued=snap["instant"],
-            declined=False,
-            used=False,
-            revoked=False,
-        )
+        snap["approvals"] = [
+            dict(
+                fingerprint=result["fingerprint"],
+                role="market.pilot.Principal",
+                issued=snap["instant"],
+                declined=False,
+                used=False,
+                revoked=False,
+            )
+        ]
         graph.transition("approved", 3, approval=result["fingerprint"])
         result = evaluate()
     if stage == "verified" and result["decision"]["verdict"] == "ALLOW":

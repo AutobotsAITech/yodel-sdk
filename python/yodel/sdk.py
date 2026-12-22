@@ -247,7 +247,7 @@ def compile_sealed(sources: Data, lock: Data) -> Data:
     data = decode(canonical(sources))
     if (
         set(data) != {"module", "source", "file", "exports"}
-        or set(data["exports"]) != EXPORTS
+        or set(data["exports"]) != set(EXPORTS)
         or lock != pin(data["exports"])
         or data["exports"]["dependencies"]
     ):
@@ -281,7 +281,7 @@ class Package:
         self.exports: Data = {key: {} for key in EXPORTS}
         self.exports.update(
             module=self.dependency,
-            version="1.0",
+            version=version,
             entities=[],
             nominalIds=[],
             roles=[],
@@ -410,7 +410,7 @@ class Package:
 
     def manifest(self, name: str, contract: Data) -> str:
         if contract.get("mode") != "SIMULATION_ONLY" or not set(contract) <= set(
-            "profile mode effect requires implementation implementations costs permittedFields verificationReads".split()
+            "profile mode effect requires implementation implementations costs permittedFields verificationReads amounts sums externalSupport".split()
         ):
             raise ValueError("MANIFEST")
         self.exports["connectors"][self.register(name)] = decode(canonical(contract))

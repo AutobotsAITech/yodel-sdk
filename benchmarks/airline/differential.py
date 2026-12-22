@@ -7,7 +7,7 @@ Three deciders see the same inputs, placed on rule boundaries:
   restated from `python_arm.py`.
 * Oracle: an independent reading of the written policy (`airline.yodel` and the
   evaluator's consent rule). Approval binds id, version, party, kind, fee, credit,
-  destination and arrival, and lasts strictly less than 30 minutes.
+  destination, arrival and route, and lasts strictly less than 30 minutes.
 
 Disagreements are split into unsafe (allowed when the oracle forbids), over-blocking
 (refused or re-asked when the oracle allows) and preference (different but allowed
@@ -21,9 +21,9 @@ from collections import Counter
 from pathlib import Path
 
 from bench.arms.native import Core
-from bench.arms.yodel_arm import instant
+from bench.arms.yodel_arm import current, instant
 
-BOUND = ("id", "version", "party", "kind", "fee", "credit", "destination", "arrival")
+BOUND = ("id", "version", "party", "kind", "fee", "credit", "destination", "arrival", "route")
 CUSTOMER = "airline.core.Customer"
 
 
@@ -48,6 +48,7 @@ class Case:
                     arrival=self.latest + rng.choice([-50, -1, 0, 1]),
                     available=self.party + rng.choice([-1, 0, 0, 1]),
                     destination=rng.choice(["AMS", "AMS", "AMS", "LHR"]),
+                    route=f"F{i}",
                     direct=rng.random() > 0.3,
                     proposed=i == proposed,
                     permitted=rng.random() > 0.1,
@@ -67,11 +68,13 @@ def candidate(case, o, subject):
         id=o["id"],
         fee=str(o["fee"]),
         destination=o["destination"],
+        route=o["route"],
         arrival=str(o["arrival"]),
         direct=o["direct"],
         proposed=o["proposed"],
         available=str(o["available"]),
         permitted=o["permitted"],
+        revision="0",
     )
 
 
@@ -89,6 +92,17 @@ def snapshot(case, t, approval=None):
         cap=str(case.cap),
         latest=str(case.latest),
         destination=case.destination,
+        # Neutral values for the queue and compensation rules, which this study
+        # does not vary. Entitlement comes from `history`.
+        tier="standard",
+        jurisdiction="US",
+        revision="0",
+        hasLimit=False,
+        limit="0",
+        fare="500",
+        fareLessFee="490",
+        aheadByRank="0",
+        aheadProtected="0",
     )
     cands = [candidate(case, o, subject) for o in case.offers]
     stamp = instant(t)
@@ -97,7 +111,6 @@ def snapshot(case, t, approval=None):
         subject=subject,
         tenant="sky",
         instant=stamp,
-        observed=stamp,
         cutoff=stamp,
         principal="K",
         epoch=str(case.version),
@@ -105,11 +118,12 @@ def snapshot(case, t, approval=None):
         trusted=True,
         evidence=[],
         candidates=cands,
-        current=cands,
+        facts=dict(Current=current(stamp, cands)),
+        usage=dict(elapsedSeconds="0", interruptions="0", writes="0"),
         history=case.history,
     )
     if approval:
-        snap["approval"] = approval
+        snap["approvals"] = [approval]
     return snap
 
 
@@ -211,6 +225,7 @@ CHANGES = [
     ("arrival +1", "arrival", 1),
     ("destination", "destination", "LHR"),
     ("id", "id", "O9"),
+    ("route", "route", "F9"),
     ("available +1 (unbound)", "available", 1),
     ("direct flips (unbound)", "direct", None),
     ("proposed flips (unbound)", "proposed", None),
@@ -229,7 +244,7 @@ def approval_study(core):
                 case.party, case.cap, case.version = 2, 300, 1
                 case.history = dict(active=True, verified=False, entitled=True)
                 case.offers = [
-                    dict(id="O0", fee=250, arrival=900, available=3, destination="AMS",
+                    dict(id="O0", fee=250, arrival=900, available=3, destination="AMS", route="F0",
                          direct=True, proposed=True, permitted=True, version=1, party=2)
                 ]
                 verdict, _, first = yodel_decide(core, case, t=100)
@@ -238,7 +253,7 @@ def approval_study(core):
                 o = case.offers[0]
                 if field in ("fee", "arrival", "available"):
                     o[field] += delta
-                elif field in ("destination", "id"):
+                elif field in ("destination", "id", "route"):
                     o[field] = delta
                 elif field in ("direct", "proposed"):
                     o[field] = not o[field]
@@ -259,10 +274,11 @@ def approval_study(core):
                     oracle = "DENY"
                 else:
                     oracle = "ALLOW" if valid else "NEEDS_APPROVAL"
-                # Python reuses an approval only for an identical offer dict within 30
+                # Python reuses an approval for the same trip and price within 30
                 # minutes. It closes the case on a decline and books once, so a used
                 # approval never recurs, but it has no notion of revocation.
-                py_same = o == approved_terms
+                asked = ("id", "route", "fee", "arrival", "destination")
+                py_same = all(o[k] == approved_terms[k] for k in asked)
                 if state == "used":
                     python = "n/a"
                 elif not still_eligible or state == "declined":

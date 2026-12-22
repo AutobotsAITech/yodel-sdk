@@ -1,0 +1,431 @@
+# Policy language guide
+
+A `.yodel` file says what an assistant may do, when it has to ask and what proves
+it succeeded. Start from a [small policy that works](examples/purchase/README.md)
+with `yodel init orders --template purchase`. Keep integrations and application
+algorithms in Python.
+
+* [The parts of a policy](#the-parts-of-a-policy)
+* [What the host supplies](#what-the-host-supplies)
+* [Read a decision](#read-a-decision)
+* [Errors and warnings](#errors-and-warnings)
+* [Versions](#versions)
+* [Name conditions and values](#name-conditions-and-values)
+* [Decision tables](#decision-tables)
+* [Choose what an approval covers](#choose-what-an-approval-covers)
+* [Describe fields](#describe-fields)
+
+## The parts of a policy
+
+```text
+language 2.0
+import purchase.core
+
+policy Limits {
+    invariant history.clear
+    budget { writes: 1 spend: $300 }
+}
+
+goal BuyItem for t: Request {
+    subject t.subject
+    apply Limits
+    allow PlaceOrder as p {
+        require p.item == t.item
+        require p.total <= $300
+        prefer p.delivery <= 3d
+    }
+    confirm history.verified
+}
+
+action PlaceOrder for p: Offer observes e: Order {
+    authority Buy
+    require fresh(Current(p.intent), 15m)
+    approval Buyer when p.total > $100 { bind all expires 30m uses 1 }
+    acquire Once(p.intent)
+    confirm Placed(p, e)
+}
+
+fact Current for intent: EntityRef<Purchase> returns Offer from Catalog
+claim Once(intent: EntityRef<Purchase>) { suppress 24h }
+
+evidence Placed for p: Offer observes e: Order {
+    issuer Shop
+    require e.item == p.item
+    confirm e.accepted and e.charged == p.total
+}
+```
+
+| Block | What it decides |
+| --- | --- |
+| `policy` | Limits shared by everything the goal allows |
+| `goal` | The actions allowed, their requirements and what counts as done |
+| `action` | Who may act, what has to be approved and which evidence proves it |
+| `fact` | A record the host looks up, who vouches for it and how to find the row |
+| `claim` | How long the same work can't be repeated |
+| `evidence` | What a receipt from one issuer has to show |
+| `strategy` | The workflow graph a goal runs on. Leave it out if you only need decisions |
+
+| Clause | Goes in | Meaning |
+| --- | --- | --- |
+| `require X` | `allow`, `action`, `evidence` | Refuse unless `X` is true |
+| `require X when Y` | The same places | Check `X` only if `Y` is true. Also works with `invariant` and `confirm` |
+| `invariant X` | `policy`, `goal` | Refuse every action unless `X` is true |
+| `prefer X` | `allow` | Rank proposals that satisfy `X` first |
+| `track p.x` | `allow` | Watch this reference for changes |
+| `prohibit Name` | `policy`, `goal` | Never allow this action |
+| `budget { ... }` | `policy`, `goal`, `allow` | Stop when usage plus this action would pass a limit |
+| `approval Role when X { ... }` | `action` | Ask this role. Several roles must all say yes |
+| `acquire Claim(...)` | `action` | Hold a claim before acting |
+| `confirm X` | `goal`, `action`, `evidence` | What proves success |
+
+Clauses can come in any order. Money needs a dollar sign, as in `$300`, and a
+duration needs a unit, as in `15m`, `4h` or `2d`.
+
+### What you can leave out
+
+An action takes `effect`, `requires` and `execution` from its connector's
+manifest. If exactly one manifest fits, leave out `connector` and `binding` too.
+Anything you do write has to agree with the manifest.
+
+### Budgets
+
+Counters such as `writes`, `reads`, `steps` and `interruptions` add the action's
+cost from the manifest. `spend` and `liability` add an amount from the proposal,
+so the manifest names the field, as in `"amounts": {"spend": "total"}`. The lowest
+limit wins if several apply.
+
+### Facts
+
+`fresh(Current(p.intent), 15m)` needs a row from the fact's issuer that is younger
+than 15 minutes. If the fact returns the proposal's own type, the proposal has to
+equal that row, so a changed price stops the order. Each fact has its own age, so
+one policy can accept a packet from five minutes ago and a ledger from one.
+
+### Evidence
+
+`confirm Placed(p, e)` must hold in full. To combine blocks, write
+`confirm Placed(p, e) and Charged(p, e)`. Every block named is checked. They read
+the same receipt, so they share an issuer.
+
+### One goal per module
+
+A module has one goal, and `GOAL_MULTIPLE` rejects a second. If two goals could
+allow the same action, the laxer one would decide. Put another goal in its own
+folder and load it as its own policy. Each keeps its own digest, approvals and
+usage. A module also imports one package of types. Share a package by listing it
+under `dependencies` in `exports.json`.
+
+## What the host supplies
+
+The host passes a snapshot with each proposal. `policy.snapshot(...)` builds one.
+A field the evaluator doesn't know is an error, so a misspelling can't switch a
+check off.
+
+| Field | Contents |
+| --- | --- |
+| `request`, `subject`, `tenant`, `principal` | What was asked, about what, and for whom |
+| `candidates` | The proposals to choose from |
+| `action` | The full name of the action, required if the module declares several |
+| `facts` | For each fact, its `issuer`, when it was `observed` and its `rows` |
+| `usage` | How much of each budget is spent, as strings |
+| `approvals` | Every answer so far: `role`, `issued`, `fingerprint`, `declined`, `revoked`, `used` |
+| `history` | What the host knows about earlier attempts |
+| `instant`, `cutoff`, `deadline`, `epoch` | Now, the latest evidence to consider, when to stop and the request's revision |
+| `trusted` | The host, not the model, looked these values up |
+| `evidence` | Digests of what was considered |
+
+Nothing is assumed. A fact you leave out is unknown and a budget without usage
+blocks the action. Call `policy.usage()` when an objective starts, then add to it.
+
+A yes covers only the terms it was given for. A no from the same role stands even
+after the terms change, until the host removes it.
+
+## Read a decision
+
+| Verdict | Meaning | What to do |
+| --- | --- | --- |
+| `ALLOW` | Every rule holds | Act once, then verify the receipt |
+| `NEEDS_APPROVAL` | Only a person's answer is missing | Show them the selected proposal |
+| `NEEDS_EVIDENCE` | A fact or usage is missing or too old | Look it up again |
+| `NEEDS_CLARIFICATION` | The request is ambiguous | Ask the user |
+| `BUDGET_EXHAUSTED` | A limit would be passed | Stop |
+| `DENY` | A rule refuses, or a person said no | Don't act |
+| `BLOCKED` | The rules couldn't be evaluated safely | Don't act, and investigate |
+
+`reasons` pairs each rule with a code. The rule is named after its place in the
+file. `orders.BuyItem.allow.1.require.2` is the second requirement of the first
+`allow` in `BuyItem`.
+
+## Errors and warnings
+
+The compiler reports each mistake with its place and, where it can, a fix.
+
+```text
+module.yodel:16:19: FIELD itm of Offer in orders.BuyItem.allow.1.require.2
+    require p.itm == t.item
+              ^
+  Offer has no field itm. Did you mean item?
+```
+
+In Python, `CompileError.diagnostics` has the same details as data, with `line`,
+`column` and `hint`.
+
+Warnings mark rules that compile but may not say what you meant. They appear
+under `checks`, and `yodel check --strict` fails on them.
+
+| Warning | Meaning |
+| --- | --- |
+| `NEVER_ALLOWED` | No proposal can meet these requirements together |
+| `APPROVAL_NEVER_ASKED` | The requirements already refuse everything that needs this approval |
+| `NOT_FRESH` | A write never checks the age of what it relies on |
+| `UNUSED` | Nothing uses this declaration |
+
+[Decision tables](#decision-tables) have checks of their own.
+
+## Versions
+
+Start a file with `language 2.0` to say what it was written for. A compiler that
+reads another version refuses the file. The line is optional and doesn't change
+the digest.
+
+The evaluator refuses a compiled program from another version, and any clause it
+doesn't know. Compile again after an upgrade. A new digest voids approvals unless
+they use `bind contract`.
+
+`exports.json` has its own version, such as `1.0` or `2.3.1`. Only `module`,
+`version` and `records` are required. After you change the file, run `yodel lock`.
+
+## Name conditions and values
+
+```yodel
+const HardLimit = $300
+
+function eligible(p: DeliveredPrice) {
+    p.newItem and p.approved and p.inStock and p.quantity == 1
+}
+
+function goods(p: DeliveredPrice) returns USD { p.price * p.quantity }
+
+function withinBudget(p: DeliveredPrice) {
+    let delivered = goods(p) + p.tax + p.shipping
+    delivered <= HardLimit
+}
+```
+
+A function returns `Bool` unless you declare another type. It sees only its
+parameters and constants, so pass in anything else it needs. Functions can call
+each other but not themselves.
+
+Use `let` inside any block. The name lasts until the block ends, can't shadow
+another name and must be used.
+
+```text
+allow Checkout as p {
+    let current = Current(p.intent)
+    require eligible(p)
+    require p.id == current.id
+    require p.version == current.version
+}
+```
+
+The compiler expands names in place. Moving a condition into a function leaves
+the digest unchanged, so `yodel diff` reports nothing to review. After an edit to
+a function, `diff` lists every rule that uses it.
+
+### Read a field from a fact
+
+`Current(p.intent).version` reads the current row whose key equals the argument.
+If several rows match, it uses the one with the candidate's `id`. A missing or
+untrusted row is `UNKNOWN`, and two different rows are `CONFLICTED`. Neither
+can satisfy a requirement.
+
+Reading a field doesn't check the row's age. Keep
+`require fresh(Current(p.intent), 60m)` as well.
+
+### Match every case
+
+```text
+match s.status {
+    New or Pending => $0,
+    Reserved => s.price
+}
+```
+
+A `match` on an enum or `Bool` must cover each value once. Any other type needs
+`otherwise`. An `otherwise` that can never run is an error, so a new enum member
+can't slip into it unnoticed. Where the type is known, write `New` for
+`Status.New`.
+
+The subject can be a comparison, as in
+`match t.revision >= 7 { true => $450, false => $300 }`.
+
+### Operations
+
+| Operation | Works on |
+| --- | --- |
+| `a + b`, `a - b` | Two `USD`, `Int64`, `Decimal` or `Duration` values |
+| `t + d`, `t - d`, `t - u` | An `Instant` with a `Duration`, or two instants |
+| `a * b` | `USD`, `Decimal` or `Duration` by a count, `USD` by a `Decimal` |
+| `min(a, b)`, `max(a, b)`, `abs(a)` | Values of one ordered type (`abs` needs a number) |
+| `round(a, 2)` | `USD` or `Decimal`, half to even |
+| `size(xs)` | A list |
+| `any(x in xs, test)`, `all(...)`, `count(...)` | A list and a condition on each item |
+| `sum(x in xs, amount)` | A list and an amount for each item |
+
+Arithmetic is exact and rounds only where you write `round`. There is no
+division. Overflow, or a list longer than 256 items, is an `ERROR` and blocks
+the action. `all` over an empty list is true.
+
+## Decision tables
+
+```yodel
+decision NextAction for s: ReservationState returns Command {
+    waits Wait until s.deadline => Release
+    when s.status == New => Reserve
+    when s.status == Pending and not s.lookedUp => Lookup
+    when s.status == Pending => Wait
+    when s.status == Reserved and size(s.votes) >= s.needed => Commit
+    otherwise => Wait
+}
+```
+
+The first row that matches wins. If a row can't be evaluated, later rows don't
+run. The table returns the waiting outcome or, without a `waits` clause, none.
+
+`waits` limits how long the table can hold. From the given instant on, `Release`
+replaces `Wait`. `returns` is optional and checks outcomes against an enum. Add
+`exclusive` before the brace to reject any overlap between rows.
+
+```python
+step = yodel.decide("booking", "NextAction", state, instant=now, tenant=tenant)
+step["outcome"], step["rule"], step["finding"], step["expired"]
+```
+
+A decision plans the next step and grants nothing. Authorize the action it names
+as usual. Conditions see only the input record, so the host must put any facts
+they need there.
+
+| Diagnostic | Meaning | Result |
+| --- | --- | --- |
+| `DECISION_UNREACHABLE` | A row or `otherwise` can never be chosen | Error |
+| `DECISION_MISSING_CASE` | No row covers the state it prints | Error |
+| `DECISION_OVERLAP` | Two rows of an `exclusive` table match one state | Error |
+| `AMBIGUOUS_PRIORITY` | Two rows overlap, disagree and neither is a special case | Warning |
+| `UNBOUNDED_WAIT` | `Wait`, `Hold`, `Pending`, `Retry` or `Defer` has no `waits` clause | Warning |
+| `UNRESOLVED_INPUT` | A row may fail to evaluate and there is no `waits` clause | Warning |
+| `OUTCOME_UNUSED` | The `returns` enum has a member the table never returns | Warning |
+| `DECISION_UNPROVEN` | Over 65,536 combinations, so the analysis was skipped | Warning |
+
+Warnings appear under `checks` in the bundle. `yodel check --strict` fails on
+them. The analysis understands enums, Booleans and comparisons with literals. It
+treats other conditions as independent, so an overlap or missing case may name a
+state your application never produces. It never calls a reachable row unreachable.
+
+## Choose what an approval covers
+
+| Mode | Asks again when |
+| --- | --- |
+| `bind all` | Any field of the candidate changes, or anything in the program |
+| `bind material { ... }` | A listed term changes, or anything in the program |
+| `bind contract Name` | A listed term, the contract version, the action or the package changes |
+
+Use `bind all` unless you have a reason to leave a field out.
+
+```text
+approval Principal when p.total > $250 {
+    bind material { p.item p.seller p.quote p.quantity p.total }
+    expires 30m uses 1
+}
+```
+
+To share terms, declare a contract and use `bind contract CheckoutTerms`. An
+approval then survives an edit to an unrelated rule. Raise the version to void
+outstanding approvals.
+
+```yodel
+contract CheckoutTerms version 1 for p: DeliveredPrice {
+    p.item p.seller p.quote p.quantity p.total
+}
+```
+
+Every mode also binds the principal, tenant, subject, claim keys, epoch, spending
+cap and deadline. An approval is good for one use, so `uses` is always 1.
+
+Approvals on one action share their terms. A change to a term that either lists
+voids both, so list each term once. If one approval uses `bind all`, all of them do.
+
+`APPROVAL_MATERIAL` rejects terms that omit a field from:
+
+* the `when` condition of any approval on the action;
+* the `confirm` rules of the action's evidence;
+* the connector's `permittedFields` or `sums` totals; or
+* a field description with `uses [effect]`.
+
+The compiler can't infer other effects. If a field such as an action kind changes
+what the provider does, mark it `effect`.
+
+An approval only answers whether the user agreed. YODEL still checks the current
+candidate against every requirement, budget and authority. The PostgreSQL host
+is stricter and approves one exact reviewed document in every mode.
+
+## Describe fields
+
+A `record` block explains the fields of an exported record. Describe only the
+fields you need to. You may restate a type, as in `yes: Bool`, and the compiler
+checks it. Restate it for a field named after an attribute, such as `unit`.
+
+```yodel
+record Vote {
+    yes
+        description "The restaurant agreed to hold the table"
+        example true
+    weight
+        description "Seats this vote covers"
+        unit "seats"
+        example 2
+        counterexample 0
+    cost
+        description "Our margin on the booking"
+        uses [policy]
+}
+```
+
+| Attribute | Value | Compiler check |
+| --- | --- | --- |
+| `description`, `unit` | Text | |
+| `source` | An issuer | The issuer exists |
+| `trust` | `model` | The model wrote it, so it may only rank candidates |
+| `freshness` | A duration | An action whose rules read the field requires `fresh` within that time |
+| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model` | The field is used only as listed. Without `disclosure` it can't be sent |
+| `example`, `counterexample` | Literals, repeatable | They have the field's type and don't overlap |
+
+Descriptions stay outside the program digest, so better wording doesn't void
+approvals. `yodel diff` still reports them because they reach the model.
+
+```sh
+yodel describe shopping
+yodel describe shopping --format cases
+yodel describe shopping --format completions --prefix DeliveredPrice.
+yodel describe shopping --format model --record DeliveredPrice
+```
+
+`docs` prints Markdown tables. `cases` lists examples, counterexamples and the
+values on each side of every limit in the rules. `completions` lists names and
+types for an editor. `model` prints a JSON Schema for a prompt. It leaves out
+fields whose `uses` omits `model`, so give every private field a `uses` list. In
+Python, use `yodel.describe`.
+
+## Write it from Python
+
+`yodel.builder` has a class for each block. `Action` needs only what the manifest
+can't supply. `approval` takes one `Approval` or several. There are also
+`Constant`, `Function`, `Decision`, `Contract`, `Record` and `Field`. `Approval`
+covers the whole candidate unless you pass `material` or `contract`. Each block
+takes `let`.
+
+```python
+from yodel.builder import Approval, Function
+
+Function("cheap", ("p: DeliveredPrice",), "p.total <= $300 and p.newItem")
+Approval("Principal", "30m", material=("p.total", "p.quote"))
+```

@@ -33,8 +33,16 @@ def load_pair(directory, task, arm, trial, model, seed):
     if any(first.get(k) != v for k, v in expected.items()):
         raise ValueError(f"First submission mismatch: {name}")
     build = feedback.diagnostic(task, arm, first["text"])
-    expected.update(first_source=first["text"], prompt=feedback.review_prompt(build))
-    if any(review.get(k) != v for k, v in expected.items()):
+    expected.update(first_source=first["text"], prompt=review["prompt"])
+    # The model saw the compiler messages of the day. They have been reworded
+    # since, so only the outcome has to match.
+    outcome = build.split(".")[0] + "."
+    asked = review["prompt"]
+    if (
+        any(review.get(k) != v for k, v in expected.items())
+        or not asked.startswith(outcome)
+        or not asked.endswith(feedback.review_prompt(""))
+    ):
         raise ValueError(f"Review mismatch: {name}")
     return first, review
 

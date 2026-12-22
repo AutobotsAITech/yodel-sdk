@@ -135,18 +135,18 @@ class Policy(Native):
             request=dict(state, subject=subject),
             instant=at,
             cutoff=at,
-            observed=at,
             deadline=instant(3600),
             trusted=True,
             history=dict(clear=True, complete=True, verified=False),
             candidates=candidates,
-            current=candidates,
+            **self.observed(candidates),
             evidence=[yodel.digest(p) for p in candidates],
         )
         if receipt is not None:
             record = self.wire("Receipt", receipt)
             snap.update(
                 receipt=record,
+                observed=at,
                 issuer="pilot.core.Service",
                 evidence=[yodel.digest(record)],
             )

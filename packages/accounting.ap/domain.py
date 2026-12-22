@@ -4,12 +4,15 @@ from pathlib import Path
 from typing import Any
 import re
 import yodel as y
-from yodel.world import instant, reference, usd
+from yodel.snapshot import starting_usage
+from yodel.world import instant, observe, reference, usd
 
 ROOT = Path(__file__).resolve().parent
 NAME = "accounting.ap"
 BASE = y.decode(y.read(ROOT, "tests/base.json"))
 MAX = 2**63 - 1
+EXPORTS = y.inputs(NAME)["exports"]
+PACKET = ("account", "active", "approved", "complete", "currency", "opened")
 
 
 def classify(p: y.Data) -> str:
@@ -166,6 +169,30 @@ def snapshot(p: y.Data, tenant: str, operation: str) -> y.Data:
         payload=payload,
         versions=p["versions"],
     )
+    packet = {k: p[k] for k in PACKET} | dict(
+        key=key,
+        request=request,
+        versions=p["versions"],
+        document=dict(document=values(p), pageRefs=["page1"]),
+        period=common["period"],
+        po=common["po"],
+        poVendor=ref("Vendor", "poVendor"),
+        receipt=common["receipt"],
+        receiptPO=ref("PO", "receiptPO"),
+        supported=True,
+        recomputedTotal=usd(p["qty"] * p["price"]),
+        **{k: usd(p[k]) for k in ("amount", "price", "approvedPrice", "approvedTotal")},
+        **{k: str(p[k]) for k in ("qty", "ordered", "received")},
+    )
+    ledger = dict(
+        request=request,
+        key=key,
+        records=[],
+        cursor="0",
+        complete=True,
+        final=True,
+        pending=False,
+    )
     return dict(
         tenant=tenant,
         request=request,
@@ -184,9 +211,12 @@ def snapshot(p: y.Data, tenant: str, operation: str) -> y.Data:
             matched=reason == "MATCH",
         ),
         candidates=[disposition],
-        current=[disposition],
+        facts=dict(
+            Packet=observe(EXPORTS, "Catalog", instant(0), [packet]),
+            LedgerState=observe(EXPORTS, "LedgerIndex", instant(0), [ledger]),
+        ),
+        usage=starting_usage(y.compile(NAME), EXPORTS),
         instant=instant(0),
-        observed=instant(0),
         cutoff=instant(0),
         deadline=instant(172800),
         trusted=True,

@@ -98,11 +98,12 @@ Keys and passwords in the disposable lab are generated per invocation.
 | Component | Supported build |
 | --- | --- |
 | Distribution, Rust core and Python SDK | 0.1.0, Linux x86-64 glibc or macOS arm64, Python 3.12.8 |
-| Language, IR and canonical codec | 1.0 |
+| Language and IR | 2.0 |
+| Canonical codec | 1.0 |
 | Build | Rust 1.93.0, Cargo.lock, uv for bootstrap and clean tests |
 | PostgreSQL | 16.2 via pgserver 0.1.4, psycopg 3.2.9, migrations 001–005 |
 | Temporal | CLI 1.6.2, development server 1.30.2, Python SDK 1.20.0 |
-| Workers | v1 and v2 state mappings, compatibility target v0.9 at d62b0df |
+| Workers | v1 and v2 state mappings, compatibility target language 2.0 at 42e769d |
 | Telemetry | OpenTelemetry SDK 1.45.2, disabled by default |
 
 The pinned database and development workflow server are for the isolated lab.

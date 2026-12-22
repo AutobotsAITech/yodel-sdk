@@ -106,6 +106,11 @@ impl Decision {
         json!({"verdict":verdict,"proofs":self.proofs,"reasons":reasons,"claims":self.claims,"approvals":self.approvals,"costs":cost})
     }
 }
+pub fn order(a: &V, b: &V, ty: &str) -> Result<Ordering, String> {
+    compare(a, b, ty).map_err(|_| "ORDER".into())
+}
+/// Longest list a collection operation reads.
+const ITEMS: usize = 256;
 fn compare(a: &V, b: &V, ty: &str) -> Result<Ordering, Finding> {
     if matches!(ty, "Int64" | "Decimal" | "USD" | "Duration") {
         let num = |x: &V| BigDecimal::from_str(s(x)).map_err(|_| Error);
@@ -116,9 +121,7 @@ fn compare(a: &V, b: &V, ty: &str) -> Result<Ordering, Finding> {
 }
 
 fn millis(v: &V) -> Result<i64, Finding> {
-    chrono::DateTime::parse_from_rfc3339(s(v))
-        .map(|x| x.timestamp_millis())
-        .map_err(|_| Error)
+    arithmetic::millis(v).ok_or(Error)
 }
 
 // Apply knowledge-time filtering before version selection and freshness.
@@ -168,6 +171,10 @@ struct Context<'a> {
     decls: &'a V,
     exports: &'a V,
     vars: V,
+    /// Values of collection variables, innermost last.
+    items: Vec<V>,
+    /// The record type the candidate has, when an action is being decided.
+    proposes: &'a str,
     steps: usize,
     aborted: bool,
 }
@@ -183,18 +190,74 @@ impl Context<'_> {
         match op {
             "lit" => Ok(e[2].clone()),
             "path" => {
+                let mut parts = name.split('.');
                 let mut value = &self.vars;
-                for p in name.split('.') {
+                if let Some(i) = name.strip_prefix("_item") {
+                    let i = i.split('.').next().unwrap().parse::<usize>();
+                    value = i.ok().and_then(|i| self.items.get(i)).ok_or(Error)?;
+                    parts.next();
+                }
+                for p in parts {
                     value = value.get(p).ok_or(Unknown)?
                 }
                 Ok(value.clone())
             }
-            "const" => {
-                let key = name.rsplit('.').next().unwrap();
-                Ok(self.exports["constants"][key]
-                    .get(1)
-                    .cloned()
-                    .unwrap_or(json!(key)))
+            "const" => decision::known(e, self.exports).ok_or(Unknown),
+            "field" => {
+                let source = s(&e[2][2]);
+                let record = if e[2][1] == "call" && self.decls[source]["kind"] == "fact" {
+                    let key = self.expr(&e[2][3][0])?;
+                    self.row(source, &key)?
+                } else {
+                    self.expr(&e[2])?
+                };
+                record.get(s(&e[3])).cloned().ok_or(Unknown)
+            }
+            "match" => {
+                let subject = self.expr(&e[2])?;
+                for arm in arr(&e[3]) {
+                    for p in arr(&arm[0]) {
+                        if self.expr(p)? == subject {
+                            return self.expr(&arm[1]);
+                        }
+                    }
+                }
+                // Without a fallback every known value has an arm.
+                if e[4].is_null() {
+                    Err(Error)
+                } else {
+                    self.expr(&e[4])
+                }
+            }
+            "any" | "all" | "count" | "sum" => {
+                let list = self.expr(&e[2])?;
+                let list = list.as_array().filter(|x| x.len() <= ITEMS).ok_or(Error)?;
+                let mut found = vec![];
+                for item in list {
+                    self.items.push(item.clone());
+                    let v = self.expr(&e[4]);
+                    self.items.pop();
+                    found.push(v);
+                }
+                if matches!(op, "any" | "all") {
+                    let all = op == "all";
+                    return found
+                        .into_iter()
+                        .map(finding)
+                        .fold(if all { True } else { False }, |a, b| a.combine(b, all))
+                        .value();
+                }
+                if let Some(f) = found.iter().filter_map(|x| x.as_ref().err()).max() {
+                    return Err(*f);
+                }
+                let mut values = found.into_iter().flatten();
+                if op == "count" {
+                    return Ok(json!(values.filter(|v| *v == true).count().to_string()));
+                }
+                let ty = s(&e[0]);
+                values
+                    .try_fold(json!("0"), |a, b| arithmetic::apply("+", &a, ty, &b, ty))
+                    .ok_or(Error)
             }
             "list" => Ok(V::Array(
                 arr(&e[2])
@@ -208,8 +271,27 @@ impl Context<'_> {
                 let b = finding(self.expr(&e[3]));
                 a.combine(b, op == "and").value()
             }
+            "+" | "-" | "*" => {
+                let (a, b) = (self.expr(&e[2]), self.expr(&e[3]));
+                if let (Err(x), Err(y)) = (&a, &b) {
+                    return Err(*x.max(y));
+                }
+                arithmetic::apply(op, &a?, s(&e[2][0]), &b?, s(&e[3][0])).ok_or(Error)
+            }
             "call" => {
                 let args: Vec<_> = arr(&e[3]).iter().map(|x| self.expr(x)).collect();
+                if name == "builtin.fresh" {
+                    // The compiler requires a fact here, so its own age counts.
+                    let fact = s(&e[3][0][2]);
+                    let limit = args[1].clone()?;
+                    args[0].clone()?;
+                    let age = millis(&self.snap["instant"])?
+                        - millis(&self.observation(fact)?["observed"])?;
+                    if age >= s(&limit).parse::<i64>().map_err(|_| Error)? {
+                        return Err(Stale);
+                    }
+                    return Ok(json!(true));
+                }
                 if name == "builtin.known" {
                     return Ok(json!(args[0].is_ok()));
                 }
@@ -221,15 +303,7 @@ impl Context<'_> {
                     return self.vars.get("confirmation").cloned().ok_or(Unknown);
                 }
                 if self.decls[name]["kind"] == "fact" {
-                    let current = self.snap.get("current").ok_or(Unknown)?;
-                    if let Some(rows) = current.as_array() {
-                        return rows
-                            .iter()
-                            .find(|p| **p == self.vars["candidate"])
-                            .cloned()
-                            .ok_or(Unknown);
-                    }
-                    return Ok(current.clone());
+                    return self.fact(name, &args[0]);
                 }
                 let function = &self.exports["functions"][name.rsplit('.').next().unwrap()];
                 if let Some(tests) = function["behavior"]["all"].as_array() {
@@ -264,6 +338,18 @@ impl Context<'_> {
                 let second = args.get(1).unwrap_or(&V::Null);
                 let snap = self.snap;
                 match name {
+                    "builtin.size" => Ok(json!(arr(first).len().to_string())),
+                    "builtin.min" | "builtin.max" => {
+                        let second_wins = compare(first, second, s(&e[0]))?.is_gt();
+                        let v = if second_wins == (name == "builtin.min") {
+                            second
+                        } else {
+                            first
+                        };
+                        Ok(v.clone())
+                    }
+                    "builtin.abs" => arithmetic::abs(first, s(&e[0])).ok_or(Error),
+                    "builtin.round" => arithmetic::round(first, second).ok_or(Error),
                     "builtin.present" => Ok(json!(!first.is_null())),
                     "builtin.value" => {
                         if first.is_null() {
@@ -278,21 +364,6 @@ impl Context<'_> {
                         .cloned()
                         .ok_or(Unknown),
                     "builtin.verified" => Ok(json!(snap["trusted"] == true)),
-                    "builtin.fresh" => {
-                        let age = millis(&snap["instant"])? - millis(&snap["observed"])?;
-                        if age < 0
-                            || millis(&snap["observed"])? > millis(&snap["cutoff"])?
-                            || snap["trusted"] != true
-                        {
-                            return Err(Unknown);
-                        }
-                        if age >= s(second).parse::<i64>().map_err(|_| Error)? {
-                            return Err(Stale);
-                        }
-                        Ok(json!(
-                            first == &snap["current"] || arr(&snap["current"]).contains(first)
-                        ))
-                    }
                     _ => primitives::predicate(name, &args, snap)
                         .map(V::Bool)
                         .ok_or(Unknown),
@@ -324,6 +395,57 @@ impl Context<'_> {
             }
         }
     }
+    /// What the host observed for one fact. It counts only if it comes from the
+    /// issuer the policy names and was known by the time of the decision.
+    fn observation(&self, name: &str) -> Eval {
+        let snap = self.snap;
+        let seen = snap["facts"]
+            .get(name.rsplit('.').next().unwrap())
+            .ok_or(Unknown)?;
+        let at = millis(&seen["observed"])?;
+        if snap["trusted"] != true
+            || seen["issuer"] != self.decls[name]["from"]
+            || at > millis(&snap["cutoff"])?
+            || at > millis(&snap["instant"])?
+        {
+            return Err(Unknown);
+        }
+        Ok(seen.clone())
+    }
+    /// A whole fact. If it describes the proposal itself, the candidate must
+    /// equal a current row. Otherwise it is the row with this key.
+    fn fact(&self, name: &str, key: &V) -> Eval {
+        if self.decls[name]["returns"] != self.proposes {
+            return self.row(name, key);
+        }
+        let seen = self.observation(name)?;
+        let candidate = &self.vars["candidate"];
+        let keys = arr(&self.decls[name]["keys"]);
+        arr(&seen["rows"])
+            .iter()
+            .find(|r| *r == candidate && keys.iter().any(|k| at(r, s(k)) == Some(key)))
+            .cloned()
+            .ok_or(Unknown)
+    }
+    /// The current row with this key, whether or not the candidate matches it.
+    fn row(&self, name: &str, key: &V) -> Eval {
+        let seen = self.observation(name)?;
+        let keys = arr(&self.decls[name]["keys"]);
+        let mut rows: Vec<_> = arr(&seen["rows"])
+            .iter()
+            .filter(|r| keys.iter().any(|k| at(r, s(k)) == Some(key)))
+            .collect();
+        // Several offers can share a key. Prefer the one with the candidate's id.
+        if rows.len() > 1 && self.decls[name]["returns"] == self.proposes {
+            let id = self.vars.get("candidate").and_then(|c| c.get("id"));
+            rows.retain(|r| id.is_some() && r.get("id") == id);
+        }
+        match rows.as_slice() {
+            [] => Err(Unknown),
+            [row, rest @ ..] if rest.iter().all(|r| r == row) => Ok((*row).clone()),
+            _ => Err(Conflicted),
+        }
+    }
     fn checks(&mut self, decision: &mut Decision, rules: &V) {
         for rule in arr(rules) {
             let f = finding(self.expr(&rule[1]));
@@ -331,11 +453,18 @@ impl Context<'_> {
         }
     }
 }
-fn named<'a>(decls: &'a V, kind: &str) -> Result<(&'a String, &'a V), String> {
-    obj(decls)
-        .iter()
-        .find(|(_, d)| d["kind"] == kind)
-        .ok_or_else(|| format!("MISSING {kind}"))
+fn at<'a>(record: &'a V, path: &str) -> Option<&'a V> {
+    path.split('.').try_fold(record, |v, k| v.get(k))
+}
+/// The one declaration of a kind. Choosing among several would be a guess.
+fn only<'a>(decls: &'a V, kind: &str) -> Result<(&'a String, &'a V), String> {
+    let mut found = obj(decls).iter().filter(|(_, d)| d["kind"] == kind);
+    let first = found.next().ok_or_else(|| format!("MISSING {kind}"))?;
+    ensure(
+        found.next().is_none(),
+        &format!("{}_REQUIRED several are declared", kind.to_uppercase()),
+    )?;
+    Ok(first)
 }
 fn operation_id(program: &V, snap: &V, p: &V) -> String {
     if let Some(op) = p["operation"].as_str() {
@@ -348,37 +477,291 @@ fn operation_id(program: &V, snap: &V, p: &V) -> String {
         p
     ]))
 }
+/// What an approval covers. Full binding hashes the whole candidate. Once every
+/// approval on the action names its terms, only those terms are hashed, along
+/// with the parties and the keys that identify the operation. Requirements,
+/// budgets and authority are evaluated again for each decision in either case.
+fn covered(
+    ctx: &mut Context,
+    program: &V,
+    action: (&str, &V),
+    p: &V,
+) -> Option<Result<V, Finding>> {
+    let (id, action) = action;
+    let approvals = arr(&action["approval"]);
+    if approvals.is_empty() || approvals.iter().any(|a| a.get("mode").is_none()) {
+        return None;
+    }
+    // A versioned contract outlives unrelated edits to the module, but not a
+    // change to the action it authorizes or to the package it runs on.
+    let versioned = approvals.iter().all(|a| a["mode"] == "contract");
+    let scope = if versioned {
+        json!([program["packages"], id, digest(action)])
+    } else {
+        json!([digest(program)])
+    };
+    let mut terms = json!({});
+    for path in approvals.iter().flat_map(|a| arr(&a["bind"])) {
+        match ctx.expr(&json!(["?", "path", path])) {
+            Ok(v) => terms[s(path)] = v,
+            Err(f) => return Some(Err(f)),
+        }
+    }
+    let mut keys = vec![];
+    for claim in arr(&action["acquire"]) {
+        for arg in arr(&claim[3]) {
+            match ctx.expr(arg) {
+                Ok(v) => keys.push(v),
+                Err(f) => return Some(Err(f)),
+            }
+        }
+    }
+    let contracts: Vec<_> = approvals.iter().map(|a| &a["contract"]).collect();
+    let snap = ctx.snap;
+    Some(Ok(json!([
+        "material",
+        scope,
+        contracts,
+        terms,
+        keys,
+        p["operation"],
+        snap["tenant"],
+        snap["subject"]
+    ])))
+}
+/// Pick the first matching row of a decision table for one state.
+fn choose(r: &V) -> Res {
+    let program = &r["program"];
+    let exports = &r["exports"];
+    supported(program, exports)?;
+    let id = s(&r["decision"]);
+    let d = &program["decls"][id];
+    ensure(d["kind"] == "decision", "NAME_UNKNOWN decision")?;
+    millis(&r["instant"]).map_err(|_| "INSTANT")?;
+    let mut ctx = Context {
+        snap: &V::Null,
+        decls: &program["decls"],
+        exports,
+        vars: json!({s(&d["input"][0]): r["input"]}),
+        items: vec![],
+        proposes: "",
+        steps: 4096,
+        aborted: false,
+    };
+    let mut outcome = V::Null;
+    let mut rule = V::Null;
+    let mut found = V::Null;
+    for row in arr(&d["rules"]) {
+        match finding(ctx.expr(&row[1])) {
+            False => continue,
+            True => outcome = row[2].clone(),
+            // A later row must not win because an earlier one was unreadable.
+            f => {
+                found = json!(f);
+                outcome = d["waits"][0].clone();
+            }
+        }
+        rule = row[0].clone();
+        break;
+    }
+    if rule.is_null() {
+        match d["otherwise"].as_array() {
+            Some(row) => {
+                rule = row[0].clone();
+                outcome = row[1].clone();
+            }
+            None => found = json!(Error),
+        }
+    }
+    let mut expired = false;
+    if d["waits"].is_array() && outcome == d["waits"][0] {
+        match ctx.expr(&d["waits"][1]) {
+            Ok(until) if s(&r["instant"]) >= s(&until) => {
+                expired = true;
+                outcome = d["waits"][2].clone();
+            }
+            Ok(_) => (),
+            Err(f) => {
+                found = json!(f);
+                outcome = V::Null;
+            }
+        }
+    }
+    Ok(json!({"decision":id,"rule":rule,"outcome":outcome,"finding":found,"expired":expired}))
+}
+/// Every clause this evaluator enforces, by declaration kind.
+const CLAUSES: [(&str, &str); 12] = [
+    (
+        "goal",
+        "kind input subject apply allow prohibit invariant budget confirm",
+    ),
+    ("policy", "kind prohibit invariant approval budget"),
+    ("strategy", "kind goal graph"),
+    ("fact", "kind input returns from keys"),
+    (
+        "claim",
+        "kind params scope identity conflicts suppress onUnknown",
+    ),
+    ("connector", "kind manifest"),
+    ("binding", "kind action connector implementation"),
+    ("evidence", "kind input observes issuer require confirm"),
+    (
+        "action",
+        "kind input observes effect authority require approval acquire execution requires confirm",
+    ),
+    (
+        "decision",
+        "kind input returns exclusive waits rules otherwise outcomes",
+    ),
+    ("allow", "action alias require prefer track budget"),
+    ("approval", "role when bind expires uses mode contract"),
+];
+const FEATURES: &str = "claims graph typedEvidence expressions approvalBinding decisions";
+/// Snapshot fields that affect a decision. A misspelled one is refused, because
+/// ignoring `prohibited` would allow what the host meant to stop.
+const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";
+
+fn listed(words: &str, word: &str) -> bool {
+    words.split_whitespace().any(|w| w == word)
+}
+fn clauses(id: &str, kind: &str, d: &V) -> Result<(), String> {
+    let known = CLAUSES.iter().find(|(k, _)| *k == kind);
+    let (_, known) = known.ok_or_else(|| format!("PROGRAM_CLAUSE {id} {kind}"))?;
+    for key in obj(d).keys() {
+        ensure(
+            listed(known, key),
+            &format!("PROGRAM_CLAUSE {id} {key} is not supported"),
+        )?
+    }
+    Ok(())
+}
+/// Refuse a program unless every part of it will be enforced.
+fn supported(program: &V, exports: &V) -> Result<(), String> {
+    for key in ["ir", "language", "minimum"] {
+        ensure(
+            program[key] == syntax::LANGUAGE,
+            &format!(
+                "PROGRAM_VERSION {key} {} needs {}, so compile the policy again",
+                program[key],
+                syntax::LANGUAGE
+            ),
+        )?
+    }
+    ensure(
+        program["packages"][s(&exports["module"])] == digest(exports)
+            && arr(&program["features"])
+                .iter()
+                .all(|f| listed(FEATURES, s(f))),
+        "BUNDLE_MISMATCH",
+    )?;
+    for (id, d) in obj(&program["decls"]) {
+        clauses(id, s(&d["kind"]), d)?;
+        for a in arr(&d["allow"]) {
+            clauses(id, "allow", a)?
+        }
+        if d["kind"] == "action" {
+            for a in arr(&d["approval"]) {
+                clauses(id, "approval", a)?
+            }
+        }
+    }
+    Ok(())
+}
+/// The budgets that apply to a decision, with the rule that sets each limit.
+fn budgets<'a>(decls: &'a V, allow: usize) -> Result<Vec<(String, &'a str, &'a V)>, String> {
+    let (id, goal) = only(decls, "goal")?;
+    let mut found = vec![];
+    let mut add = |id: &str, owner: &'a V| {
+        for (meter, limit) in obj(&owner["budget"]) {
+            found.push((format!("{id}.budget.{meter}"), meter.as_str(), limit))
+        }
+    };
+    add(id, goal);
+    for p in arr(&goal["apply"]) {
+        add(s(p), &decls[s(p)])
+    }
+    if let Some(a) = arr(&goal["allow"]).get(allow) {
+        add(&format!("{id}.allow.{}", allow + 1), a)
+    }
+    Ok(found)
+}
+/// Compare what the objective has used, plus what this action will use, with
+/// each declared limit. Usage the host doesn't report is unknown, not zero.
+fn spend(
+    ctx: &mut Context,
+    dec: &mut Decision,
+    limits: Vec<(String, &str, &V)>,
+    cost: impl Fn(&str) -> Option<V>,
+) {
+    let snap = ctx.snap;
+    for (rule, meter, limit) in limits {
+        // Counted from the candidates themselves.
+        if meter == "candidateChecks" {
+            continue;
+        }
+        let ty = s(&limit[0]);
+        let Some(used) = snap["usage"].get(meter) else {
+            dec.reason(3, &rule, "USAGE_UNKNOWN");
+            continue;
+        };
+        let next = cost(meter).and_then(|c| arithmetic::apply("+", used, ty, &c, ty));
+        match (next, ctx.expr(limit)) {
+            (Some(next), Ok(limit)) => {
+                if compare(&next, &limit, ty).map_or(true, Ordering::is_gt) {
+                    dec.reason(5, &rule, "BUDGET_EXHAUSTED")
+                }
+            }
+            _ => dec.reason(0, &rule, "ERROR"),
+        }
+    }
+}
 fn decide(r: &V) -> Res {
     let program = &r["program"];
     let decls = &program["decls"];
     let exports = &r["exports"];
     let snap = &r["snapshot"];
-    let (_, goal) = named(decls, "goal")?;
+    supported(program, exports)?;
+    for key in obj(snap).keys() {
+        ensure(listed(SNAPSHOT, key), &format!("SNAPSHOT_FIELD {key}"))?
+    }
+    // A misspelled `declined` must not turn a no into a yes.
+    for a in arr(&snap["approvals"]) {
+        ensure(
+            obj(a).len() == 6
+                && ["role", "issued", "fingerprint"]
+                    .iter()
+                    .all(|k| a[*k].is_string())
+                && ["declined", "revoked", "used"]
+                    .iter()
+                    .all(|k| a[*k].is_boolean()),
+            "APPROVAL_FIELDS",
+        )?
+    }
+    let (_, goal) = only(decls, "goal")?;
     let (action_id, action) = if let Some(key) = snap.get("action") {
         obj(decls)
             .iter()
             .find(|(id, d)| d["kind"] == "action" && key == *id)
             .ok_or("NOT_ALLOWED")?
     } else {
-        named(decls, "action")?
+        only(decls, "action")?
     };
     let (module, local) = action_id.rsplit_once('.').ok_or("ACTION")?;
     let connector = &decls[s(&decls[format!("{module}.binding.{local}")]["connector"])];
     let manifest = &exports["connectors"][s(&connector["manifest"]).rsplit('.').next().unwrap()];
     ensure(manifest.is_object(), "MANIFEST")?;
-    let allow = arr(&goal["allow"])
+    let position = arr(&goal["allow"])
         .iter()
-        .find(|a| a["action"] == *action_id)
+        .position(|a| a["action"] == *action_id)
         .ok_or("NOT_ALLOWED")?;
-    ensure(
-        program["ir"] == "1.0" && program["packages"][s(&exports["module"])] == digest(exports),
-        "BUNDLE_MISMATCH",
-    )?;
+    let allow = &goal["allow"][position];
     let mut ctx = Context {
         snap,
         decls,
         exports,
         vars: json!({"history":snap["history"],"subject":snap["subject"],"input":snap["request"],"context":{"tenant":snap["tenant"],"businessInstant":snap["instant"],"knowledgeCutoff":snap["cutoff"]}}),
+        items: vec![],
+        proposes: s(&action["input"][1]),
         steps: snap["stepLimit"].as_u64().unwrap_or(4096).min(4096) as usize,
         aborted: false,
     };
@@ -424,7 +807,6 @@ fn decide(r: &V) -> Res {
             dec.reason(1, action_id, "PROHIBITED")
         }
         ctx.checks(&mut dec, &owner["invariant"]);
-        ctx.checks(&mut dec, &owner["require"]);
     }
     if let Some(amounts) = snap.get("remaining") {
         let costs = manifest;
@@ -450,6 +832,15 @@ fn decide(r: &V) -> Res {
                 ctx.checks(&mut dec, &a["require"]);
             }
         }
+        // A search has no candidate, so only the objective's own limits apply.
+        let limits = budgets(decls, usize::MAX)?;
+        spend(&mut ctx, &mut dec, limits, |m| {
+            Some(json!(if matches!(m, "reads" | "steps") {
+                "1"
+            } else {
+                "0"
+            }))
+        });
         if ctx.aborted {
             dec.reason(0, "platform.engine", "EVALUATION_ABORTED")
         }
@@ -457,6 +848,7 @@ fn decide(r: &V) -> Res {
             json!({"decision":dec.finish(&json!({"reads":"1","steps":"1"})),"selected":null,"evidence":snap["evidence"]}),
         );
     }
+    let amount = |meter: &str| manifest["amounts"][meter].as_str();
     let mut candidates = Vec::new();
     let mut rejected = vec![];
     for owner in arr(&goal["apply"]).iter().map(|p| &decls[s(p)]) {
@@ -468,10 +860,12 @@ fn decide(r: &V) -> Res {
     }
     for candidate in arr(&snap["candidates"]) {
         ctx.vars[s(&allow["alias"])] = candidate.clone();
+        ctx.vars["candidate"] = candidate.clone();
         let mut test = Decision::default();
         ctx.checks(&mut test, &allow["require"]);
         if let Some(cap) = snap.get("spendCap")
-            && compare(&candidate["total"], cap, "USD").map_or(true, |x| x.is_gt())
+            && compare(&candidate[amount("spend").unwrap_or("total")], cap, "USD")
+                .map_or(true, |x| x.is_gt())
         {
             test.reason(1, "principal.spendCap", "LIMIT_EXCEEDED");
         }
@@ -485,7 +879,8 @@ fn decide(r: &V) -> Res {
             .collect();
         candidates.push((prefs, candidate, test));
     }
-    let order = &obj(&exports["outcomes"]).values().next().ok_or("OUTCOME")?["order"];
+    let order = obj(&exports["outcomes"]).values().next();
+    let order = order.map_or(&V::Null, |o| &o["order"]);
     candidates.sort_by(|(a, x, _), (b, y, _)| {
         b.cmp(a).then_with(|| {
             for field in arr(order) {
@@ -513,58 +908,85 @@ fn decide(r: &V) -> Res {
         ctx.vars[s(&action["input"][0])] = p.clone();
         ctx.vars["candidate"] = p.clone();
         let operation = operation_id(program, snap, p);
-        fingerprint = digest(&json!([
-            digest(program),
-            operation,
-            p,
-            snap["principal"],
-            snap["epoch"],
-            snap["spendCap"],
-            snap["deadline"]
-        ]));
+        let limits = [
+            &snap["principal"],
+            &snap["epoch"],
+            &snap["spendCap"],
+            &snap["deadline"],
+        ];
+        fingerprint = match covered(&mut ctx, program, (action_id, action), p) {
+            None => digest(&json!([
+                digest(program),
+                operation,
+                p,
+                limits[0],
+                limits[1],
+                limits[2],
+                limits[3]
+            ])),
+            Some(Ok(terms)) => digest(&json!([terms, limits])),
+            Some(Err(f)) => {
+                dec.check(action_id, f, snap, &snap["evidence"]);
+                String::new()
+            }
+        };
         if r["op"] == "verify" {
-            let (id, evidence) = obj(decls)
+            // Every proof the action or the goal names has to hold.
+            let named = |rules: &V, id: &str| {
+                let mut found = false;
+                compiler::visit(rules, &mut |e| found |= e[1] == "call" && e[2] == id);
+                found
+            };
+            let proofs: Vec<_> = obj(decls)
                 .iter()
-                .find(|(id, d)| {
+                .filter(|(id, d)| {
                     d["kind"] == "evidence"
-                        && arr(&action["confirm"])
-                            .iter()
-                            .any(|r| r[1][1] == "call" && r[1][2] == **id)
+                        && (named(&action["confirm"], id) || named(&goal["confirm"], id))
                 })
-                .ok_or("PROOF_PATH")?;
+                .collect();
+            ensure(!proofs.is_empty(), "PROOF_PATH")?;
             let record = &snap["receipt"];
-            if record.is_null()
-                || snap["issuer"] != evidence["issuer"]
-                || record["operation"] != operation
-                || snap["trusted"] != true
-                || s(&snap["observed"]) > s(&snap["cutoff"])
-                || s(&snap["observed"]) > s(&snap["instant"])
-                || s(&snap["observed"]) >= s(&snap["deadline"])
-                || !arr(&snap["evidence"]).contains(&json!(digest(record)))
-                || millis(&snap["instant"])
-                    .and_then(|now| Ok(now - millis(&snap["observed"])?))
-                    .map_or(true, |age| age >= 300_000)
-            {
-                dec.reason(
-                    3,
-                    id,
-                    if snap["closed"] == true {
-                        "DEFICIENCY"
-                    } else {
-                        "PROOF_REQUIRED"
-                    },
-                )
-            } else {
+            let mut supplied = true;
+            for (id, evidence) in &proofs {
+                if record.is_null()
+                    || snap["issuer"] != evidence["issuer"]
+                    || record["operation"] != operation
+                    || snap["trusted"] != true
+                    || s(&snap["observed"]) > s(&snap["cutoff"])
+                    || s(&snap["observed"]) > s(&snap["instant"])
+                    || s(&snap["observed"]) >= s(&snap["deadline"])
+                    || !arr(&snap["evidence"]).contains(&json!(digest(record)))
+                    || millis(&snap["instant"])
+                        .and_then(|now| Ok(now - millis(&snap["observed"])?))
+                        .map_or(true, |age| age >= 300_000)
+                {
+                    supplied = false;
+                    dec.reason(
+                        3,
+                        id,
+                        if snap["closed"] == true {
+                            "DEFICIENCY"
+                        } else {
+                            "PROOF_REQUIRED"
+                        },
+                    );
+                    continue;
+                }
                 ctx.vars[s(&evidence["input"][0])] = p.clone();
                 ctx.vars[s(&evidence["observes"][0])] = record.clone();
                 ctx.checks(&mut dec, &evidence["require"]);
                 ctx.checks(&mut dec, &evidence["confirm"]);
+            }
+            if supplied {
                 let proof_passed = dec.reasons.is_empty();
+                ctx.vars[s(&action["input"][0])] = p.clone();
+                ctx.vars[s(&action["observes"][0])] = record.clone();
                 if let Some(predicates) = ctx.vars.as_object_mut() {
                     predicates.insert("confirmation".into(), json!(proof_passed));
                 }
                 ctx.vars["history"]["verified"] = json!(proof_passed);
                 ctx.checks(&mut dec, &action["confirm"]);
+                ctx.vars[s(&goal["input"][0])] = snap["request"].clone();
                 ctx.checks(&mut dec, &goal["confirm"]);
             }
         } else {
@@ -606,22 +1028,29 @@ fn decide(r: &V) -> Res {
                         snap["cutoff"]
                     ])));
                     dec.approvals.insert(id.clone());
-                    let approval = &snap["approval"];
-                    if approval["declined"] == true {
+                    // A no from this role holds even if the terms have changed
+                    // since. A yes covers only the terms it was given for.
+                    let answers = arr(&snap["approvals"])
+                        .iter()
+                        .filter(|x| x["role"] == a["role"]);
+                    let declined = answers.clone().any(|x| x["declined"] == true);
+                    let given: Vec<_> = answers
+                        .filter(|x| x["fingerprint"] == fingerprint)
+                        .collect();
+                    let current = |x: &V| {
+                        s(&x["issued"]) <= s(&snap["cutoff"])
+                            && millis(&snap["instant"])
+                                .and_then(|n| Ok(n - millis(&x["issued"])?))
+                                .is_ok_and(|age| {
+                                    age >= 0 && age < s(&a["expires"][2]).parse().unwrap_or(0)
+                                })
+                    };
+                    let usable = |x: &&&V| x["revoked"] != true && x["used"] != true;
+                    if declined {
                         dec.reason(1, &id, "DECLINED")
-                    } else if approval["fingerprint"] != fingerprint
-                        || approval["role"] != a["role"]
-                        || approval["revoked"] == true
-                        || approval["used"] == true
-                    {
+                    } else if !given.iter().any(|x| usable(&x)) {
                         dec.reason(4, &id, "APPROVAL_REQUIRED")
-                    } else if s(&approval["issued"]) > s(&snap["cutoff"])
-                        || millis(&snap["instant"])
-                            .and_then(|n| Ok(n - millis(&approval["issued"])?))
-                            .map_or(true, |age| {
-                                age < 0 || age >= s(&a["expires"][2]).parse().unwrap_or(0)
-                            })
-                    {
+                    } else if !given.iter().filter(usable).any(|x| current(x)) {
                         dec.reason(4, &id, "APPROVAL_EXPIRED")
                     }
                 } else if trigger != False {
@@ -638,6 +1067,19 @@ fn decide(r: &V) -> Res {
             if let Some(c) = manifest.get("costs") {
                 costs = c.clone()
             }
+            let writes = arr(&action["effect"]).iter().any(|e| e == "write");
+            spend(&mut ctx, &mut dec, budgets(decls, position)?, |m| {
+                if let Some(field) = amount(m) {
+                    return p.get(field).cloned();
+                }
+                let fixed = if m == "reads" {
+                    &manifest["verificationReads"]
+                } else {
+                    &manifest["costs"][m]
+                };
+                let least = if m == "writes" && writes { "1" } else { "0" };
+                Some(json!(fixed.as_str().unwrap_or(least)))
+            });
         }
     } else if rejected.is_empty() {
         dec.reason(3, action_id, "NO_CANDIDATE")
@@ -673,6 +1115,7 @@ pub fn run(r: &V) -> Res {
                 json!({"ids":matches,"verdict":if r["complete"]!=true{"BLOCKED"}else if matches.len()==1{"ALLOW"}else{"NEEDS_CLARIFICATION"}}),
             )
         }
+        "decide" => choose(r),
         "fact" => match fact(r) {
             Ok(v) => Ok(json!({"finding":if v==false{False}else{True},"value":v})),
             Err(f) => Ok(json!({"finding":f})),

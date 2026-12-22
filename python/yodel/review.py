@@ -1,0 +1,379 @@
+"""Explain a policy change rule by rule, and say which way each one moves."""
+
+import copy
+import re
+from decimal import Decimal
+from typing import Any
+
+from . import Data, call
+
+LOOSER, TIGHTER, UNCLEAR = "looser", "tighter", "unclear"
+FLIP = {LOOSER: TIGHTER, TIGHTER: LOOSER, UNCLEAR: UNCLEAR}
+COMMENT = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*|/\*.*?\*/', re.S)
+
+
+class Side:
+    """One version of a policy, with the text of each of its rules."""
+
+    def __init__(self, bundle: Data, source: str, exports: Data):
+        self.decls: Data = bundle["semantic"]["decls"]
+        self.semantic: Data = bundle["semantic"]
+        self.fields: Data = bundle.get("fields", {})
+        self.spans: Data = bundle["sourceMap"]
+        self.source = source.encode()
+        self.exports = exports
+
+    def text(self, rule: str) -> str:
+        if rule not in self.spans:
+            return ""
+        span = self.spans[rule]
+        raw = self.source[int(span["start"]) : int(span["end"])].decode()
+        plain = COMMENT.sub(lambda m: m[0] if m[0][0] == '"' else " ", raw)
+        return " ".join(plain.split())
+
+    def value(self, e: list[Any]) -> Decimal | None:
+        """A literal amount, looking through named constants."""
+        if e[1] == "lit" and e[0] in ("Int64", "Decimal", "USD", "Duration"):
+            return Decimal(e[2])
+        if e[1] == "const":
+            name = e[2].removeprefix(self.exports["module"] + ".")
+            if name in self.exports["constants"]:
+                kind, value = self.exports["constants"][name]
+                return self.value([kind, "lit", value])
+            own = self.decls.get(e[2], {})
+            if "value" in own:
+                return self.value(own["value"])
+        return None
+
+
+def ages(e: Any, side: Side, found: list[Decimal]) -> Any:
+    """Take the age out of each `fresh` call, so the rest can be compared."""
+    if not isinstance(e, list):
+        return e
+    if len(e) == 4 and e[1] == "call" and e[2] == "builtin.fresh":
+        limit = side.value(e[3][1])
+        if limit is not None:
+            found.append(limit)
+            return [e[0], e[1], e[2], [ages(e[3][0], side, found), None]]
+    return [ages(x, side, found) for x in e]
+
+
+class Review:
+    def __init__(self, old: Side, new: Side):
+        self.old, self.new = old, new
+        self.rows: list[Data] = []
+        goal = next(id for id, d in new.decls.items() if d["kind"] == "goal")
+        self.module = goal.rsplit(".", 1)[0]
+
+    def add(self, rule: str, effect: str, old: str, new: str) -> None:
+        row: Data = dict(rule=rule, effect=effect, old=old, new=new)
+        if old and old == new:
+            # The rule reads the same, so something it is built from moved.
+            row["because"] = self.definitions(old)
+        self.rows.append(row)
+
+    def definitions(self, text: str) -> list[list[str]]:
+        """Functions, constants and contracts that changed, as old and new text."""
+        found, waiting = [], [text]
+        ids = (self.old.spans.keys() | self.new.spans.keys()) - (
+            self.old.decls.keys() | self.new.decls.keys()
+        )
+        ids = {id for id in ids if ".".join(id.split(".")[:-1]) == self.module}
+        while waiting:
+            text = waiting.pop()
+            for id in sorted(ids):
+                if re.search(rf"\b{id.rsplit('.', 1)[1]}\b", text):
+                    ids.remove(id)
+                    pair = [self.old.text(id), self.new.text(id)]
+                    waiting += pair
+                    if pair[0] != pair[1]:
+                        found.append(pair)
+        return found
+
+    def condition(self, old: list[Any], new: list[Any]) -> str:
+        """Which way a requirement moves. Letting more through is looser."""
+        before: list[Decimal] = []
+        after: list[Decimal] = []
+        same = ages(old, self.old, before) == ages(new, self.new, after)
+        if same and before and len(before) == len(after):
+            if all(a <= b for a, b in zip(before, after)):
+                return LOOSER
+            if all(a >= b for a, b in zip(before, after)):
+                return TIGHTER
+            return UNCLEAR
+        moved = call("compare", exports=self.new.exports, old=old, new=new)
+        if moved["losses"] is False and moved["gains"]:
+            return LOOSER
+        if moved["gains"] is False and moved["losses"]:
+            return TIGHTER
+        return UNCLEAR
+
+    def limits(self, id: str, old: Data, new: Data, start: str = "") -> None:
+        for meter in sorted(old.keys() | new.keys()):
+            rule = f"{start or id}.budget.{meter}"
+            a, b = old.get(meter), new.get(meter)
+            if a == b:
+                continue
+            if a is None or b is None:
+                effect = TIGHTER if a is None else LOOSER
+            else:
+                x, y = self.old.value(a), self.new.value(b)
+                known = x is not None and y is not None and x != y
+                effect = (LOOSER if y > x else TIGHTER) if known else UNCLEAR  # type: ignore[operator]
+            self.add(rule, effect, self.old.text(rule), self.new.text(rule))
+
+    def rules(self, old: list[Any], new: list[Any], effect: str | None = None) -> None:
+        """Pair rules by what they say, since adding one renumbers the rest."""
+        a, b = list(old), list(new)
+        for rule in old:
+            twin = next((r for r in b if r[1] == rule[1]), None)
+            if twin:
+                a.remove(rule)
+                b.remove(twin)
+
+        def about(e: Any) -> set[str]:
+            if not isinstance(e, list):
+                return set()
+            if len(e) == 3 and e[1] in ("path", "const"):
+                return {e[2]} if e[1] == "path" else set()
+            called = {e[2]} if len(e) == 4 and e[1] == "call" else set()
+            return called.union(*map(about, e))
+
+        for rule in a:
+            fields = about(rule[1])
+            near = [r for r in b if fields <= about(r[1]) or fields >= about(r[1])]
+            near.sort(key=lambda r: len(about(r[1]) ^ fields))
+            if near and (fields & about(near[0][1]) or not fields):
+                twin = near[0]
+                b.remove(twin)
+                self.add(
+                    twin[0],
+                    effect or self.condition(rule[1], twin[1]),
+                    self.old.text(rule[0]),
+                    self.new.text(twin[0]),
+                )
+            else:
+                self.add(rule[0], effect or LOOSER, self.old.text(rule[0]), "")
+        for rule in b:
+            self.add(rule[0], effect or TIGHTER, "", self.new.text(rule[0]))
+
+    def names(self, id: str, what: str, old: Any, new: Any, added: str) -> None:
+        """Compare two lists of names, such as prohibited actions."""
+        for name in sorted({*old} ^ {*new}):
+            gone = name in old
+            line = f"{what} {name.rsplit('.', 1)[-1] if what != 'track' else name}"
+            effect = FLIP[added] if gone else added
+            self.add(id, effect, line if gone else "", "" if gone else line)
+
+    def approvals(self, id: str, old: list[Data], new: list[Data]) -> None:
+        for role in sorted({a["role"] for a in [*old, *new]}):
+            before = [(i, a) for i, a in enumerate(old, 1) if a["role"] == role]
+            after = [(i, a) for i, a in enumerate(new, 1) if a["role"] == role]
+            for n in range(max(len(before), len(after))):
+                (i, a) = before[n] if n < len(before) else (0, {})
+                (j, b) = after[n] if n < len(after) else (0, {})
+                if a == b:
+                    continue
+                texts = (
+                    self.old.text(f"{id}.approval.{i}"),
+                    self.new.text(f"{id}.approval.{j}"),
+                )
+                effects = set()
+                if not a or not b:
+                    effects = {LOOSER if a else TIGHTER}
+                else:
+                    if a["when"] != b["when"]:
+                        effects.add(FLIP[self.condition(a["when"], b["when"])])
+                    if a["expires"] != b["expires"]:
+                        x, y = (
+                            self.old.value(a["expires"]),
+                            self.new.value(b["expires"]),
+                        )
+                        known = x is not None and y is not None
+                        longer = known and y > x  # type: ignore[operator]
+                        effects.add(
+                            (LOOSER if longer else TIGHTER) if known else UNCLEAR
+                        )
+                    if a.get("contract") != b.get("contract"):
+                        effects.add(UNCLEAR)
+                    elif a["bind"] != b["bind"]:
+                        was, now = set(a["bind"]), set(b["bind"])
+                        effects.add(
+                            LOOSER if now < was else TIGHTER if was < now else UNCLEAR
+                        )
+                    modes = {a.get("mode"), b.get("mode")}
+                    if len(modes) == 2 and (
+                        "contract" in modes or a["bind"] == b["bind"]
+                    ):
+                        effects.add(UNCLEAR)
+                    done = {"when", "expires", "contract", "bind", "role", "mode"}
+                    if any(a.get(k) != b.get(k) for k in (a.keys() | b.keys()) - done):
+                        effects.add(UNCLEAR)
+                effect = effects.pop() if len(effects) == 1 else UNCLEAR
+                self.add(f"{id}.approval.{j or i}", effect, *texts)
+
+    def allowed(self, id: str, old: list[Data], new: list[Data]) -> None:
+        a = {x["action"]: (i, x) for i, x in enumerate(old, 1)}
+        b = {x["action"]: (i, x) for i, x in enumerate(new, 1)}
+        for action in sorted(a.keys() | b.keys()):
+            i, x = a.get(action, (0, {}))
+            j, y = b.get(action, (0, {}))
+            rule = f"{id}.allow.{j or i}"
+            if not x or not y:
+                effect = LOOSER if y else TIGHTER
+                self.add(
+                    rule,
+                    effect,
+                    self.old.text(rule) if x else "",
+                    self.new.text(rule) if y else "",
+                )
+                continue
+            if x["alias"] != y["alias"]:
+                # Only the spelling moved, so compare the rules under one name.
+                x = rename(x, x["alias"], y["alias"])
+            self.rules(x["require"], y["require"])
+            self.rules(x["prefer"], y["prefer"], UNCLEAR)
+            self.names(rule, "track", x["track"], y["track"], UNCLEAR)
+            self.limits(id, x["budget"], y["budget"], rule)
+            self.rest(rule, x, y, {"alias", "require", "prefer", "track", "budget"})
+
+    def rest(self, id: str, old: Data, new: Data, done: set[str]) -> None:
+        """Report whatever the rules above don't understand."""
+        for key in sorted((old.keys() | new.keys()) - done):
+            if old.get(key) != new.get(key):
+                self.add(
+                    id, UNCLEAR, brief(key, old.get(key)), brief(key, new.get(key))
+                )
+
+    def declaration(self, id: str, old: Data, new: Data) -> None:
+        if old["kind"] != new["kind"]:
+            self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
+            return
+        done = set()
+        for key in ("require", "confirm", "invariant"):
+            if isinstance(old.get(key), list) and isinstance(new.get(key), list):
+                self.rules(old[key], new[key])
+                done.add(key)
+        if "budget" in old:
+            self.limits(id, old["budget"], new["budget"])
+            done.add("budget")
+        for key, added in (
+            ("prohibit", TIGHTER),
+            ("apply", TIGHTER),
+            ("requires", TIGHTER),
+            ("effect", LOOSER),
+        ):
+            if key in old:
+                self.names(id, key, old[key], new[key], added)
+                done.add(key)
+        if old["kind"] == "action":
+            self.approvals(id, old["approval"], new["approval"])
+            done.add("approval")
+        if old["kind"] == "goal":
+            self.allowed(id, old["allow"], new["allow"])
+            done.add("allow")
+        if old["kind"] == "claim" and old["suppress"] != new["suppress"]:
+            x, y = self.old.value(old["suppress"]), self.new.value(new["suppress"])
+            if x is not None and y is not None:
+                effect = TIGHTER if y > x else LOOSER
+                self.add(id, effect, self.old.text(id), self.new.text(id))
+                done.add("suppress")
+        if old["kind"] in ("function", "const", "decision", "fact", "contract"):
+            if old != new:
+                self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
+            return
+        self.rest(id, old, new, done)
+
+    def run(self) -> list[Data]:
+        a, b = self.old, self.new
+        # What an unused definition says changes nothing until a rule uses it.
+        for id in sorted(a.decls.keys() | b.decls.keys()):
+            if id not in b.decls or id not in a.decls:
+                if (b.decls.get(id) or a.decls[id])["kind"] in ("goal", "action"):
+                    effect = LOOSER if id in b.decls else TIGHTER
+                else:
+                    effect = UNCLEAR
+                self.add(id, effect, a.text(id), b.text(id))
+            elif a.decls[id] != b.decls[id]:
+                self.declaration(id, a.decls[id], b.decls[id])
+        # The rest of the program is worked out from the rules and the exports.
+        derived = {"decls", "dependencies", "features", "graphs", "packages"}
+        self.rest("", a.semantic, b.semantic, derived)
+        for part in sorted(a.exports.keys() | b.exports.keys()):
+            x, y = a.exports.get(part), b.exports.get(part)
+            if isinstance(x, dict) and isinstance(y, dict):
+                for name in sorted(x.keys() | y.keys()):
+                    if x.get(name) != y.get(name):
+                        rule = f"exports.{part}.{name}"
+                        self.add(
+                            rule,
+                            UNCLEAR,
+                            brief("", x.get(name)),
+                            brief("", y.get(name)),
+                        )
+            elif x != y:
+                self.add(f"exports.{part}", UNCLEAR, brief("", x), brief("", y))
+        for record in sorted(a.fields.keys() | b.fields.keys()):
+            x, y = a.fields.get(record, {}), b.fields.get(record, {})
+            for name in sorted(x.keys() | y.keys()):
+                if x.get(name) != y.get(name):
+                    self.add(
+                        f"{record}.{name}",
+                        UNCLEAR,
+                        brief("", x.get(name)),
+                        brief("", y.get(name)),
+                    )
+        return self.rows
+
+
+def rename(allow: Data, old: str, new: str) -> Data:
+    def walk(e: Any) -> Any:
+        if not isinstance(e, list):
+            return e
+        if len(e) == 3 and e[1] == "path" and re.match(rf"{old}(\.|$)", e[2]):
+            return [e[0], e[1], new + e[2][len(old) :]]
+        return [walk(x) for x in e]
+
+    allow = copy.deepcopy(allow)
+    for key in ("require", "prefer"):
+        allow[key] = [[id, walk(e)] for id, e in allow[key]]
+    allow["track"] = [re.sub(rf"^{old}(?=\.|$)", new, p) for p in allow["track"]]
+    return allow
+
+
+def brief(key: str, value: Any) -> str:
+    if value is None:
+        return ""
+    text = (
+        ", ".join(f"{k}: {v}" for k, v in value.items())
+        if isinstance(value, dict)
+        else str(value)
+    )
+    text = f"{key} {text}".strip()
+    return text if len(text) <= 160 else text[:157] + "..."
+
+
+def compare(old: Side, new: Side) -> list[Data]:
+    return Review(old, new).run()
+
+
+def render(rows: list[Data]) -> str:
+    if not rows:
+        return "No rule changed."
+    out = []
+    for effect in (LOOSER, UNCLEAR, TIGHTER):
+        found = [r for r in rows if r["effect"] == effect]
+        if not found:
+            continue
+        out.append(f"{effect.capitalize()} ({len(found)})")
+        for r in found:
+            out.append(f"  {r['rule']}")
+            pairs = [[r["old"], r["new"]]]
+            if "because" in r:
+                out.append(f"      {r['old']}")
+                pairs = r["because"]
+            for old, new in pairs:
+                out += [f"    - {old}"] * bool(old)
+                out += [f"    + {new}"] * bool(new)
+        out.append("")
+    return "\n".join(out).rstrip()

@@ -1,5 +1,6 @@
 """Offline bindings. Building descriptors is a separate trusted authoring step."""
 
+import copy
 import hashlib
 import json
 import re
@@ -64,15 +65,29 @@ def read(root: Path, name: str) -> bytes:
     return path.read_bytes()
 
 
+class CompileError(ValueError):
+    """What is wrong with a policy, as text and as one entry per problem."""
+
+    def __init__(self, text: str, diagnostics: list[Data]):
+        super().__init__(text)
+        self.diagnostics = diagnostics
+
+
+def answer(raw: bytes) -> Data:
+    result: Data = decode(raw)
+    if "diagnostics" in result:
+        raise CompileError(result["error"], result["diagnostics"])
+    if "error" in result:
+        raise ValueError(result["error"])
+    return result
+
+
 def call(op: str, *, timeout: float = 15, **params: Any) -> Data:
-    result = decode(
+    return answer(
         subprocess.check_output(
             [CORE], input=canonical(dict(op=op, **params)), timeout=timeout, env={}
         )
     )
-    if "error" in result:
-        raise ValueError(result["error"])
-    return result
 
 
 def directory(name: str) -> Path:
@@ -83,9 +98,23 @@ def directory(name: str) -> Path:
     return ROOT / ("fixtures" if name == "inquiry" else "packages") / name
 
 
-EXPORTS = set(
-    "module version dependencies entities nominalIds aliases records enums constants roles authorities excluded readActions functions issuers graphs harnesses connectors outcomes".split()
-)
+# Every part of an exports file and what it means to leave it out.
+EXPORTS: Data = {
+    key: [] if key in "entities nominalIds roles authorities excluded".split() else {}
+    for key in "module version dependencies entities nominalIds aliases records enums constants roles authorities excluded readActions functions issuers graphs harnesses connectors outcomes".split()
+}
+
+
+def parse_exports(raw: bytes) -> Data:
+    """Read an exports file. Only its name, version and records are required."""
+    ex = decode(raw)
+    if (
+        not isinstance(ex, dict)
+        or not {"module", "version", "records"} <= ex.keys() <= EXPORTS.keys()
+        or not re.fullmatch(r"\d{1,9}(\.\d{1,9}){1,2}", str(ex["version"]), re.ASCII)
+    ):
+        raise ValueError("UNSUPPORTED_EXPORTS")
+    return copy.deepcopy(EXPORTS) | ex
 
 
 def closure(base: Path) -> tuple[Data, Data]:
@@ -95,7 +124,7 @@ def closure(base: Path) -> tuple[Data, Data]:
 
     def check(filename: str, expected: str | None = None) -> Data:
         raw = read(base, filename)
-        ex = decode(raw)
+        ex = parse_exports(raw)
         pkg = ex["module"]
         if pkg in stack or len(stack) > 32:
             raise ValueError("IMPORT_CYCLE")
@@ -111,9 +140,10 @@ def closure(base: Path) -> tuple[Data, Data]:
             semanticDigest=digest(ex),
             dependencies=ex["dependencies"],
         ):
-            raise ValueError("LOCK_MISMATCH")
-        if set(ex) != EXPORTS or ex["version"] != "1.0":
-            raise ValueError("UNSUPPORTED_EXPORTS")
+            raise ValueError(
+                f"LOCK_MISMATCH {filename} has changed since it was locked. "
+                "Review the change, then run yodel lock."
+            )
         stack.add(pkg)
         for dep, pin in ex["dependencies"].items():
             if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", dep):
@@ -133,7 +163,11 @@ def closure(base: Path) -> tuple[Data, Data]:
 
 
 def inputs(name: str, source: str | None = None, file: str = "module.yodel") -> Data:
-    base = directory(name)
+    return gather(directory(name), name, source, file)
+
+
+def gather(base: Path, name: str, source: str | None, file: str) -> Data:
+    """Read one module and the exports it is locked to."""
     exports, lock = closure(base)
     if source is None:
         source = read(base, "module.yodel").decode()
@@ -203,15 +237,19 @@ def diff(old: Data, new: Data) -> Data:
             changes.append(key)
 
     walk(old["semantic"], new["semantic"], "")
+    # Field descriptions reach the model and gate the rules that use a field.
+    walk(old.get("fields", {}), new.get("fields", {}), "/fields")
     return dict(changes=changes, reviewRequired=bool(changes), approvalTransfers=False)
 
 
+from .policy import Policy as Policy, load as load  # noqa: E402
 from .snapshot import (  # noqa: E402
     authorize as authorize,
     evaluate as evaluate,
     verify as verify,
     resolve as resolve,
     intake as intake,
+    decide as decide,
 )
 
 from .sdk import (  # noqa: E402

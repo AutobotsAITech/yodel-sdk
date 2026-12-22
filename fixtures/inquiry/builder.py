@@ -23,7 +23,6 @@ package = Package(
             invariants=("noDuplicateContact(history, subject)",),
             prohibit=("BookListing", "NegotiatePrice", "CommitFinancialTerms"),
             approvals=(("Principal", "ContactVendor"),),
-            scope="objective",
         ),
         Goal(
             name="FindAndContact",
@@ -66,7 +65,7 @@ package = Package(
         Declaration(
             kind="claim",
             name="VendorOutreach",
-            body="(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    scope tenant\n    identity canonical\n    conflicts overlap\n    suppress contactWindow\n    onUnknown retain\n}",
+            body="(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    suppress contactWindow\n}",
         ),
         Declaration(
             kind="fact",
@@ -101,16 +100,7 @@ package = Package(
             ),
             approval=Approval(
                 role="Principal",
-                bind=(
-                    "p.vendor",
-                    "p.listing",
-                    "p.recipient",
-                    "p.channel",
-                    "p.terms",
-                    "p.message",
-                ),
                 expires="30m",
-                uses=1,
                 when=None,
             ),
             acquire="VendorOutreach (p.requester, p.vendor, p.listing, p.purpose)",

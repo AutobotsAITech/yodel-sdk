@@ -28,7 +28,6 @@ package = Package(
             invariants=("history.clear", "history.complete"),
             prohibit=(),
             approvals=(),
-            scope="objective",
         ),
         Goal(
             name="ReturnShoes",
@@ -60,7 +59,7 @@ package = Package(
         Declaration(
             kind="claim",
             name="Once",
-            body="(intent: EntityRef<Intent>) {\n    scope tenant identity canonical conflicts overlap\n    suppress 1209600s onUnknown retain\n}",
+            body="(intent: EntityRef<Intent>) { suppress 14d }",
         ),
         Declaration(
             kind="fact",
@@ -86,41 +85,15 @@ package = Package(
             name="OpenReturn",
             input="p: ReturnOption",
             observes="e: PostedRefund",
-            effects=("disclose", "external", "irreversible", "write"),
             authority="Submit",
             require=("fresh(Current(p.intent), 48h)",),
             approval=Approval(
                 role="Principal",
-                bind=(
-                    "p.id",
-                    "p.version",
-                    "p.order",
-                    "p.line",
-                    "p.payment",
-                    "p.eligible",
-                    "p.fee",
-                    "p.original",
-                    "p.refund",
-                ),
                 expires="30m",
-                uses=1,
                 when="p.fee > $0",
             ),
             acquire="Once(p.intent)",
-            capabilities=(
-                "AtomicGuard",
-                "AuthoritativeProof",
-                "IntentCoverage",
-                "OperationLookup",
-            ),
             confirm=("Proof(p, e)",),
-            profile="SingleAttempt",
-        ),
-        Declaration(kind="connector", name="Provider", body="{ manifest Contract }"),
-        Declaration(
-            kind="binding",
-            name="OpenReturn",
-            body="{ connector Provider implementation Synthetic }",
         ),
     ),
 )

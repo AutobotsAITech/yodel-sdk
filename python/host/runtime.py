@@ -95,7 +95,7 @@ class Runtime:
                 for key in keys:
                     setattr(obj, key, s[part][key])
             # JSON decoding does not preserve aliasing.
-            c.snap["current"] = c.snap["candidates"]
+            c.snap["facts"]["Current"]["rows"] = c.snap["candidates"]
         return c
 
     def enqueue(self, db: store.DB, key: str, seq: int, fence: int, kind: str) -> str:
@@ -613,7 +613,9 @@ class Runtime:
             new = manifest(c, target)
             require(freeze(c) == {k: row["state"][k] for k in freeze(c)}, "MAPPING")
             require(
-                c.evaluate("verify" if "receipt" in c.snap else "authorize")["decision"]
+                c.reevaluate("verify" if "receipt" in c.snap else "authorize")[
+                    "decision"
+                ]
                 == c.result["decision"],
                 "DECISION",
             )

@@ -8,7 +8,8 @@ from domain import NAME, ROOT, BASE, snapshot
 def generate():
     cases = y.decode(y.read(ROOT, "tests/cases.json"))
     bundle = y.compile(NAME)
-    catalog = {}
+    # Keep the vectors of other packages.
+    catalog = y.decode((y.ROOT / "playground/vectors.json").read_bytes())
     for case, variant in [
         ("AP01", "below"),
         ("AP02", "at"),
