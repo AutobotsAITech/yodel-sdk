@@ -458,6 +458,17 @@ impl<'a> Report<'a, '_> {
             }
         }
 
+        if self.map.model.refreshes() {
+            let claim = format!("No {name} goes out on facts that changed after its review");
+            if self.map.model.facts.is_empty() {
+                let more = json!({"detail":"The graph doesn't say which fields hold facts"});
+                self.row("derivedState", "NOT_CHECKED", claim, more);
+            } else {
+                let more = json!({"guard":"The transition check refuses it once the host lists what changed"});
+                self.row("derivedState", "RUNTIME_CHECK", claim, more);
+            }
+        }
+
         // The compiler requires a claim on every write.
         let claim = format!("Two runs can't both do the same {name}");
         let rule = &arr(&a["acquire"])[0][2];
