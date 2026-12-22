@@ -4,16 +4,7 @@ from decimal import Decimal
 from datetime import datetime, timedelta
 from typing import Any, Iterator
 from . import Data, call
-
-JSON_TYPES = {
-    "Bool": dict(type="boolean"),
-    "Int64": dict(type="string", pattern="^-?(0|[1-9][0-9]*)$"),
-    "USD": dict(type="string", pattern=r"^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$"),
-    "Decimal": dict(type="string", pattern=r"^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$"),
-    "Date": dict(type="string", format="date"),
-    "Instant": dict(type="string", format="date-time"),
-    "Duration": dict(type="string", description="Milliseconds"),
-}
+from .primitives import TYPES, expand
 
 
 def fields(bundle: Data) -> Data:
@@ -100,7 +91,7 @@ def model_context(bundle: Data, exports: Data, record: str) -> Data:
     """JSON Schema for one record, without the fields a model may not see."""
 
     def typed(ty: str) -> Data:
-        ty = exports["aliases"].get(ty, ty)
+        ty = expand(ty, exports)
         if ty.startswith("Optional<"):
             return dict(anyOf=[typed(ty[9:-1]), dict(type="null")])
         if ty.startswith("List<"):
@@ -111,7 +102,7 @@ def model_context(bundle: Data, exports: Data, record: str) -> Data:
             return dict(enum=exports["enums"][ty])
         if ty.startswith("EntityRef<"):
             return dict(type="object", title=ty[10:-1])
-        return dict(JSON_TYPES.get(ty, dict(type="string")))
+        return dict(TYPES[ty if ty in TYPES else "Text"]["schema"])
 
     described = fields(bundle).get(record, {})
     properties = {}

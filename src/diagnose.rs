@@ -88,6 +88,8 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "PROOF_PATH" => "An action that writes must confirm with evidence, as in `confirm Proof(p, e)`.".into(),
         "PROOF_ARGS" => "Pass the action's own proposal and observed record to the evidence.".into(),
         "PROOF_ISSUER" => "One record proves the action, so all its evidence needs the same issuer.".into(),
+        "CENTS" => "Money is written in whole cents, as in $0.05. Use a Decimal for a finer rate.".into(),
+        "CONSTANT" => format!("The value of {last} in exports.json doesn't fit its type."),
         "FRESH_FACT" => "Pass a declared fact to fresh, as in `fresh(Current(p.intent), 60m)`.".into(),
         "FACT_KEY" => "A fact returns a record with a field of its input's type, so the right row can be found.".into(),
         "APPROVAL_TERMS" => format!("A policy asks {last} to approve this action. Add an `approval {last}` block to the action to say what that covers."),

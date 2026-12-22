@@ -21,6 +21,7 @@ import hashlib
 import re
 from . import EXPORTS, Data, canonical, digest, read, decode, call, closure
 from .builder import Descriptor, identifier
+from .primitives import wire
 
 T = TypeVar("T")
 
@@ -35,15 +36,10 @@ class Ref(Generic[T]):
 class USD(str):
     def __new__(cls, value: str | int | Decimal) -> USD:
         if type(value) not in (str, int, Decimal) or not re.fullmatch(
-            r"-?(0|[1-9][0-9]{0,16})(\.[0-9]{1,2})?", str(value)
+            r"-?(0|[1-9][0-9]*)(\.[0-9]{1,2})?", str(value)
         ):
             raise ValueError("USD cents")
-        number = Decimal(value)
-        wire = format(number, "f")
-        return str.__new__(
-            cls,
-            (wire.rstrip("0").rstrip(".") if "." in wire else wire) if number else "0",
-        )
+        return str.__new__(cls, wire("USD", Decimal(value)))
 
 
 def schema(t: Any) -> str:
@@ -407,14 +403,8 @@ class Package:
 
     def constant(self, name: str, value: Any) -> str:
         ty = schema(type(value))
-        if ty == "Int64" and not -(2**63) <= value < 2**63:
-            raise ValueError("INT64")
-        if ty == "Decimal" and not value.is_finite():
-            raise ValueError("DECIMAL")
-        self.exports["constants"][self.register(name)] = [
-            ty,
-            value if ty == "Bool" else str(value),
-        ]
+        text = value.name if isinstance(value, Enum) else wire(ty, value)
+        self.exports["constants"][self.register(name)] = [ty, text]
         return name
 
     def fact(self, name: str, result: str) -> str:

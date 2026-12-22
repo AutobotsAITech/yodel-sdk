@@ -120,7 +120,11 @@ fn compare(a: &V, b: &V, ty: &str) -> Result<Ordering, Finding> {
     }
 }
 
+/// Instants also compare as text, so only the one accepted spelling counts.
 fn millis(v: &V) -> Result<i64, Finding> {
+    if !types::valid("Instant", v) {
+        return Err(Error);
+    }
     arithmetic::millis(v).ok_or(Error)
 }
 
@@ -587,7 +591,8 @@ fn choose(r: &V) -> Res {
     let id = s(&r["decision"]);
     let d = &program["decls"][id];
     ensure(d["kind"] == "decision", "NAME_UNKNOWN decision")?;
-    millis(&r["instant"]).map_err(|_| "INSTANT")?;
+    types::check(&r["instant"], "Instant", exports, &V::Null)?;
+    types::check(&r["input"], s(&d["input"][1]), exports, &r["tenant"])?;
     let mut ctx = Context {
         snap: &V::Null,
         decls: &program["decls"],
@@ -786,7 +791,23 @@ fn decide(r: &V) -> Res {
                     .iter()
                     .all(|k| a[*k].is_boolean()),
             "APPROVAL_FIELDS",
-        )?
+        )?;
+        types::check(&a["issued"], "Instant", exports, &V::Null)?
+    }
+    // Instants compare as text below, so another spelling could miss a deadline.
+    for key in ["instant", "cutoff", "deadline"] {
+        types::check(&snap[key], "Instant", exports, &V::Null)?
+    }
+    for (key, ty) in [("observed", "Instant"), ("spendCap", "USD")] {
+        if let Some(v) = snap.get(key) {
+            types::check(v, ty, exports, &V::Null)?
+        }
+    }
+    if let Some(usage) = snap.get("usage") {
+        ensure(usage.is_object(), "USAGE")?;
+        for (meter, used) in obj(usage) {
+            types::check_usage(meter, used)?
+        }
     }
     let (_, goal) = only(decls, "goal")?;
     let (action_id, action) = if let Some(key) = snap.get("action") {
@@ -797,6 +818,28 @@ fn decide(r: &V) -> Res {
     } else {
         only(decls, "action")?
     };
+    // The host checks these too. Rechecking keeps a value the types refuse out
+    // of a decision, whichever client sent it.
+    for (value, ty) in [
+        (&snap["request"], s(&goal["input"][1])),
+        (&snap["history"], "History"),
+        (&snap["receipt"], s(&action["observes"][1])),
+    ] {
+        if !value.is_null() {
+            types::check(value, ty, exports, &snap["tenant"])?
+        }
+    }
+    for candidate in arr(&snap["candidates"]) {
+        types::check(candidate, s(&action["input"][1]), exports, &snap["tenant"])?
+    }
+    for (id, d) in obj(decls).iter().filter(|(_, d)| d["kind"] == "fact") {
+        if let Some(seen) = snap["facts"].get(id.rsplit('.').next().unwrap()) {
+            types::check(&seen["observed"], "Instant", exports, &V::Null)?;
+            for row in arr(&seen["rows"]) {
+                types::check(row, s(&d["returns"]), exports, &snap["tenant"])?
+            }
+        }
+    }
     let (module, local) = action_id.rsplit_once('.').ok_or("ACTION")?;
     let connector = &decls[s(&decls[format!("{module}.binding.{local}")]["connector"])];
     let manifest = &exports["connectors"][s(&connector["manifest"]).rsplit('.').next().unwrap()];

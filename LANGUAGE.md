@@ -115,6 +115,25 @@ folder and load it as its own policy. Each keeps its own digest, approvals and
 usage. A module also imports one package of types. Share a package by listing it
 under `dependencies` in `exports.json`.
 
+### Values
+
+`schemas/primitives.json` says how a value of each type is written. The SDK, the
+snapshot check, the core and the schemas given to a model all read it, and its
+examples test each of them.
+
+| Type | Written as |
+| --- | --- |
+| `Bool` | `true` or `false` |
+| `Text` | Any string |
+| `Int64`, `Duration` | A whole number in a string. A duration is in milliseconds |
+| `Decimal` | Up to 38 digits, 18 of them after the point, with no trailing zeros |
+| `USD` | Dollars and whole cents, such as `"250.5"` |
+| `Date` | `2027-01-31` |
+| `Instant` | UTC with milliseconds, such as `2027-01-31T09:00:00.000Z` |
+
+Arithmetic inside a policy is exact and can pass through fractions of a cent. A
+literal, constant or field can't hold one. Use a `Decimal` for a finer rate.
+
 ## What the host supplies
 
 The host passes a snapshot with each proposal. `policy.snapshot(...)` builds one.
@@ -127,7 +146,7 @@ check off.
 | `candidates` | The proposals to choose from |
 | `action` | The full name of the action, required if the module declares several |
 | `facts` | For each fact, its `issuer`, when it was `observed` and its `rows` |
-| `usage` | How much of each budget is spent, as strings |
+| `usage` | How much of each budget is spent. `spend` and `liability` are `USD`, `inferenceCost` is a `Decimal` and the rest are `Int64` |
 | `approvals` | Every answer so far: `role`, `issued`, `fingerprint`, `declined`, `revoked`, `used` |
 | `history` | What the host knows about earlier attempts |
 | `instant`, `cutoff`, `deadline`, `epoch` | Now, the latest evidence to consider, when to stop and the request's revision |

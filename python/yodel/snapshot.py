@@ -1,16 +1,14 @@
 """Decode closed nominal records at the offline evaluator boundary."""
 
-import re
 from collections.abc import Callable
-from datetime import datetime
 from decimal import Decimal, localcontext
 from typing import Any
 from . import Data, call, compile, closure, directory
+from .primitives import expand, valid
 
 
 def check_value(v: Any, ty: str, ex: Data, tenant: str) -> None:
-    if ty in ex["aliases"]:
-        ty = ex["aliases"][ty]
+    ty = expand(ty, ex)
     if ty.startswith("Optional<"):
         if v is not None:
             check_value(v, ty[9:-1], ex, tenant)
@@ -35,29 +33,14 @@ def check_value(v: Any, ty: str, ex: Data, tenant: str) -> None:
         for key, field in fields.items():
             check_value(v[key], field, ex, tenant)
         return
-    elif ty == "Bool" and type(v) is bool:
+    elif ty in ex["nominalIds"]:
+        if isinstance(v, str):
+            return
+    elif ty in ex["enums"]:
+        if isinstance(v, str) and v in ex["enums"][ty]:
+            return
+    elif valid(ty, v):
         return
-    elif isinstance(v, str):
-        if ty == "Text" or ty in ex["nominalIds"] or v in ex["enums"].get(ty, []):
-            return
-        if ty == "Instant" and re.fullmatch(
-            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", v
-        ):
-            datetime.fromisoformat(v)
-            return
-        if (
-            ty in {"Int64", "Decimal", "USD", "Duration"}
-            and re.fullmatch(r"-?(0|[1-9]\d*)(\.\d{0,17}[1-9])?", v, re.ASCII)
-            and v != "-0"
-        ):
-            if (
-                ty in {"Int64", "Duration"}
-                and "." not in v
-                and -(2**63) <= int(v) < 2**63
-            ):
-                return
-            if ty in {"Decimal", "USD"} and len(Decimal(v).as_tuple().digits) <= 38:
-                return
     raise ValueError(f"TYPE {ty}")
 
 
@@ -113,17 +96,18 @@ def check_facts(bundle: Data, ex: Data, snapshot: Data) -> None:
 
 def check_usage(bundle: Data, snapshot: Data) -> None:
     usage = snapshot.get("usage", {})
-    if not isinstance(usage, dict) or not all(
-        isinstance(v, str)
-        and re.fullmatch(r"(0|[1-9]\d*)(\.\d{0,17}[1-9])?", v, re.ASCII)
-        for v in usage.values()
-    ):
+    if not isinstance(usage, dict):
         raise ValueError("USAGE")
     owners = [*declarations(bundle, "goal").values()]
     owners += declarations(bundle, "policy").values()
     owners += [a for goal in owners for a in goal.get("allow", [])]
     if unknown := usage.keys() - {m for o in owners for m in o["budget"]}:
         raise ValueError(f"USAGE The policy sets no limit on {sorted(unknown)}")
+    # Token costs can be fractions of a cent. Money spent can't, and the rest are counts.
+    types = dict(inferenceCost="Decimal", spend="USD", liability="USD")
+    for meter, v in usage.items():
+        if not valid(types.get(meter, "Int64"), v) or v.startswith("-"):
+            raise ValueError(f"USAGE {meter}")
 
 
 def intake(name: str, request: Data, tenant: str) -> Data:
@@ -297,6 +281,7 @@ def trusted_decide(
         decision=id,
         input=state,
         instant=instant,
+        tenant=tenant,
     )
 
 
