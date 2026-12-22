@@ -4,11 +4,13 @@
 //! names and result tags are free text. `Model::step` holds the only definition of
 //! a legal transition. The compiler explores with it and the host calls it, through
 //! `path`, before committing.
+use crate::explore::{Fault, Map};
+use crate::syntax::Problem;
 use crate::*;
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Role {
+pub enum Role {
     Compute,
     Review,
     Approval,
@@ -55,7 +57,7 @@ impl Role {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Means {
+pub enum Means {
     /// Reviewed, and no approval is needed.
     Cleared,
     /// Reviewed, and an approval is needed.
@@ -96,32 +98,34 @@ impl Means {
     }
 }
 
-struct Edge<'a> {
-    to: &'a str,
-    means: Option<Means>,
+pub struct Edge<'a> {
+    pub to: &'a str,
+    pub means: Option<Means>,
     provides: BTreeSet<&'a str>,
     invalidates: BTreeSet<&'a str>,
 }
-struct Node<'a> {
-    role: Role,
+pub struct Node<'a> {
+    pub role: Role,
     requires: BTreeSet<&'a str>,
-    edges: BTreeMap<&'a str, Edge<'a>>,
+    /// It reads something, so later steps see current facts.
+    pub looks: bool,
+    pub edges: BTreeMap<&'a str, Edge<'a>>,
 }
 
 /// What earlier transitions established. Counters are kept elsewhere, so a
 /// graph has finitely many states.
 #[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
-struct State<'a> {
-    node: &'a str,
+pub struct State<'a> {
+    pub node: &'a str,
     /// The node a wait resumes.
     origin: &'a str,
     have: BTreeSet<&'a str>,
-    reviewed: bool,
+    pub reviewed: bool,
     /// An approval is needed and hasn't been granted.
     due: bool,
     /// The last node looked the facts up again.
     fresh: bool,
-    admitted: bool,
+    pub admitted: bool,
     existing: bool,
 }
 impl State<'_> {
@@ -131,13 +135,23 @@ impl State<'_> {
     }
 }
 
-enum Refusal {
+pub enum Refusal {
     /// This event can't happen here, so exploration skips it. A host refuses it.
     Impossible(String),
     /// The graph allows something it must not.
     Violation(String),
 }
 use Refusal::{Impossible, Violation};
+impl From<String> for Fault {
+    fn from(text: String) -> Self {
+        Fault { text, path: vec![] }
+    }
+}
+impl From<&str> for Fault {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
 impl From<Refusal> for String {
     fn from(r: Refusal) -> String {
         match r {
@@ -149,9 +163,9 @@ fn guard(test: bool, text: impl FnOnce() -> String) -> Result<(), Refusal> {
     if test { Ok(()) } else { Err(Violation(text())) }
 }
 
-struct Model<'a> {
+pub struct Model<'a> {
     entry: &'a str,
-    nodes: BTreeMap<&'a str, Node<'a>>,
+    pub nodes: BTreeMap<&'a str, Node<'a>>,
     bounds: &'a V,
     waits: bool,
     refreshes: bool,
@@ -174,7 +188,7 @@ fn only_keys(v: &V, known: &[&str]) -> bool {
     v.is_object() && obj(v).keys().all(|k| known.contains(&k.as_str()))
 }
 impl<'a> Model<'a> {
-    fn new(g: &'a V) -> Result<Self, String> {
+    pub fn new(g: &'a V) -> Result<Self, String> {
         let mut nodes = BTreeMap::new();
         for (name, n) in obj(&g["nodes"]) {
             ensure(
@@ -224,6 +238,7 @@ impl<'a> Model<'a> {
                 Node {
                     role,
                     requires,
+                    looks: role != Role::Effect && !arr(&n["tools"]).is_empty(),
                     edges,
                 },
             );
@@ -242,18 +257,18 @@ impl<'a> Model<'a> {
             nodes,
         })
     }
-    fn bound(&self, key: &str) -> Option<u32> {
+    pub fn bound(&self, key: &str) -> Option<u32> {
         let b = &self.bounds[key];
         b.as_u64()
             .and_then(|n| n.try_into().ok())
             .or_else(|| s(b).parse().ok())
     }
-    fn restarts(&self) -> u32 {
+    pub fn restarts(&self) -> u32 {
         self.bound("replans")
             .or(self.bound("reviewToSearch"))
             .unwrap_or(0)
     }
-    fn start(&self) -> State<'a> {
+    pub fn start(&self) -> State<'a> {
         State {
             node: self.entry,
             ..Default::default()
@@ -264,7 +279,7 @@ impl<'a> Model<'a> {
     }
 
     /// The state after one result, or why it is refused.
-    fn step(&self, st: &State<'a>, tag: &str) -> Result<State<'a>, Refusal> {
+    pub fn step(&self, st: &State<'a>, tag: &str) -> Result<State<'a>, Refusal> {
         let edge = self
             .nodes
             .get(st.node)
@@ -435,34 +450,47 @@ impl<'a> Model<'a> {
         Ok(())
     }
 
-    /// Visit every reachable state and refuse the first unsafe transition.
-    fn explore(&self) -> Result<(), String> {
-        // With a step limit, loops end by themselves. Without one, only a
-        // restart may return to a node, so the depth is part of the key.
-        let looped = self.bound("steps").is_some();
-        let mut queue = VecDeque::from([(self.start(), 0u32, 0u32)]);
-        let mut seen = BTreeSet::new();
-        while let Some((st, depth, restarts)) = queue.pop_front() {
-            let key = if looped { (0, 0) } else { (depth, restarts) };
-            if !self.nodes.contains_key(st.node) || !seen.insert((st.clone(), key)) {
-                continue;
-            }
-            ensure(seen.len() < 8192 && depth <= 128, "GRAPH_EXPANSION")?;
-            for (tag, e) in &self.nodes[st.node].edges {
-                let again = e.means == Some(Means::Restart);
-                match self.step(&st, tag) {
-                    Ok(_) if again && restarts >= self.restarts() => (),
-                    Ok(next) => queue.push_back((next, depth + 1, restarts + u32::from(again))),
-                    Err(Impossible(_)) => (),
-                    Err(Violation(text)) => return Err(text),
-                }
-            }
+    /// Refuse the first unsafe transition, a loop without a limit and any node
+    /// nothing reaches.
+    fn explore(&self) -> Result<(), Fault> {
+        let map = Map::new(self, explore::STATES);
+        if let Some(fault) = map.faults().next() {
+            return Err(fault);
         }
+        if let Some(path) = map.endless() {
+            let text = "GRAPH_EXPANSION nothing limits this loop".into();
+            return Err(Fault { text, path });
+        }
+        ensure(!map.partial, "GRAPH_EXPANSION too many states")?;
         for name in self.nodes.keys() {
-            ensure(
-                seen.iter().any(|(st, _)| st.node == *name),
-                &format!("UNREACHABLE {name}"),
-            )?
+            ensure(map.reaches(name), &format!("UNREACHABLE {name}"))?
+        }
+        Ok(())
+    }
+
+    /// Some write can be proven within the policy's budgets.
+    fn affords(&self, g: &V, ex: &V, decls: &V) -> Result<(), String> {
+        let costs = obj(&g["nodes"])
+            .iter()
+            .map(|(name, n)| {
+                let asks = matches!(self.role(name), Some(Role::Approval | Role::Clarification));
+                let h = &ex["harnesses"][s(&n["harness"])];
+                let cost = Cost {
+                    prompts: s(&h["prompts"]).parse().unwrap_or(u32::from(asks)),
+                    reads: arr(&n["tools"])
+                        .iter()
+                        .any(|x| ex["readActions"][s(x)].is_object()),
+                };
+                (name.as_str(), cost)
+            })
+            .collect();
+        let steps = cap(decls, "steps").min(self.bound("steps").unwrap_or(128));
+        let prompts = cap(decls, "interruptions");
+        if cap(decls, "writes") < 1 || !self.reaches(&costs, prompts, cap(decls, "reads"), steps) {
+            let least = (0..=64)
+                .find(|p| self.reaches(&costs, *p, u32::MAX, 128))
+                .unwrap_or(u32::MAX);
+            return Err(format!("INFEASIBLE minimum prompts {least} cap {prompts}"));
         }
         Ok(())
     }
@@ -505,7 +533,7 @@ struct Cost {
     reads: bool,
 }
 
-fn cap(decls: &V, key: &str) -> u32 {
+pub fn cap(decls: &V, key: &str) -> u32 {
     obj(decls)
         .values()
         .filter_map(|d| s(&d["budget"][key][2]).parse().ok())
@@ -513,7 +541,27 @@ fn cap(decls: &V, key: &str) -> u32 {
         .unwrap_or(64)
 }
 
-pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
+/// Compile a graph. A refusal that depends on a path says which one.
+pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), Problem> {
+    accept(g, ex, decls).map_err(|fault| Problem {
+        text: fault.text.clone(),
+        counterexample: if fault.path.is_empty() {
+            V::Null
+        } else {
+            explore::counterexample(g, ex, decls, fault)
+        },
+        ..Default::default()
+    })
+}
+pub fn accept(g: &mut V, ex: &V, decls: &V) -> Result<(), Fault> {
+    prepare(g, ex, decls)?;
+    let model = Model::new(g)?;
+    model.explore()?;
+    model.affords(g, ex, decls)?;
+    Ok(())
+}
+/// The checks that don't depend on a path.
+pub fn prepare(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
     ensure(obj(g).len() == 3, "GRAPH_FIELDS")?;
     let fields = ["harness", "agent", "tools", "input", "output", "edges"];
     let known = [&fields[..], &["role", "requires", "results"]].concat();
@@ -531,6 +579,7 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
         !nodes.is_empty()
             && nodes.len() <= 128
             && nodes.contains_key(s(&g["entry"]))
+            && !nodes.keys().any(|k| k.contains('.'))
             && !nodes.contains_key("stop")
             && !nodes.contains_key("report"),
         "GRAPH_ENTRY",
@@ -541,7 +590,6 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
         .map(|a| s(&a["action"]).rsplit('.').next().unwrap())
         .collect();
     let model = Model::new(g)?;
-    let mut costs = BTreeMap::new();
     for (name, n) in nodes {
         let h = &ex["harnesses"][s(&n["harness"])];
         let output = &ex["records"][s(&n["output"])];
@@ -597,16 +645,6 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
             })
         });
         model.check(name, writes, n, state)?;
-        let asks = matches!(model.role(name), Some(Role::Approval | Role::Clarification));
-        costs.insert(
-            name.as_str(),
-            Cost {
-                prompts: s(&h["prompts"]).parse().unwrap_or(u32::from(asks)),
-                reads: arr(&n["tools"])
-                    .iter()
-                    .any(|x| ex["readActions"][s(x)].is_object()),
-            },
-        );
     }
     if model.waits {
         for key in [
@@ -632,15 +670,6 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
             model.restarts() <= 32 && g["bounds"]["deadlineSource"] == "objective",
             "GRAPH_BOUND",
         )?;
-    }
-    model.explore()?;
-    let steps = cap(decls, "steps").min(model.bound("steps").unwrap_or(128));
-    let prompts = cap(decls, "interruptions");
-    if cap(decls, "writes") < 1 || !model.reaches(&costs, prompts, cap(decls, "reads"), steps) {
-        let least = (0..=64)
-            .find(|p| model.reaches(&costs, *p, u32::MAX, 128))
-            .unwrap_or(u32::MAX);
-        return Err(format!("INFEASIBLE minimum prompts {least} cap {prompts}"));
     }
     Ok(())
 }
@@ -674,6 +703,16 @@ pub fn path(request: &V) -> Res {
             )?;
         }
         st = model.step(&st, tag)?;
+        if model.role(st.node) == Some(Role::Effect)
+            && let Some(limit) = model.bound("steps")
+        {
+            // Finding out what happened takes steps too.
+            let need = explore::recovery(&model, st.node);
+            ensure(
+                i as u32 + 1 + need <= limit,
+                &format!("RECOVERY_RESERVE {} needs {need} more steps", st.node),
+            )?;
+        }
         if edge.means == Some(Means::Probe) {
             let next = step["cursor"].as_u64().unwrap_or_default();
             ensure(next > cursor, "STALE_CURSOR")?;

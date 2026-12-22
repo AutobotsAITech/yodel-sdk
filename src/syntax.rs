@@ -663,6 +663,7 @@ impl<'a> Parser<'a> {
             text,
             rule: self.rule.clone(),
             at: Some((start, end)),
+            ..Default::default()
         }
     }
     /// Does a declaration start here, at the beginning of a line?
@@ -904,10 +905,13 @@ impl<'a> Parser<'a> {
 }
 
 /// One mistake, the rule it is in and the bytes it covers when known.
+#[derive(Default)]
 pub struct Problem {
     pub text: String,
     pub rule: String,
     pub at: Option<(usize, usize)>,
+    /// A path that shows the mistake, for a workflow graph.
+    pub counterexample: V,
 }
 pub fn parse(module: &str, source: &str, file: &str) -> Result<V, Vec<Problem>> {
     parser(module, source, file)
@@ -918,6 +922,7 @@ pub fn parse(module: &str, source: &str, file: &str) -> Result<V, Vec<Problem>> 
                 text: at.map_or(&*e, |_| e.rsplit_once(" at ").unwrap().0).into(),
                 rule: module.into(),
                 at: at.map(|n: usize| (n, n + 1)),
+                ..Default::default()
             }]
         })?
         .module(module)

@@ -735,7 +735,7 @@ impl Env<'_> {
                         self.problems.push(Problem {
                             text,
                             rule: rid,
-                            at: None,
+                            ..Default::default()
                         })
                     }
                 }
@@ -756,7 +756,7 @@ impl Env<'_> {
                     self.problems.push(Problem {
                         text,
                         rule,
-                        at: None,
+                        ..Default::default()
                     });
                     continue;
                 }
@@ -1438,7 +1438,7 @@ fn defaults(decls: &mut V, ex: &V, module: &str) -> Result<(), Problem> {
         let problem = |text: String| Problem {
             text,
             rule: id.clone(),
-            at: None,
+            ..Default::default()
         };
         let name = id.rsplit('.').next().unwrap();
         let bound = format!("{module}.binding.{name}");
@@ -1516,8 +1516,21 @@ fn capability(id: &str, action: &V, manifest: &V) -> Result<(), String> {
 }
 
 pub fn compile(r: &V) -> Res {
-    match build(r) {
+    match build(r, graph::validate) {
         Ok(bundle) => Ok(bundle),
+        Err(problems) => Ok(diagnose::report(r, &problems.0)),
+    }
+}
+/// Judge a program's graph, including one that `compile` refuses.
+pub fn verify(r: &V) -> Res {
+    let prepare = |g: &mut V, ex: &V, decls: &V| {
+        graph::prepare(g, ex, decls).map_err(|text| Problem {
+            text,
+            ..Default::default()
+        })
+    };
+    match build(r, prepare) {
+        Ok(bundle) => explore::report(r, &bundle),
         Err(problems) => Ok(diagnose::report(r, &problems.0)),
     }
 }
@@ -1527,7 +1540,7 @@ impl From<String> for Problems {
         Problems(vec![Problem {
             text,
             rule: String::new(),
-            at: None,
+            ..Default::default()
         }])
     }
 }
@@ -1541,7 +1554,7 @@ impl From<Problem> for Problems {
         Problems(vec![p])
     }
 }
-fn build(r: &V) -> Result<V, Problems> {
+fn build(r: &V, check: impl Fn(&mut V, &V, &V) -> Result<(), Problem>) -> Result<V, Problems> {
     let module = s(&r["module"]);
     let ex = &r["exports"];
     let pkg = s(&ex["module"]);
@@ -1588,7 +1601,7 @@ fn build(r: &V) -> Result<V, Problems> {
         return Err(Problem {
             text: format!("GOAL_MULTIPLE {}", goals.len()),
             rule: id.to_string(),
-            at: None,
+            ..Default::default()
         }
         .into());
     }
@@ -1623,7 +1636,7 @@ fn build(r: &V) -> Result<V, Problems> {
             return Err(Problem {
                 text: format!("SHADOW {name}"),
                 rule: id.clone(),
-                at: None,
+                ..Default::default()
             }
             .into());
         }
@@ -1633,7 +1646,7 @@ fn build(r: &V) -> Result<V, Problems> {
                 env.problems.push(Problem {
                     text: "PROOF_PATH".into(),
                     rule: id.clone(),
-                    at: None,
+                    ..Default::default()
                 });
             }
         }
@@ -1649,7 +1662,7 @@ fn build(r: &V) -> Result<V, Problems> {
             env.problems.push(Problem {
                 text,
                 rule: id.clone(),
-                at: None,
+                ..Default::default()
             });
             continue;
         }
@@ -1683,7 +1696,7 @@ fn build(r: &V) -> Result<V, Problems> {
             let about = |text: String| Problem {
                 text,
                 rule: id.clone(),
-                at: None,
+                ..Default::default()
             };
             capability(id, v, manifest).map_err(about)?;
             ensure(
@@ -1706,7 +1719,7 @@ fn build(r: &V) -> Result<V, Problems> {
         checks.push(json!({"rule":goal_id,"code":"GRAPH_ABSENT","result":"RUNTIME_CHECK","owner":"host","point":"run"}));
     }
     for g in graphs.as_object_mut().unwrap().values_mut() {
-        graph::validate(g, ex, &decls)?
+        check(g, ex, &decls)?
     }
     let deps:Vec<_>=env.deps.into_iter().filter(|(_,ids)|!ids.is_empty()).map(|((source,mode),consumers)|json!({"source":source,"mode":mode,"consumers":consumers})).collect();
     ensure(depth(&decls) <= 100, "NESTING")?;

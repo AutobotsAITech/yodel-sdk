@@ -184,6 +184,9 @@ pub fn report(r: &V, problems: &[Problem]) -> V {
         }
         let hint = explain(&text, r, &names);
         let mut d = json!({"code":text.split(' ').next(),"message":text,"rule":p.rule,"file":file,"hint":hint});
+        if p.counterexample.is_object() {
+            d["counterexample"] = p.counterexample.clone();
+        }
         let mut lines = String::new();
         if let Some((start, end)) = span.filter(|(a, _)| source.is_char_boundary(*a)) {
             let before = &source[..start];
@@ -205,6 +208,17 @@ pub fn report(r: &V, problems: &[Problem]) -> V {
         }
         if let Some(h) = d["hint"].as_str() {
             lines += &format!("\n  {h}");
+        }
+        let path: Vec<_> = arr(&p.counterexample["path"]).iter().map(s).collect();
+        if !path.is_empty() {
+            lines += &format!("\n  Path: {}", path.join(" → "));
+        }
+        for t in arr(&p.counterexample["try"]) {
+            lines += &format!(
+                "\n  Sending {} to {} passes every check.",
+                s(&t["edge"]),
+                s(&t["to"])
+            );
         }
         found.push(d);
         texts.push(lines);

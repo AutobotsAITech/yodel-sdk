@@ -7,6 +7,7 @@ mod compiler;
 mod decision;
 mod diagnose;
 mod engine;
+mod explore;
 mod graph;
 mod lint;
 mod primitives;
@@ -36,6 +37,7 @@ fn run(r: &V) -> Res {
         "validatePath" => graph::path(r),
         "testParse" => syntax::test(s(&r["source"])),
         "compile" => compiler::compile(r),
+        "verifyGraph" => compiler::verify(r),
         "compare" => decision::compare(r),
         "builtins" => {
             Ok(json!({"builtins":compiler::BUILTINS.map(|(n, _, detail)| json!([n, detail]))}))

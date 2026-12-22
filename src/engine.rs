@@ -530,6 +530,20 @@ fn covered(
     ])))
 }
 /// Pick the first matching row of a decision table for one state.
+/// Does a condition hold for this proposal, as far as the proposal alone can say?
+pub fn holds(e: &V, alias: &str, proposal: &V, exports: &V) -> bool {
+    let mut ctx = Context {
+        snap: &V::Null,
+        decls: &V::Null,
+        exports,
+        vars: json!({alias: proposal}),
+        items: vec![],
+        proposes: "",
+        steps: 4096,
+        aborted: false,
+    };
+    matches!(finding(ctx.expr(e)), True)
+}
 fn choose(r: &V) -> Res {
     let program = &r["program"];
     let exports = &r["exports"];

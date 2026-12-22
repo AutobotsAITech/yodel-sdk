@@ -232,6 +232,48 @@ that `provides` a field has to set it every time. `invalidates` clears fields, a
 a `restart` clears them all. Before it commits a result, the host calls the same
 check, so a step that sets too little is refused then too.
 
+### Verify a graph
+
+`yodel verify` follows every path of the graph and says what holds, what doesn't and
+who has to make sure of the rest. It also works on a graph the compiler refuses.
+
+```sh
+yodel verify accounting.ap
+```
+
+| Verdict | Meaning |
+| --- | --- |
+| `COUNTEREXAMPLE` | This path breaks the property. The command exits with an error |
+| `BOUNDED` | Nothing was found before the limit it names. Raise it with `--states` |
+| `RUNTIME_CHECK` | The graph alone allows it. The guard it names has to stop it |
+| `EXTERNAL` | It depends on the provider |
+| `NOT_CHECKED` | Nothing is known, because the policy can't express it yet |
+| `PROVEN` | It holds on every path |
+
+A proof assumes that each result means what the graph says, and that the host commits
+each one through the transition check.
+
+A `RUNTIME_CHECK` is not a bug. For example, nothing in a graph says when a review may
+answer `ready`, so the report shows the smallest problem that could cause:
+
+```text
+approval: CreateDraftBill has Accountant's approval when p.amount > 10000
+  Guard: The evaluator answers NEEDS_APPROVAL
+  Rule: accounting.ap.CreateDraftBill.approval.1
+  CE-7ee69a2388: load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft
+  With p.amount = 10000.01
+```
+
+Each path is the shortest one. If the last step can go somewhere that passes every
+check, the report names it. Compiler errors about a graph show the same path, and
+`CompileError.diagnostics` has it under `counterexample`.
+
+`yodel verify --save` keeps each counterexample in `counterexamples/`. Then
+`yodel test --counterexample` follows the saved paths again. It fails while one is
+still unsafe, and passes once it is refused or leads elsewhere. If a step was renamed
+or removed, the test fails as obsolete, because it no longer checks anything. In a
+project with `cases.json`, `yodel test` runs both.
+
 ## Versions
 
 Start a file with `language 2.0` to say what it was written for. A compiler that

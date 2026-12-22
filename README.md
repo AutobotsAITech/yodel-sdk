@@ -296,6 +296,7 @@ build inputs. The CLI loads data only. Run these commands from the checkout.
 ```sh
 yodel check
 yodel check dinner --full
+yodel verify accounting.ap
 yodel simulate --fixture inquiry --variant ambiguous
 yodel explain --fixture BUY03
 yodel test --list
