@@ -61,7 +61,7 @@
   ],
   "python/yodel/__init__.py": [
     "4f5c031b5476a06872486d67f6517b5eef38687a59cd21551b571e3fec74c54e",
-    "233bf14974a49435b2eecde32f6a802bae6ac1c3192dabacd8bfc05972857177"
+    "9bce842f045ef796d0329004e6b286ddfb29a16840b53407a96b42046fa4410d"
   ],
   "python/yodel/builder.py": [
     "97ff2941ff97b5b3c4b4fddca29cd1a7f7282dab0261791a27a799627ec32809",
@@ -73,7 +73,7 @@
   ],
   "python/yodel/describe.py": [
     null,
-    "f6ad7d22a034a4e7c099c6fd46b23cda9d02a59a3a793ece0735e8e016a94a82"
+    "88ef86c054412d8f88e993fe43b662d1ac9bbbb70ffff1b63267ff2237797db1"
   ],
   "python/yodel/explorer.py": [
     null,
@@ -87,6 +87,10 @@
     null,
     "539c745053068a193622258375e165f1ce3dc24da14f5737cfe46137aa0c1664"
   ],
+  "python/yodel/primitives.py": [
+    null,
+    "165615c6dd738bec15da023181b05e49fdc377e8024797d7ce2a71f583cef4b6"
+  ],
   "python/yodel/project.py": [
     "5b33c7a64a8d18ab9483d44f817bbbfc4e422c777b212b986c1374566b8baa8d",
     "e4ec6d45f4bff36d0d10489cfec9a68bb97b0e0f58717758adb13c0778d8bdb1"
@@ -97,7 +101,7 @@
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "f79bab9f80e0993f62b1d2748ff30a3678caebe6679e97ba293a36a311126938"
+    "8ec79d163c8dcff9a9688939861f4bd1a8306cab2cb476c29dfbe25466514c94"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
@@ -105,7 +109,7 @@
   ],
   "python/yodel/snapshot.py": [
     "3d678de372dd829957e493ebf8d8e39b7aa80587d2fa77f5c7cebaf2bebdd913",
-    "d572f1a84a2767145c9077e0a6044a655b756b861c82163ecb4a33ba70da766b"
+    "a9b136da7cfce16d99d04a3798ce217cbc6846ea6ae69b3dbd562cd01a116b1b"
   ],
   "python/yodel/world.py": [
     "05421624ecc404d829b9dc3d18db2af9f0468e5a0131fbba0fd32a855421e248",
@@ -119,13 +123,17 @@
     null,
     "d87330b80dabf73c4925859e776b43187a1bdfad36736c4ee36a62657f689123"
   ],
+  "schemas/primitives.json": [
+    null,
+    "474c135cf5b7117995a46f41467c782352d293458417ddf3291b828356392524"
+  ],
   "src/arithmetic.rs": [
     null,
     "c03ced1e81e26ee37e43e6600a03a7f9134bb1643d105499549136de36aa1644"
   ],
   "src/compiler.rs": [
     "e2bdf25a403bbf5d32edcbd2c976ea690ae68772b75a26b24a518f444381ea76",
-    "78b6f9c221e9ce44b0e801791a11939be88a9e8d45e1060ea6933d871c6aebcf"
+    "eccc72cafbc5dc898e7022c33879c6937f03d9b2036b54b3dcbb45e40bf92073"
   ],
   "src/decision.rs": [
     null,
@@ -133,11 +141,11 @@
   ],
   "src/diagnose.rs": [
     null,
-    "4d861ff4011559c770fbb6d4fc09cc3548ffb4878dc5e1574fde81eec5fdd946"
+    "dbf993080b1c6454dcb018ebc05a6b094e06d3d6328e853e9ad9fc8738f7e40a"
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
-    "5eeabb5134b64a6c3c6c4022a552ae6d96f60369a2dd1fb7702cb9605c694ded"
+    "2a014d0e17437e078fd513343ff13d1d371d46a446b8bb12ce6195318e394525"
   ],
   "src/explore.rs": [
     null,
@@ -153,7 +161,7 @@
   ],
   "src/main.rs": [
     "2c0dfbdc258b8644c8e462ff1c80fb703b9cf5104a8413cb6f8227fd23d32cd1",
-    "2b2c500a14cd506daaa48bdb90bb44f5a4c746838368bdfa94dc2c79009bfa40"
+    "fad4065736355ea570436d5cb3811652c9663632c51336cf48609ac7e728f98e"
   ],
   "src/primitives.rs": [
     "44917bc42b7163735b311d0faec90c0de44605994f702ec523d6cec1d2dd5ffa",
@@ -161,6 +169,10 @@
   ],
   "src/syntax.rs": [
     "e1a33382f52983c9c6038b8baa4ab9208d33152e49caaa984b013db859feb5a4",
-    "58221329cb7178b56b2c9deb7752dd7d4d400f39362c1f628280247d01deee8d"
+    "361dfdf971b3763d9e4c124d0dce55dc612cb49396a0434c3d81416c7e45d495"
+  ],
+  "src/types.rs": [
+    null,
+    "750757579a131cc94b0404c4dda3da04a4a3402bab47dbef3a52ec276273314c"
   ]
 }

@@ -797,6 +797,25 @@ fn decide(r: &V) -> Res {
     } else {
         only(decls, "action")?
     };
+    // The host checks these too. Rechecking keeps a value the types refuse out
+    // of a decision, whichever client sent it.
+    for (value, ty) in [
+        (&snap["request"], s(&goal["input"][1])),
+        (&snap["history"], "History"),
+        (&snap["receipt"], s(&action["observes"][1])),
+    ] {
+        if !value.is_null() {
+            types::check(value, ty, exports, &snap["tenant"])?
+        }
+    }
+    for candidate in arr(&snap["candidates"]) {
+        types::check(candidate, s(&action["input"][1]), exports, &snap["tenant"])?
+    }
+    for (id, d) in obj(decls).iter().filter(|(_, d)| d["kind"] == "fact") {
+        for row in arr(&snap["facts"][id.rsplit('.').next().unwrap()]["rows"]) {
+            types::check(row, s(&d["returns"]), exports, &snap["tenant"])?
+        }
+    }
     let (module, local) = action_id.rsplit_once('.').ok_or("ACTION")?;
     let connector = &decls[s(&decls[format!("{module}.binding.{local}")]["connector"])];
     let manifest = &exports["connectors"][s(&connector["manifest"]).rsplit('.').next().unwrap()];

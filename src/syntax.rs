@@ -83,7 +83,9 @@ pub fn literal(token: &str) -> Res {
             && raw.split_once('.').is_none_or(|(_, s)| s.len() <= 18),
         "PRECISION",
     )?;
-    Ok(json!([ty, "lit", if raw == "-0" { "0" } else { raw }]))
+    let raw = json!(if raw == "-0" { "0" } else { raw });
+    ensure(types::valid(ty, &raw), "CENTS")?;
+    Ok(json!([ty, "lit", raw]))
 }
 
 /// The language version this compiler reads. A file may name it to be refused by

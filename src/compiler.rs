@@ -147,10 +147,8 @@ impl Env<'_> {
             return self.typ(a, d + 1);
         }
         ensure(
-            matches!(
-                n,
-                "Bool" | "Int64" | "Decimal" | "USD" | "Text" | "Instant" | "Date" | "Duration"
-            ) || arr(&self.ex["nominalIds"]).iter().any(|x| x == n)
+            types::primitive(n)
+                || arr(&self.ex["nominalIds"]).iter().any(|x| x == n)
                 || self.ex["records"][n].is_object()
                 || self.ex["enums"][n].is_array(),
             "TYPE_UNKNOWN",
@@ -1593,6 +1591,10 @@ fn build(
     let mut seen = BTreeSet::new();
     for name in obj(&ex["records"]).keys() {
         env.check_record(name, &mut BTreeSet::new(), &mut seen)?
+    }
+    for (name, c) in obj(&ex["constants"]) {
+        let ty = env.typ(s(&c[0]), 0)?;
+        types::check(&c[1], &ty, ex, &V::Null).map_err(|_| format!("CONSTANT {name}"))?
     }
     let mut global = Scope::new();
     global.insert("history".into(), "History".into());

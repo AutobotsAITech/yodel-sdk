@@ -12,6 +12,7 @@ mod graph;
 mod lint;
 mod primitives;
 mod syntax;
+mod types;
 
 type Res = Result<V, String>;
 fn ensure(test: bool, msg: &str) -> Result<(), String> {
@@ -97,7 +98,12 @@ mod tests {
         ] {
             assert_eq!(syntax::literal(input).unwrap()[2], canonical)
         }
-        for invalid in ["$1.0000000000000000001", "9223372036854775807d", "0ms"] {
+        for invalid in [
+            "$1.001",
+            "1.0000000000000000001",
+            "9223372036854775807d",
+            "0ms",
+        ] {
             assert!(syntax::literal(invalid).is_err())
         }
     }

@@ -12,7 +12,7 @@ from .builder import Declaration as Declaration
 
 __version__ = "0.1.0"
 ASSETS = Path(__file__).resolve().parent / "_assets"
-ROOT = ASSETS if ASSETS.is_dir() else Path(__file__).resolve().parents[2]
+ROOT: Path = ASSETS if ASSETS.is_dir() else Path(__file__).resolve().parents[2]
 CORE = ROOT / "target/release/yodel-core"
 Data = dict[str, Any]
 

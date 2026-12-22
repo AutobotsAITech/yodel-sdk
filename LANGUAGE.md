@@ -115,6 +115,26 @@ folder and load it as its own policy. Each keeps its own digest, approvals and
 usage. A module also imports one package of types. Share a package by listing it
 under `dependencies` in `exports.json`.
 
+### Values
+
+`schemas/primitives.json` says how a value of each type is written. The SDK, the
+snapshot check, the core and the schemas given to a model all read it, and its
+examples test each of them.
+
+| Type | Written as |
+| --- | --- |
+| `Bool` | `true` or `false` |
+| `Text` | Any string |
+| `Int64`, `Duration` | A whole number in a string. A duration is in milliseconds |
+| `Decimal` | Up to 38 digits, 18 of them after the point, with no trailing zeros |
+| `USD` | Dollars and whole cents, such as `"250.5"` |
+| `Date` | `2027-01-31` |
+| `Instant` | UTC with milliseconds, such as `2027-01-31T09:00:00.000Z` |
+
+Arithmetic inside a policy is exact and can pass through fractions of a cent. A
+literal, constant or field can't hold one. Use a `Decimal` for a finer rate. The
+`inferenceCost` a host reports is a running total, so it can.
+
 ## What the host supplies
 
 The host passes a snapshot with each proposal. `policy.snapshot(...)` builds one.

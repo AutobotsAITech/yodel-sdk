@@ -4,16 +4,7 @@ from decimal import Decimal
 from datetime import datetime, timedelta
 from typing import Any, Iterator
 from . import Data, call
-
-JSON_TYPES = {
-    "Bool": dict(type="boolean"),
-    "Int64": dict(type="string", pattern="^-?(0|[1-9][0-9]*)$"),
-    "USD": dict(type="string", pattern=r"^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$"),
-    "Decimal": dict(type="string", pattern=r"^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$"),
-    "Date": dict(type="string", format="date"),
-    "Instant": dict(type="string", format="date-time"),
-    "Duration": dict(type="string", description="Milliseconds"),
-}
+from .primitives import TYPES
 
 
 def fields(bundle: Data) -> Data:
@@ -111,7 +102,7 @@ def model_context(bundle: Data, exports: Data, record: str) -> Data:
             return dict(enum=exports["enums"][ty])
         if ty.startswith("EntityRef<"):
             return dict(type="object", title=ty[10:-1])
-        return dict(JSON_TYPES.get(ty, dict(type="string")))
+        return dict(TYPES[ty if ty in TYPES else "Text"]["schema"])
 
     described = fields(bundle).get(record, {})
     properties = {}
