@@ -9,7 +9,7 @@
   ],
   "python/cli.py": [
     "74d32a8fb2496deba9416abb13f3a4db7377940f10273abe9084ba52ebf34af7",
-    "4a9992ee26c61af560b7f2f323f71786049d168a24fcd7b1ebe365e04ec785eb"
+    "ddb042d2de07fd0177c9862b332fb09ac5ec53be863f80cb881fdf1c1269c6b7"
   ],
   "python/host/adapter.py": [
     "7e96e5ce88b3f6838309e8c7f8d19e43681d81fdf56c66e2447d8ccc0160f00a",
@@ -75,9 +75,13 @@
     null,
     "f6ad7d22a034a4e7c099c6fd46b23cda9d02a59a3a793ece0735e8e016a94a82"
   ],
+  "python/yodel/explorer.py": [
+    null,
+    "2ad73eabcc06ba52c455a70e7d6e2fcb23cf39c25845296673607377df88f982"
+  ],
   "python/yodel/inquiry.py": [
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
-    "2203334f8f929d7097a09f38fd984ee919012d87b52aa5fffbd5074bea5ffe2e"
+    "fb9fcef616304680135f0d9b549eca834e11476cf698804e014208b0dfeae983"
   ],
   "python/yodel/policy.py": [
     null,
@@ -121,23 +125,27 @@
   ],
   "src/compiler.rs": [
     "e2bdf25a403bbf5d32edcbd2c976ea690ae68772b75a26b24a518f444381ea76",
-    "3b68450a2be5eecece739ba1df2797d556554b5410c366fb11588531f086d37e"
+    "78b6f9c221e9ce44b0e801791a11939be88a9e8d45e1060ea6933d871c6aebcf"
   ],
   "src/decision.rs": [
     null,
-    "c960efde7ac5f429813018b89df6954f975fa6f9dde3fd4a8f2c13333853adab"
+    "4e17b1ac06f0b6c0b204492e7dd95a0ed03d8b4e3ed079d74d8f76091811172e"
   ],
   "src/diagnose.rs": [
     null,
-    "cdc9e80e01ded432196209294cb32b2e9720742d00c323b063485239c6e31b1d"
+    "4d861ff4011559c770fbb6d4fc09cc3548ffb4878dc5e1574fde81eec5fdd946"
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
-    "af52dddaca764535a4d18839968c0a50e020bfce8b01c5726143de9154a27fa8"
+    "5eeabb5134b64a6c3c6c4022a552ae6d96f60369a2dd1fb7702cb9605c694ded"
+  ],
+  "src/explore.rs": [
+    null,
+    "8709cc62ae815b193bf0a7f4bf942bcf59ec45583fc5f0139b63a516f2116fdf"
   ],
   "src/graph.rs": [
     "22512ac657b6f215d2aede3440559c84810de3a843ad38edbd7340f8aa64def3",
-    "072b7ac42f938c43521aa91ef1ebc5ea941618533d2880bd3baf53929aa89fdf"
+    "8e1dba1216811bbfbe9e6424701ccbf5d03cadfdc01a04876305e8b07747ca49"
   ],
   "src/lint.rs": [
     null,
@@ -145,7 +153,7 @@
   ],
   "src/main.rs": [
     "2c0dfbdc258b8644c8e462ff1c80fb703b9cf5104a8413cb6f8227fd23d32cd1",
-    "808ca31567326d08e0a1b522285dbafc6b508599c26144a132a1b33f048b5609"
+    "2b2c500a14cd506daaa48bdb90bb44f5a4c746838368bdfa94dc2c79009bfa40"
   ],
   "src/primitives.rs": [
     "44917bc42b7163735b311d0faec90c0de44605994f702ec523d6cec1d2dd5ffa",
@@ -153,6 +161,6 @@
   ],
   "src/syntax.rs": [
     "e1a33382f52983c9c6038b8baa4ab9208d33152e49caaa984b013db859feb5a4",
-    "48c7d953f092960e739cefedc4f5ea77783e91290f6e509a0f41a79dbe0c52e1"
+    "58221329cb7178b56b2c9deb7752dd7d4d400f39362c1f628280247d01deee8d"
   ]
 }

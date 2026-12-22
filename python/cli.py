@@ -15,6 +15,7 @@ from yodel import (
     Data,
     cases as projectcases,
     describe,
+    explorer,
     inquiry,
     policy,
     review,
@@ -109,6 +110,21 @@ def compare(args: argparse.Namespace) -> Any:
     return text
 
 
+def judge(args: argparse.Namespace) -> Any:
+    """Report on every path of a graph. Fails if one of them is unsafe."""
+    from yodel import project
+
+    root = project.locate(args.package)
+    report = explorer.verify(root, states=args.states)
+    if args.save:
+        report["saved"] = explorer.keep(root, report)
+    text = json.dumps(report, indent=2) if args.json else explorer.render(report)
+    if explorer.found(report):
+        print(text)
+        raise SystemExit(1)
+    return text
+
+
 def execute(args: argparse.Namespace) -> Any:
     cmd = args.command
     from yodel import project
@@ -153,6 +169,8 @@ def execute(args: argparse.Namespace) -> Any:
         return result
     if cmd == "diff":
         return compare(args)
+    if cmd == "verify":
+        return judge(args)
     if cmd in ("replay", "inspect", "step", "reset"):
         record = load(args.run)
         if cmd in ("step", "reset"):
@@ -175,12 +193,18 @@ def execute(args: argparse.Namespace) -> Any:
             write(cursor, pos)
             return summary(record, args.run, pos)
         return summary(record, args.run)
+    if cmd == "test" and args.counterexample:
+        ids = None if args.counterexample == "all" else [args.counterexample]
+        return explorer.test(project.locate(args.package), ids)
     if cmd == "test" and not args.case and not args.list:
         root = Path.cwd()
         if args.package and args.package not in DEFAULTS:
             root = project.locate(args.package)
         if (root / "cases.json").is_file() and args.package not in DEFAULTS:
-            return projectcases.run(root.resolve())
+            result = projectcases.run(root.resolve())
+            if explorer.saved(root):
+                result["counterexamples"] = explorer.test(root.resolve())["passed"]
+            return result
         if args.package and args.package not in DEFAULTS:
             raise ValueError(f"No cases.json in {root}")
     cases = registry()
@@ -274,6 +298,14 @@ def main() -> None:
         p.add_argument("--seed", type=int, default=1729)
         p.add_argument("--variant")
         p.add_argument("--list", action="store_true")
+        if cmd == "test":
+            p.add_argument(
+                "--counterexample",
+                nargs="?",
+                const="all",
+                metavar="ID",
+                help="follow a saved counterexample again, or all of them",
+            )
         p.add_argument("--step", action="store_true")
     p = sub.add_parser("init", help="start a project")
     p.add_argument("name")
@@ -291,6 +323,13 @@ def main() -> None:
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
     p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
+    p = sub.add_parser("verify", help="judge every path of a workflow graph")
+    p.add_argument("package", nargs="?")
+    p.add_argument("--json", action="store_true")
+    p.add_argument(
+        "--save", action="store_true", help="keep each counterexample as a test"
+    )
+    p.add_argument("--states", type=int, default=8192, help="stop after this many")
     p = sub.add_parser("describe")
     p.add_argument("package")
     p.add_argument(

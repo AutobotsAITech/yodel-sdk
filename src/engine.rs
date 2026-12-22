@@ -457,7 +457,7 @@ fn at<'a>(record: &'a V, path: &str) -> Option<&'a V> {
     path.split('.').try_fold(record, |v, k| v.get(k))
 }
 /// The one declaration of a kind. Choosing among several would be a guess.
-fn only<'a>(decls: &'a V, kind: &str) -> Result<(&'a String, &'a V), String> {
+pub fn only<'a>(decls: &'a V, kind: &str) -> Result<(&'a String, &'a V), String> {
     let mut found = obj(decls).iter().filter(|(_, d)| d["kind"] == kind);
     let first = found.next().ok_or_else(|| format!("MISSING {kind}"))?;
     ensure(
@@ -528,6 +528,56 @@ fn covered(
         snap["tenant"],
         snap["subject"]
     ])))
+}
+/// Does a condition hold for this proposal, as far as the proposal alone can say?
+pub fn holds(e: &V, alias: &str, proposal: &V, exports: &V) -> bool {
+    let mut ctx = Context {
+        snap: &V::Null,
+        decls: &V::Null,
+        exports,
+        vars: json!({alias: proposal}),
+        items: vec![],
+        proposes: "",
+        steps: 4096,
+        aborted: false,
+    };
+    matches!(finding(ctx.expr(e)), True)
+}
+/// One approval an action may need.
+pub struct Trigger<'a> {
+    pub id: String,
+    /// The action's own clause, or null if only a policy names this role.
+    pub terms: &'a V,
+    /// Any one of these conditions asks for it.
+    pub when: Vec<&'a V>,
+}
+/// Every approval an action may need. The first one for a role also covers what
+/// the goal's policies ask of that role.
+pub fn triggers<'a>(id: &str, action: &'a V, goal: &'a V, decls: &'a V) -> Vec<Trigger<'a>> {
+    let mut roles: BTreeMap<&str, Vec<&V>> = BTreeMap::new();
+    for policy in arr(&goal["apply"]) {
+        for a in arr(&decls[s(policy)]["approval"]) {
+            if a[0] == id {
+                roles.entry(s(&a[1])).or_default().push(&a[2])
+            }
+        }
+    }
+    let mut found = vec![];
+    for (i, a) in arr(&action["approval"]).iter().enumerate() {
+        let mut when = vec![&a["when"]];
+        when.extend(roles.remove(s(&a["role"])).unwrap_or_default());
+        found.push(Trigger {
+            id: format!("{id}.approval.{}", i + 1),
+            terms: a,
+            when,
+        });
+    }
+    found.extend(roles.into_iter().map(|(role, when)| Trigger {
+        id: role.to_owned(),
+        terms: &V::Null,
+        when,
+    }));
+    found
 }
 /// Pick the first matching row of a decision table for one state.
 fn choose(r: &V) -> Res {
@@ -1003,23 +1053,13 @@ fn decide(r: &V) -> Res {
                     Err(f) => dec.check(s(&claim[2]), f, snap, &snap["evidence"]),
                 }
             }
-            let mut roles = BTreeMap::new();
-            for policy in arr(&goal["apply"]) {
-                for a in arr(&decls[s(policy)]["approval"]) {
-                    if a[0] == *action_id {
-                        let trigger = finding(ctx.expr(&a[2]));
-                        roles
-                            .entry(s(&a[1]))
-                            .and_modify(|v: &mut Finding| *v = v.combine(trigger, false))
-                            .or_insert(trigger);
-                    }
-                }
-            }
-            for (i, a) in arr(&action["approval"]).iter().enumerate() {
-                let id = format!("{action_id}.approval.{}", i + 1);
-                let trigger = finding(ctx.expr(&a["when"]))
-                    .combine(roles.remove(s(&a["role"])).unwrap_or(False), false);
-                if trigger == True {
+            for Trigger { id, terms: a, when } in triggers(action_id, action, goal, decls) {
+                let trigger = when
+                    .iter()
+                    .fold(False, |f, w| f.combine(finding(ctx.expr(w)), false));
+                if trigger == True && a.is_null() {
+                    dec.reason(4, &id, "APPROVAL_REQUIRED")
+                } else if trigger == True {
                     required = true;
                     dec.proofs.insert(digest(&json!([
                         id,
@@ -1056,13 +1096,6 @@ fn decide(r: &V) -> Res {
                     }
                 } else if trigger != False {
                     dec.check(&id, trigger, snap, &snap["evidence"])
-                }
-            }
-            for (role, f) in roles {
-                if f == True {
-                    dec.reason(4, role, "APPROVAL_REQUIRED")
-                } else if f != False {
-                    dec.check(role, f, snap, &snap["evidence"])
                 }
             }
             if let Some(c) = manifest.get("costs") {

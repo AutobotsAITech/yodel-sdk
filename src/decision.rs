@@ -44,6 +44,10 @@ fn not(a: Node) -> Node {
 struct Domain {
     label: String,
     regions: Vec<String>,
+    /// The expression that varies, if it is one.
+    subject: V,
+    /// One value from each region, or null where none can be written down.
+    values: Vec<V>,
 }
 struct Table<'a> {
     ex: &'a V,
@@ -75,7 +79,7 @@ pub fn known(e: &V, ex: &V) -> Option<V> {
         _ => None,
     }
 }
-fn label(e: &V) -> String {
+pub fn label(e: &V) -> String {
     match s(&e[1]) {
         "path" => s(&e[2]).to_owned(),
         "lit" | "const" => e[2].to_string().trim_matches('"').to_owned(),
@@ -136,12 +140,23 @@ impl Table<'_> {
     }
     fn variable(&mut self, key: String, label: String, regions: Vec<String>) -> usize {
         *self.index.entry(key).or_insert_with(|| {
-            self.domains.push(Domain { label, regions });
+            self.domains.push(Domain {
+                label,
+                regions,
+                subject: V::Null,
+                values: vec![],
+            });
             self.domains.len() - 1
         })
     }
+    fn sampled(&mut self, v: usize, subject: &V, values: Vec<V>) -> usize {
+        self.domains[v].subject = subject.clone();
+        self.domains[v].values = values;
+        v
+    }
     fn flag(&mut self, e: &V) -> Node {
         let v = self.variable(e.to_string(), label(e), vec!["false".into(), "true".into()]);
+        let v = self.sampled(v, e, vec![json!(false), json!(true)]);
         Node::Test(v, vec![false, true])
     }
     /// `subject op value` where the right side is known at compile time.
@@ -163,7 +178,9 @@ impl Table<'_> {
                 .iter()
                 .map(|m| (m == value) == (op == "=="))
                 .collect();
-            return Ok(Node::Test(self.variable(key, label(subject), names), holds));
+            let values = members.clone();
+            let v = self.variable(key, label(subject), names);
+            return Ok(Node::Test(self.sampled(v, subject, values), holds));
         }
         if !ordered(&ty) {
             let mut names: Vec<_> = points.iter().map(|p| p.to_string()).collect();
@@ -173,13 +190,16 @@ impl Table<'_> {
                 .map(|p| (p == value) == (op == "=="))
                 .collect();
             holds.push(op != "==");
-            return Ok(Node::Test(self.variable(key, label(subject), names), holds));
+            points.push(V::Null);
+            let v = self.variable(key, label(subject), names);
+            return Ok(Node::Test(self.sampled(v, subject, points), holds));
         }
         let cmp = |a: &V, b: &V| engine::order(a, b, &ty).unwrap_or(std::cmp::Ordering::Equal);
         points.sort_by(cmp);
         let at = points.iter().position(|p| p == value).ok_or("POINT")?;
         let mut names = vec![];
         let mut holds = vec![];
+        let mut values = vec![];
         // Regions alternate: below the first point, the point, up to the next point.
         for r in 0..=points.len() * 2 {
             let i = r / 2;
@@ -198,6 +218,7 @@ impl Table<'_> {
             } else {
                 format!("between {} and {}", s(&points[i - 1]), s(&points[i]))
             });
+            values.push(sample(&points, r, &ty));
             let side = r.cmp(&(at * 2 + 1));
             holds.push(match op {
                 "==" => side.is_eq(),
@@ -208,7 +229,8 @@ impl Table<'_> {
                 _ => side.is_ge(),
             });
         }
-        Ok(Node::Test(self.variable(key, label(subject), names), holds))
+        let v = self.variable(key, label(subject), names);
+        Ok(Node::Test(self.sampled(v, subject, values), holds))
     }
     fn formula(&mut self, e: &V) -> Result<Node, String> {
         if let Some(v) = known(e, self.ex) {
@@ -312,8 +334,96 @@ impl Table<'_> {
     }
 }
 
+/// A value in region `r` of the points, or null if none can be written down.
+fn sample(points: &[V], r: usize, ty: &str) -> V {
+    let i = r / 2;
+    if r % 2 == 1 {
+        return points[i].clone();
+    }
+    if !matches!(ty, "USD" | "Int64" | "Decimal") {
+        return V::Null;
+    }
+    let unit = json!(if ty == "USD" { "0.01" } else { "1" });
+    let near = if i == 0 {
+        arithmetic::apply("-", &points[0], ty, &unit, ty)
+    } else {
+        arithmetic::apply("+", &points[i - 1], ty, &unit, ty)
+    };
+    let below = |v: &V| {
+        i == 0 || i == points.len() || engine::order(v, &points[i], ty).is_ok_and(|o| o.is_lt())
+    };
+    near.filter(below).unwrap_or(V::Null)
+}
+
+/// A case in which a condition holds.
+pub struct Witness {
+    /// Each value the condition depends on.
+    pub assign: V,
+    /// The same values as a record, where they are fields of the proposal.
+    pub proposal: V,
+}
+/// Find a case where `rule` holds and `limits` do too. `None` means no case can.
+/// Limits too large to combine are dropped, which only finds more cases.
+pub fn witness(rule: &V, limits: &[&V], ex: &V) -> Result<Option<Witness>, String> {
+    let all: Vec<_> = std::iter::once(rule)
+        .chain(limits.iter().copied())
+        .collect();
+    let found = match solve(&all, ex)? {
+        Found::Unknown => solve(&[rule], ex)?,
+        found => found,
+    };
+    let (domains, state) = match found {
+        Found::Never => return Ok(None),
+        Found::Unknown => (vec![], vec![]),
+        Found::Case(table, state) => (table.domains, state),
+    };
+    let mut out = Witness {
+        assign: json!({}),
+        proposal: json!({}),
+    };
+    let mut names = BTreeSet::new();
+    compiler::visit(rule, &mut |e| {
+        names.insert(e.to_string());
+    });
+    for (d, r) in domains.iter().zip(state) {
+        // Leave out what only the other requirements depend on.
+        if !names.contains(&d.subject.to_string()) {
+            continue;
+        }
+        let value = d.values.get(r).unwrap_or(&V::Null);
+        if value.is_null() {
+            out.assign[&d.label] = json!(d.regions[r]);
+            continue;
+        }
+        out.assign[&d.label] = value.clone();
+        if d.subject[1] == "path"
+            && let Some((_, fields)) = s(&d.subject[2]).split_once('.')
+        {
+            let mut at = &mut out.proposal;
+            for f in fields.split('.') {
+                at = &mut at[f];
+            }
+            *at = value.clone();
+        }
+    }
+    Ok(Some(out))
+}
+
+enum Found<'a> {
+    Never,
+    Case(Table<'a>, Vec<usize>),
+    /// There are too many cases to try.
+    Unknown,
+}
 /// Can every rule hold at once? `None` when there are too many cases to say.
 pub fn satisfiable(rules: &[&V], ex: &V) -> Result<Option<bool>, String> {
+    Ok(match solve(rules, ex)? {
+        Found::Never => Some(false),
+        Found::Case(..) => Some(true),
+        Found::Unknown => None,
+    })
+}
+fn solve<'a>(rules: &[&V], ex: &'a V) -> Result<Found<'a>, String> {
     let mut table = Table {
         ex,
         points: BTreeMap::new(),
@@ -328,9 +438,9 @@ pub fn satisfiable(rules: &[&V], ex: &V) -> Result<Option<bool>, String> {
     let sizes: Vec<_> = table.domains.iter().map(|d| d.regions.len()).collect();
     let size = sizes.iter().try_fold(1usize, |a, n| a.checked_mul(*n));
     let Some(size) = size.filter(|n| *n <= STATES) else {
-        return Ok(None);
+        return Ok(Found::Unknown);
     };
-    Ok(Some((0..size).any(|mut n| {
+    let found = (0..size).find_map(|mut n| {
         let state: Vec<_> = sizes
             .iter()
             .map(|d| {
@@ -339,8 +449,9 @@ pub fn satisfiable(rules: &[&V], ex: &V) -> Result<Option<bool>, String> {
                 region
             })
             .collect();
-        tests.iter().all(|t| t.eval(&state))
-    })))
+        tests.iter().all(|t| t.eval(&state)).then_some(state)
+    });
+    Ok(found.map_or(Found::Never, |state| Found::Case(table, state)))
 }
 
 /// What replacing one condition with another lets through. `null` means unknown.
