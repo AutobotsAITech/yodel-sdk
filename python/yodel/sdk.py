@@ -403,7 +403,8 @@ class Package:
 
     def constant(self, name: str, value: Any) -> str:
         ty = schema(type(value))
-        self.exports["constants"][self.register(name)] = [ty, wire(ty, value)]
+        text = value.name if isinstance(value, Enum) else wire(ty, value)
+        self.exports["constants"][self.register(name)] = [ty, text]
         return name
 
     def fact(self, name: str, result: str) -> str:

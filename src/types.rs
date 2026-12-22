@@ -59,9 +59,48 @@ pub fn valid(ty: &str, v: &V) -> bool {
         && (!p.calendar
             || NaiveDate::parse_from_str(&text[..10], "%Y-%m-%d").is_ok_and(|d| d.year() > 0))
 }
+/// The type a name stands for, without its package prefix or any alias.
+pub fn resolve(ty: &str, ex: &V, depth: u8) -> Result<String, String> {
+    ensure(depth < 24, "TYPE_CYCLE")?;
+    let local = ty.strip_prefix(s(&ex["module"]));
+    let n = local.and_then(|t| t.strip_prefix('.')).unwrap_or(ty);
+    if let Some((base, arg)) = n.strip_suffix('>').and_then(|x| x.split_once('<')) {
+        return Ok(if base == "EntityRef" {
+            n.to_owned()
+        } else {
+            format!("{base}<{}>", resolve(arg, ex, depth + 1)?)
+        });
+    }
+    match ex["aliases"][n].as_str() {
+        Some(target) => resolve(target, ex, depth + 1),
+        None => Ok(n.to_owned()),
+    }
+}
+/// The type of a budget's limit, if the language has that budget.
+pub fn meter(name: &str) -> Option<&'static str> {
+    match name {
+        "inferenceCost" | "spend" | "liability" => Some("USD"),
+        "elapsedSeconds" | "reads" | "writes" | "disclosures" | "contacts" | "interruptions"
+        | "tokens" | "steps" | "replans" | "noProgressSteps" | "retries" | "lookups"
+        | "refreshes" | "candidateChecks" | "updates" | "clarifications" | "activeSeconds" => {
+            Some("Int64")
+        }
+        _ => None,
+    }
+}
+/// Check what a host says it has used of one budget.
+pub fn check_usage(name: &str, used: &V) -> Result<(), String> {
+    let ty = match name {
+        // Token costs can be fractions of a cent.
+        "inferenceCost" => Some("Decimal"),
+        _ => meter(name),
+    };
+    let fits = ty.is_some_and(|ty| valid(ty, used)) && !s(used).starts_with('-');
+    ensure(fits, &format!("USAGE {name}"))
+}
 /// Check a value against any type the exports declare. Records are closed.
 pub fn check(v: &V, ty: &str, ex: &V, tenant: &V) -> Result<(), String> {
-    let ty = ex["aliases"][ty].as_str().unwrap_or(ty);
+    let ty = &*resolve(ty, ex, 0)?;
     let inner = |name: &str| ty.strip_prefix(name).and_then(|t| t.strip_suffix('>'));
     if let Some(item) = inner("Optional<") {
         return if v.is_null() {
