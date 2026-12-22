@@ -1,9 +1,11 @@
 """Each observation has its own subject, times, version and way to recover."""
 
+import bisect
 import copy
 import unittest
 
 import yodel as y
+from yodel import inquiry
 from yodel.facts import explain, refreshes
 from test_language import evaluate, offered, shop
 
@@ -148,6 +150,103 @@ class Observations(unittest.TestCase):
         self.assertIn("Age 1m 13s. Valid for 1m.", text)
         ledger = text.split("Required action\n")[1]
         self.assertTrue(ledger.strip().startswith("Refresh LedgerState"), text)
+
+    def test_a_tie_takes_the_earliest_expiry_in_either_order(self):
+        lapsed = self.seen(validUntil=NOW)
+        for other in [self.seen(validUntil="2027-02-01T00:00:00.000Z"), self.seen()]:
+            for pair in [(lapsed, other), (other, lapsed)]:
+                with self.subTest(pair=pair):
+                    self.assertEqual(self.status(*pair), ("STALE", "REFRESH"))
+                    self.assertEqual(codes(self.ask(*pair)), {"STALE"})
+        # What is reported doesn't depend on the order either.
+        a, b = self.seen(evidence="a"), self.seen(evidence="b")
+        self.assertEqual(self.ask(a, b), self.ask(b, a))
+
+    def test_noting_the_age_limit_takes_no_steps(self):
+        def least(depth):
+            """The fewest steps that allow it when the key has nested matches."""
+            key = "p.intent"
+            for _ in range(depth):
+                key = f"match p.newItem {{ true => {key}, false => p.intent }}"
+            self.built = shop(("fresh(Current(p.intent)", f"fresh(Current({key})"))
+
+            def allowed(limit):
+                self.snap["stepLimit"] = limit
+                return self.ask(self.seen())["decision"]["verdict"] == "ALLOW"
+
+            return bisect.bisect_left(range(400), True, key=allowed)
+
+        # A match, its subject and its pattern take one step each, once.
+        self.assertEqual(least(20) - least(0), 20 * 3)
+
+    def test_a_conflict_between_rows_outranks_their_age(self):
+        name = "accounting.ap"
+        raw = (y.directory(name) / "vectors/AP01.json").read_bytes()
+        snap = y.decode(raw)["snapshot"]
+        snap["instant"] = snap["cutoff"] = NOW
+        snap["facts"]["Packet"]["observed"] = NOW
+        ledger = snap["facts"]["LedgerState"]
+        ledger["observed"] = "2027-01-04T18:59:00.000Z"
+        (row,) = ledger["rows"]
+        ledger["rows"] = [row, dict(row, pending=not row["pending"])]
+        result = y.evaluate(name, snap)
+        self.assertIn("CONFLICTED", codes(result))
+        (fact,) = [f for f in result["facts"] if f["fact"].endswith(".LedgerState")]
+        self.assertEqual(
+            (fact["status"], fact["action"]), ("CONFLICTED", "INVESTIGATE")
+        )
+        self.assertEqual(refreshes(result), [])
+
+    def test_refused_candidates_report_the_worst_finding_in_either_order(self):
+        rule = "require p.newItem\n"
+        self.built = shop((rule, rule + "require fresh(Current(p.intent), 60m)\n"))
+        absent = dict(self.row, quantity="2")
+        used = dict(self.row, newItem=False)
+        results = []
+        for pair in [(absent, used), (used, absent)]:
+            self.snap["candidates"] = list(pair)
+            results.append(self.ask(self.seen([used])))
+        self.assertEqual(*results)
+        self.assertEqual(results[0]["decision"]["verdict"], "DENY")
+        (fact,) = results[0]["facts"]
+        self.assertEqual((fact["status"], fact["action"]), ("NO_ROW", "REPLAN"))
+
+
+class Offers(unittest.TestCase):
+    """The inquiry checks read the same offer that `fresh` does."""
+
+    def setUp(self):
+        self.snap = inquiry.run("approved")["snapshot"]
+        self.seen = self.snap["facts"]["CurrentOffer"]
+        (self.offer,) = self.seen["rows"]
+
+    def ask(self, *found):
+        snap = dict(self.snap, facts=dict(CurrentOffer=list(found)))
+        exports, _ = y.closure(y.directory("inquiry"))
+        params = y.snapshot.trusted_parameters(y.compile("inquiry"), exports, snap)
+        return y.call("evaluate", **params)
+
+    def test_the_highest_version_decides_in_either_order(self):
+        good = dict(self.seen, version="1")
+        gone = dict(self.seen, version="2", rows=[dict(self.offer, available=False)])
+        for pair in [(good, gone), (gone, good)]:
+            result = self.ask(*pair)
+            self.assertEqual(result["decision"]["verdict"], "DENY")
+            self.assertEqual(result["facts"][0]["version"], "2")
+        good["version"] = "3"
+        for pair in [(good, gone), (gone, good)]:
+            self.assertEqual(self.ask(*pair)["decision"]["verdict"], "ALLOW")
+
+    def test_an_offer_for_another_listing_is_not_read(self):
+        listing = dict(self.offer["listing"], id="Other")
+        other = dict(
+            self.seen, subject=listing, rows=[dict(self.offer, listing=listing)]
+        )
+        for pair in [(other, self.seen), (self.seen, other)]:
+            self.assertEqual(self.ask(*pair)["decision"]["verdict"], "ALLOW")
+        result = self.ask(other)
+        self.assertEqual(codes(result), {"UNKNOWN"})
+        self.assertEqual(refreshes(result), [("CurrentOffer", self.offer["listing"])])
 
 
 if __name__ == "__main__":
