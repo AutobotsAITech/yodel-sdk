@@ -69,7 +69,7 @@
   ],
   "python/yodel/cases.py": [
     null,
-    "e08d0abf1735642bfa0aa18fa19ba722ba14ef659f94cc078f9fcbc07940e44f"
+    "14ecec45f570ecd78ed0e17bfe718c0041c807863e80150004c89c260f223333"
   ],
   "python/yodel/describe.py": [
     null,
@@ -79,13 +79,17 @@
     null,
     "2ad73eabcc06ba52c455a70e7d6e2fcb23cf39c25845296673607377df88f982"
   ],
+  "python/yodel/facts.py": [
+    null,
+    "ba4b486320ac1992b84a197e1257f0b45a33a4cd3b4cf5b8bdfeb5e96ac6e7b6"
+  ],
   "python/yodel/inquiry.py": [
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
     "fb9fcef616304680135f0d9b549eca834e11476cf698804e014208b0dfeae983"
   ],
   "python/yodel/policy.py": [
     null,
-    "539c745053068a193622258375e165f1ce3dc24da14f5737cfe46137aa0c1664"
+    "ae65bab338e97d19998ccde1c869cabc7147f28056495142b7d70c31fb66cf40"
   ],
   "python/yodel/primitives.py": [
     null,
@@ -109,7 +113,7 @@
   ],
   "python/yodel/snapshot.py": [
     "3d678de372dd829957e493ebf8d8e39b7aa80587d2fa77f5c7cebaf2bebdd913",
-    "47189de2ee5e39259d80c8577d74b128c04d8710c734281621ea5f64686ad843"
+    "6d916b5fc0941ae22c6313d5a4a2ffe79a0f2884d126a6074bf117043dc71895"
   ],
   "python/yodel/world.py": [
     "05421624ecc404d829b9dc3d18db2af9f0468e5a0131fbba0fd32a855421e248",
@@ -145,7 +149,7 @@
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
-    "8e8b02609181cc0ca83fa76cbbf3aefb224fe6ec61be588e32a82198e47b8eae"
+    "afee47cac142466ca7de888767b63eedd116d7b0cd78f43dc2bbcaaa8c1a2cee"
   ],
   "src/explore.rs": [
     null,
@@ -165,7 +169,7 @@
   ],
   "src/primitives.rs": [
     "44917bc42b7163735b311d0faec90c0de44605994f702ec523d6cec1d2dd5ffa",
-    "c0f51217dff6598869a1f1739b630dc9200361cdee954c55791c15d5afc95cf9"
+    "e5e0a43d34ab1e5dded1e4ee27457cbca84383efe1872b09ca94b9f65aed065d"
   ],
   "src/syntax.rs": [
     "e1a33382f52983c9c6038b8baa4ab9208d33152e49caaa984b013db859feb5a4",

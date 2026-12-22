@@ -188,11 +188,35 @@ class Policy:
         """Zero for every budget the policy sets, then what has been used so far."""
         return starting_usage(self.bundle, self.exports, **used)
 
-    def fact(self, name: str, rows: Iterable[Data], *, at: datetime | str) -> Data:
-        """The rows one fact returned and when its issuer was asked."""
+    def fact(
+        self,
+        name: str,
+        rows: Iterable[Data],
+        *,
+        at: datetime | str,
+        subject: Any = None,
+        recorded: datetime | str | None = None,
+        valid_until: datetime | str | None = None,
+        version: int | None = None,
+        evidence: str | None = None,
+    ) -> Data:
+        """The rows one fact returned and when its issuer was asked.
+
+        Name the `subject` if you asked about just one, and pass a list of these
+        for the fact. No rows then means that the subject has none.
+        """
+        more = dict(
+            subject=subject,
+            recorded=recorded and stamp(recorded),
+            validUntil=valid_until and stamp(valid_until),
+            version=None if version is None else str(version),
+            evidence=evidence,
+        )
         for id, fact in declarations(self.bundle, "fact").items():
             if id.rsplit(".", 1)[1] == name:
-                return dict(issuer=fact["from"], observed=stamp(at), rows=[*rows])
+                return dict(issuer=fact["from"], observed=stamp(at), rows=[*rows]) | {
+                    k: v for k, v in more.items() if v is not None
+                }
         raise ValueError(f"NAME_UNKNOWN fact {name}")
 
     def snapshot(

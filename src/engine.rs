@@ -1,7 +1,8 @@
 use crate::*;
 use bigdecimal::BigDecimal;
 use serde::{Deserialize, Serialize};
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
+use std::collections::btree_map::Entry;
 use std::str::FromStr;
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
@@ -181,14 +182,83 @@ struct Context<'a> {
     proposes: &'a str,
     steps: usize,
     aborted: bool,
+    /// Each fact and subject read so far.
+    sights: BTreeMap<(String, String), Sight>,
+}
+/// What reading one fact about one subject turned up.
+#[derive(Clone)]
+struct Sight {
+    subject: V,
+    /// The observation relied on, or why there is none.
+    found: Result<V, &'static str>,
+    /// Why the observation had no row to use.
+    row: Option<Finding>,
+    /// The least age any rule allows, in milliseconds.
+    limit: Option<i64>,
+}
+impl Sight {
+    /// Combine what two candidates found. The worse row problem and the shorter
+    /// limit stand, so the order of the candidates makes no difference.
+    fn merge(&mut self, other: Self) {
+        self.row = self.row.max(other.row);
+        self.limit(other.limit);
+    }
+    fn limit(&mut self, limit: Option<i64>) {
+        self.limit = [self.limit, limit].into_iter().flatten().min()
+    }
+    /// How to put it right goes with what is wrong. Looking again helps only if
+    /// the trouble is age or absence.
+    fn report(&self, name: &str, now: i64) -> V {
+        let mut out = json!({"fact":name,"subject":self.subject});
+        let status = match &self.found {
+            Err(status) => status,
+            Ok(seen) => {
+                for key in ["observed", "validUntil", "version", "evidence"] {
+                    if let Some(v) = seen.get(key) {
+                        out[key] = v.clone()
+                    }
+                }
+                let age = arithmetic::millis(&seen["observed"]).map(|at| now - at);
+                if let Some(age) = age {
+                    out["age"] = json!(age.to_string())
+                }
+                let expired = arithmetic::millis(&seen["validUntil"]).is_some_and(|t| t <= now);
+                // Another look won't settle a conflict, however old this one is.
+                if self.row == Some(Conflicted) {
+                    "CONFLICTED"
+                } else if expired || self.limit.zip(age).is_some_and(|(limit, age)| age >= limit) {
+                    "STALE"
+                } else if self.row.is_some() {
+                    "NO_ROW"
+                } else {
+                    "CURRENT"
+                }
+            }
+        };
+        if let Some(limit) = self.limit {
+            out["limit"] = json!(limit.to_string())
+        }
+        out["status"] = json!(status);
+        out["action"] = match status {
+            "CURRENT" => V::Null,
+            "STALE" | "MISSING" | "FUTURE" => json!("REFRESH"),
+            "NO_ROW" => json!("REPLAN"),
+            _ => json!("INVESTIGATE"),
+        };
+        out
+    }
 }
 impl Context<'_> {
-    fn expr(&mut self, e: &V) -> Eval {
+    fn step(&mut self) -> Result<(), Finding> {
         if self.steps == 0 {
             self.aborted = true;
             return Err(Error);
         }
         self.steps -= 1;
+        Ok(())
+    }
+    fn expr(&mut self, e: &V) -> Eval {
+        self.step()?;
         let op = s(&e[1]);
         let name = s(&e[2]);
         match op {
@@ -283,19 +353,10 @@ impl Context<'_> {
                 arithmetic::apply(op, &a?, s(&e[2][0]), &b?, s(&e[3][0])).ok_or(Error)
             }
             "call" => {
-                let args: Vec<_> = arr(&e[3]).iter().map(|x| self.expr(x)).collect();
                 if name == "builtin.fresh" {
-                    // The compiler requires a fact here, so its own age counts.
-                    let fact = s(&e[3][0][2]);
-                    let limit = args[1].clone()?;
-                    args[0].clone()?;
-                    let age = millis(&self.snap["instant"])?
-                        - millis(&self.observation(fact)?["observed"])?;
-                    if age >= s(&limit).parse::<i64>().map_err(|_| Error)? {
-                        return Err(Stale);
-                    }
-                    return Ok(json!(true));
+                    return self.fresh(&e[3][0], &e[3][1]);
                 }
+                let args: Vec<_> = arr(&e[3]).iter().map(|x| self.expr(x)).collect();
                 if name == "builtin.known" {
                     return Ok(json!(args[0].is_ok()));
                 }
@@ -368,7 +429,13 @@ impl Context<'_> {
                         .cloned()
                         .ok_or(Unknown),
                     "builtin.verified" => Ok(json!(snap["trusted"] == true)),
-                    _ => primitives::predicate(name, &args, snap)
+                    _ if primitives::reads_offer(name) => {
+                        let offer = self.offer(first)?;
+                        primitives::predicate(name, &args, snap, &offer)
+                            .map(V::Bool)
+                            .ok_or(Unknown)
+                    }
+                    _ => primitives::predicate(name, &args, snap, &V::Null)
                         .map(V::Bool)
                         .ok_or(Unknown),
                 }
@@ -399,56 +466,145 @@ impl Context<'_> {
             }
         }
     }
-    /// What the host observed for one fact. It counts only if it comes from the
-    /// issuer the policy names and was known by the time of the decision.
-    fn observation(&self, name: &str) -> Eval {
-        let snap = self.snap;
-        let seen = snap["facts"]
-            .get(name.rsplit('.').next().unwrap())
-            .ok_or(Unknown)?;
-        let at = millis(&seen["observed"])?;
-        if snap["trusted"] != true
-            || seen["issuer"] != self.decls[name]["from"]
-            || at > millis(&snap["cutoff"])?
-            || at > millis(&snap["instant"])?
-        {
-            return Err(Unknown);
+    /// Whether a fact has a usable row whose own observation is younger than a limit.
+    /// The compiler requires a fact here. Its key is evaluated only once.
+    fn fresh(&mut self, call: &V, limit: &V) -> Eval {
+        let name = s(&call[2]);
+        let key = self.step().and_then(|_| self.expr(&call[3][0]));
+        let row = key.clone().and_then(|key| self.fact(name, &key));
+        let limit = self.expr(limit)?;
+        let limit = s(&limit).parse::<i64>().map_err(|_| Error)?;
+        let mut observed = V::Null;
+        if let Some(sight) = self.sights.get_mut(&(name.to_owned(), key?.to_string())) {
+            sight.limit(Some(limit));
+            if let Ok(seen) = &sight.found {
+                observed = seen["observed"].clone()
+            }
         }
-        Ok(seen.clone())
+        row?;
+        if millis(&self.snap["instant"])? - millis(&observed)? >= limit {
+            return Err(Stale);
+        }
+        Ok(json!(true))
+    }
+    /// The current offer for the listing an inquiry is about.
+    fn offer(&mut self, inquiry: &V) -> Eval {
+        // One predicate takes the listing, the other the whole inquiry.
+        let listing = inquiry.get("listing").unwrap_or(inquiry);
+        let fact = obj(self.decls)
+            .iter()
+            .find(|(id, d)| d["kind"] == "fact" && id.ends_with(".CurrentOffer"));
+        self.row(fact.ok_or(Unknown)?.0, listing)
+    }
+    /// The observation of a fact that covers this subject, with the rows about it.
+    /// It counts only if it comes from the issuer the policy names and was known
+    /// by the time of the decision. The highest version wins, then the latest look,
+    /// then the earliest expiry.
+    fn observation(&mut self, name: &str, key: &V) -> Eval {
+        let found = self.look(name, key)?;
+        let id = (name.to_owned(), key.to_string());
+        let sight = self.sights.entry(id).or_insert_with(|| Sight {
+            subject: key.clone(),
+            found: found.clone(),
+            row: None,
+            limit: None,
+        });
+        let seen = match &sight.found {
+            Ok(seen) => seen.clone(),
+            Err("CONFLICTED") => return Err(Conflicted),
+            Err(_) => return Err(Unknown),
+        };
+        // The issuer's own expiry holds whether or not a rule asks for an age.
+        if !seen["validUntil"].is_null()
+            && millis(&seen["validUntil"])? <= millis(&self.snap["instant"])?
+        {
+            return Err(Stale);
+        }
+        Ok(seen)
+    }
+    fn look(&self, name: &str, key: &V) -> Result<Result<V, &'static str>, Finding> {
+        let snap = self.snap;
+        let mut seen: Vec<_> = observations(snap, name)
+            .iter()
+            .filter(|o| o["subject"].is_null() || o["subject"] == *key)
+            .collect();
+        if seen.is_empty() {
+            return Ok(Err("MISSING"));
+        }
+        if snap["trusted"] != true {
+            return Ok(Err("UNTRUSTED"));
+        }
+        seen.retain(|o| o["issuer"] == self.decls[name]["from"]);
+        if seen.is_empty() {
+            return Ok(Err("ISSUER"));
+        }
+        let (now, cutoff) = (millis(&snap["instant"])?, millis(&snap["cutoff"])?);
+        let mut known = vec![];
+        for o in seen {
+            let at = millis(&o["observed"])?;
+            let recorded = o.get("recorded").map_or(Ok(at), millis)?;
+            if at <= now && at.max(recorded) <= cutoff {
+                // An unversioned look ranks below any version.
+                let version = s(&o["version"]).parse::<i64>().unwrap_or(-1);
+                let mut o = o.clone();
+                if let Some(rows) = o["rows"].as_array_mut() {
+                    rows.retain(|r| about(&self.decls[name], r, key))
+                }
+                let until = match &o["validUntil"] {
+                    V::Null => i64::MAX,
+                    until => millis(until)?,
+                };
+                known.push(((version, at, Reverse(until)), o));
+            }
+        }
+        // Text settles what is left, so the order of the list never matters.
+        let best = known
+            .iter()
+            .max_by(|(a, x), (b, y)| a.cmp(b).then_with(|| x.to_string().cmp(&y.to_string())));
+        let Some((best, seen)) = best else {
+            return Ok(Err("FUTURE"));
+        };
+        // One version, or one instant without versions, has one answer.
+        if known.iter().any(|(rank, o)| {
+            rank.0 == best.0 && (best.0 >= 0 || rank.1 == best.1) && o["rows"] != seen["rows"]
+        }) {
+            return Ok(Err("CONFLICTED"));
+        }
+        Ok(Ok(seen.clone()))
     }
     /// A whole fact. If it describes the proposal itself, the candidate must
     /// equal a current row. Otherwise it is the row with this key.
-    fn fact(&self, name: &str, key: &V) -> Eval {
+    fn fact(&mut self, name: &str, key: &V) -> Eval {
         if self.decls[name]["returns"] != self.proposes {
             return self.row(name, key);
         }
-        let seen = self.observation(name)?;
+        let seen = self.observation(name, key)?;
         let candidate = &self.vars["candidate"];
-        let keys = arr(&self.decls[name]["keys"]);
-        arr(&seen["rows"])
-            .iter()
-            .find(|r| *r == candidate && keys.iter().any(|k| at(r, s(k)) == Some(key)))
-            .cloned()
-            .ok_or(Unknown)
+        let row = arr(&seen["rows"]).iter().find(|r| *r == candidate).cloned();
+        self.used(name, key, row.ok_or(Unknown))
     }
     /// The current row with this key, whether or not the candidate matches it.
-    fn row(&self, name: &str, key: &V) -> Eval {
-        let seen = self.observation(name)?;
-        let keys = arr(&self.decls[name]["keys"]);
-        let mut rows: Vec<_> = arr(&seen["rows"])
-            .iter()
-            .filter(|r| keys.iter().any(|k| at(r, s(k)) == Some(key)))
-            .collect();
+    fn row(&mut self, name: &str, key: &V) -> Eval {
+        let seen = self.observation(name, key)?;
+        let mut rows: Vec<_> = arr(&seen["rows"]).iter().collect();
         // Several offers can share a key. Prefer the one with the candidate's id.
         if rows.len() > 1 && self.decls[name]["returns"] == self.proposes {
             let id = self.vars.get("candidate").and_then(|c| c.get("id"));
             rows.retain(|r| id.is_some() && r.get("id") == id);
         }
-        match rows.as_slice() {
+        let row = match rows.as_slice() {
             [] => Err(Unknown),
             [row, rest @ ..] if rest.iter().all(|r| r == row) => Ok((*row).clone()),
             _ => Err(Conflicted),
+        };
+        self.used(name, key, row)
+    }
+    fn used(&mut self, name: &str, key: &V, row: Eval) -> Eval {
+        let id = (name.to_owned(), key.to_string());
+        if let (Err(f), Some(sight)) = (&row, self.sights.get_mut(&id)) {
+            sight.row = sight.row.max(Some(*f))
         }
+        row
     }
     fn checks(&mut self, decision: &mut Decision, rules: &V) {
         for rule in arr(rules) {
@@ -456,6 +612,50 @@ impl Context<'_> {
             decision.check(s(&rule[0]), f, self.snap, &self.snap["evidence"])
         }
     }
+}
+/// What the host observed for a fact. One object speaks for every subject. A list
+/// holds separate observations, each of which may name the subject it is about.
+pub fn observations<'a>(snap: &'a V, name: &str) -> &'a [V] {
+    match snap["facts"].get(name.rsplit('.').next().unwrap()) {
+        Some(V::Array(list)) => list,
+        Some(one) => std::slice::from_ref(one),
+        None => &[],
+    }
+}
+/// Whether a row of this fact describes this subject.
+fn about(fact: &V, row: &V, key: &V) -> bool {
+    arr(&fact["keys"])
+        .iter()
+        .any(|k| at(row, s(k)) == Some(key))
+}
+/// Refuse an observation with a part that wouldn't be read as it was meant.
+fn check_observation(
+    name: &str,
+    fact: &V,
+    seen: &V,
+    exports: &V,
+    tenant: &V,
+) -> Result<(), String> {
+    let wrong = |part: &str| format!("FACTS {name} {part}");
+    ensure(seen.is_object(), &wrong("is not an observation"))?;
+    for part in ["issuer", "observed", "rows"] {
+        ensure(seen.get(part).is_some(), &wrong(part))?
+    }
+    let rows = format!("List<{}>", s(&fact["returns"]));
+    for (part, v) in obj(seen) {
+        let ty = match part.as_str() {
+            "issuer" | "evidence" => "Text",
+            "observed" | "recorded" | "validUntil" => "Instant",
+            "version" => "Int64",
+            "subject" => s(&fact["input"][1]),
+            "rows" => &rows,
+            _ => return Err(wrong(part)),
+        };
+        types::check(v, ty, exports, tenant)?
+    }
+    ensure(!s(&seen["version"]).starts_with('-'), &wrong("version"))?;
+    let scoped = |r: &V| seen["subject"].is_null() || about(fact, r, &seen["subject"]);
+    ensure(arr(&seen["rows"]).iter().all(scoped), &wrong("subject"))
 }
 fn at<'a>(record: &'a V, path: &str) -> Option<&'a V> {
     path.split('.').try_fold(record, |v, k| v.get(k))
@@ -544,6 +744,7 @@ pub fn holds(e: &V, alias: &str, proposal: &V, exports: &V) -> bool {
         proposes: "",
         steps: 4096,
         aborted: false,
+        sights: BTreeMap::new(),
     };
     matches!(finding(ctx.expr(e)), True)
 }
@@ -602,6 +803,7 @@ fn choose(r: &V) -> Res {
         proposes: "",
         steps: 4096,
         aborted: false,
+        sights: BTreeMap::new(),
     };
     let mut outcome = V::Null;
     let mut rule = V::Null;
@@ -833,11 +1035,8 @@ fn decide(r: &V) -> Res {
         types::check(candidate, s(&action["input"][1]), exports, &snap["tenant"])?
     }
     for (id, d) in obj(decls).iter().filter(|(_, d)| d["kind"] == "fact") {
-        if let Some(seen) = snap["facts"].get(id.rsplit('.').next().unwrap()) {
-            types::check(&seen["observed"], "Instant", exports, &V::Null)?;
-            for row in arr(&seen["rows"]) {
-                types::check(row, s(&d["returns"]), exports, &snap["tenant"])?
-            }
+        for seen in observations(snap, id) {
+            check_observation(id, d, seen, exports, &snap["tenant"])?
         }
     }
     let (module, local) = action_id.rsplit_once('.').ok_or("ACTION")?;
@@ -858,6 +1057,7 @@ fn decide(r: &V) -> Res {
         proposes: s(&action["input"][1]),
         steps: snap["stepLimit"].as_u64().unwrap_or(4096).min(4096) as usize,
         aborted: false,
+        sights: BTreeMap::new(),
     };
     ctx.vars[s(&goal["input"][0])] = snap["request"].clone();
     let mut dec = Decision::default();
@@ -952,7 +1152,11 @@ fn decide(r: &V) -> Res {
             dec.reason(0, "platform.interpretation", "INCOMPLETE_COVERAGE")
         }
     }
+    // Report the facts behind the chosen candidate, or behind every refusal.
+    let shared = ctx.sights.clone();
+    let mut refused: BTreeMap<_, Sight> = BTreeMap::new();
     for candidate in arr(&snap["candidates"]) {
+        ctx.sights = shared.clone();
         ctx.vars[s(&allow["alias"])] = candidate.clone();
         ctx.vars["candidate"] = candidate.clone();
         let mut test = Decision::default();
@@ -965,17 +1169,25 @@ fn decide(r: &V) -> Res {
         }
         if !test.reasons.is_empty() {
             rejected.push(test);
+            for (id, sight) in std::mem::take(&mut ctx.sights) {
+                match refused.entry(id) {
+                    Entry::Vacant(e) => {
+                        e.insert(sight);
+                    }
+                    Entry::Occupied(mut e) => e.get_mut().merge(sight),
+                }
+            }
             continue;
         }
         let prefs: Vec<bool> = arr(&allow["prefer"])
             .iter()
             .map(|p| finding(ctx.expr(&p[1])) == True)
             .collect();
-        candidates.push((prefs, candidate, test));
+        candidates.push((prefs, candidate, test, std::mem::take(&mut ctx.sights)));
     }
     let order = obj(&exports["outcomes"]).values().next();
     let order = order.map_or(&V::Null, |o| &o["order"]);
-    candidates.sort_by(|(a, x, _), (b, y, _)| {
+    candidates.sort_by(|(a, x, ..), (b, y, ..)| {
         b.cmp(a).then_with(|| {
             for field in arr(order) {
                 let key = s(field);
@@ -996,7 +1208,8 @@ fn decide(r: &V) -> Res {
     let mut fingerprint = String::new();
     let mut costs = json!({});
     let mut required = false;
-    if let Some((_, p, test)) = candidates.into_iter().next() {
+    if let Some((_, p, test, sights)) = candidates.into_iter().next() {
+        ctx.sights = sights;
         selected = p.clone();
         dec.proofs.extend(test.proofs);
         ctx.vars[s(&action["input"][0])] = p.clone();
@@ -1159,8 +1372,10 @@ fn decide(r: &V) -> Res {
             });
         }
     } else if rejected.is_empty() {
+        ctx.sights = shared;
         dec.reason(3, action_id, "NO_CANDIDATE")
     } else {
+        ctx.sights = refused;
         for test in rejected {
             dec.reasons.extend(test.reasons);
             dec.proofs.extend(test.proofs)
@@ -1170,9 +1385,17 @@ fn decide(r: &V) -> Res {
         dec.reason(0, "platform.engine", "EVALUATION_ABORTED")
     }
     let operation = operation_id(program, snap, &selected);
-    Ok(
-        json!({"decision":dec.finish(&costs),"selected":selected,"operation":operation,"fingerprint":fingerprint,"approvalRequired":required,"evidence":snap["evidence"]}),
-    )
+    let mut out = json!({"decision":dec.finish(&costs),"selected":selected,"operation":operation,"fingerprint":fingerprint,"approvalRequired":required,"evidence":snap["evidence"]});
+    if !ctx.sights.is_empty() {
+        let now = millis(&snap["instant"]).map_err(|_| "INSTANT")?;
+        let facts: Vec<_> = ctx
+            .sights
+            .iter()
+            .map(|((n, _), x)| x.report(n, now))
+            .collect();
+        out["facts"] = json!(facts);
+    }
+    Ok(out)
 }
 
 pub fn run(r: &V) -> Res {

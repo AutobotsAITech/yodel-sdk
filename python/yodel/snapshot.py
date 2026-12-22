@@ -85,13 +85,28 @@ def check_facts(bundle: Data, ex: Data, snapshot: Data) -> None:
     known = {id.rsplit(".", 1)[1]: d for id, d in declarations(bundle, "fact").items()}
     if not isinstance(facts, dict) or facts.keys() - known.keys():
         raise ValueError(f"FACTS The policy declares {sorted(known)}")
-    for name, seen in facts.items():
-        if not isinstance(seen, dict) or set(seen) != {"issuer", "observed", "rows"}:
-            raise ValueError(f"FACTS {name} needs issuer, observed and rows")
-        tenant = snapshot["tenant"]
-        check_value(seen["issuer"], "Text", ex, tenant)
-        check_value(seen["observed"], "Instant", ex, tenant)
-        check_value(seen["rows"], f"List<{known[name]['returns']}>", ex, tenant)
+    for name, found in facts.items():
+        parts = dict(
+            issuer="Text",
+            observed="Instant",
+            rows=f"List<{known[name]['returns']}>",
+            subject=known[name]["input"][1],
+            recorded="Instant",
+            validUntil="Instant",
+            version="Int64",
+            evidence="Text",
+        )
+        for seen in found if isinstance(found, list) else [found]:
+            if (
+                not isinstance(seen, dict)
+                or not {"issuer", "observed", "rows"} <= seen.keys() <= parts.keys()
+            ):
+                raise ValueError(
+                    f"FACTS {name} needs issuer, observed and rows, and may have "
+                    "subject, recorded, validUntil, version and evidence"
+                )
+            for part, v in seen.items():
+                check_value(v, parts[part], ex, snapshot["tenant"])
 
 
 def check_usage(bundle: Data, snapshot: Data) -> None:

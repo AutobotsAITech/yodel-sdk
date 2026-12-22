@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from . import Data, decode, read
+from .facts import title
 from .policy import Policy, load
 from .snapshot import declaration, declarations
 
@@ -75,8 +76,14 @@ def check(policy: Policy, base: Data, case: Data) -> str | None:
         f"{r} {code}" for r, (_, code) in zip(rules, decision["reasons"])
     )
     wanted = case["expect"] + (f" from {case['rule']}" if "rule" in case else "")
-    return f"{case['name']}: expected {wanted}, got {decision['verdict']}" + (
-        f" from {because}" if because else ""
+    return (
+        f"{case['name']}: expected {wanted}, got {decision['verdict']}"
+        + (f" from {because}" if because else "")
+        + "".join(
+            f"\n    {title(f)}: {f['status']}"
+            for f in result.get("facts", [])
+            if f["action"]
+        )
     )
 
 
