@@ -109,15 +109,16 @@ separate observations. `policy.fact(name, rows, at=...)` builds one.
 | `issuer`, `observed`, `rows` | Who answered, when, and what they said. Required |
 | `subject` | The one key this look was about. No rows then means it has none |
 | `recorded` | When the host learned it, if later. It must be by the snapshot's `cutoff` |
-| `validUntil` | When the issuer's answer lapses. It applies even without `fresh` |
+| `validUntil` | When the issuer's answer lapses. It applies even without `fresh`. If looks tie, the earliest holds |
 | `version` | The issuer's version. The highest wins, then the latest look |
 | `evidence` | A digest or reference to what the issuer sent. It is reported, not checked |
 
 Two different answers with the same version conflict, as do two unversioned ones
 from the same instant. The host still checks signatures, and leaves out anything it
-can't vouch for.
+can't vouch for. The order of the list never matters.
 
-`policy.evaluate` returns `facts`, the state of each fact the decision read:
+`policy.evaluate` returns `facts`, the state of each fact the decision read. If
+every candidate was refused, each fact has the worst state any of them found:
 
 | `status` | `action` | |
 | --- | --- | --- |
@@ -331,7 +332,8 @@ same stops the change there, so steps after it are reused too. Reviews, lookups 
 writes always run.
 
 An approval is reused when the new proposal has the same `fingerprint`, which means
-the same terms. So a changed fact doesn't ask again by itself. The evaluator still
+the same terms. So a changed fact doesn't ask again by itself, and other terms always
+do. Pass the current one to `reuse`, or no approval is reused. The evaluator still
 refuses an approval that has expired, been used or been revoked.
 
 `yodel.flow.Flow` does this for a host. `commit` checks each step, records it and
@@ -341,8 +343,10 @@ anything worked out from it. A run saved by another program or graph is refused 
 `MIGRATION_REQUIRED`.
 
 A `refresh` result has to carry `changed`, even if it is empty. If a fact behind the
-review changed, the transition check refuses the write. Once a request may have been
-sent, `plan` answers `RECONCILE` and redoes nothing.
+review changed, the transition check refuses the write. Any other step that sets or
+clears a fact or result behind the review undoes the review. Once a request may have
+been sent, or an earlier one turns out to exist, `plan` redoes nothing. It answers
+`RECONCILE` until the request is proven or closed, and `SETTLED` after that.
 
 `yodel.journal.explain(plan)` says what happened:
 

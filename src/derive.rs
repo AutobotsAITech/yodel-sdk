@@ -3,7 +3,7 @@
 //! A result records the digest of every input its node read. It holds while those
 //! inputs do. A result worked out again with the same value stops the change
 //! there, because nothing further along read anything different.
-use crate::graph::{Model, Role};
+use crate::graph::{Means, Model, Role};
 use crate::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -63,15 +63,18 @@ impl<'a> Plan<'a> {
             }
         }
         let node = s(&made["node"]);
-        // An approval covers terms, not the work behind them. It stands if the
-        // terms come out the same.
-        if status == Status::Stale
+        // An approval covers terms, not the work behind them. Once the new terms
+        // are known, they alone say whether it stands.
+        if status != Status::Waiting
             && self.model.nodes[node].role == Role::Approval
-            && made["fingerprint"].is_string()
-            && made["fingerprint"] == *self.fingerprint
+            && self.fingerprint.is_string()
         {
-            status = Status::Valid;
-            self.because.remove(field);
+            if made["fingerprint"] == *self.fingerprint {
+                status = Status::Valid;
+                self.because.remove(field);
+            } else {
+                status = Status::Stale
+            }
         }
         self.status.insert(field, status);
         if status != Status::Valid && !self.order.contains(&node) {
@@ -164,14 +167,23 @@ pub fn replan(r: &V) -> Res {
         results[field] = json!({"status":status,"node":made["node"],"because":plan.why(field)});
     }
     // Once a request may have gone out, working things out again can't undo it.
+    // Nor can it undo an effect that an earlier request already had.
     let mut st = model.start();
+    let mut settled = false;
     for step in arr(&r["path"]) {
-        st = model.commit(&st, s(&step["tag"]), &graph::names(&step["changed"])?)?;
+        let tag = s(&step["tag"]);
+        let edge = model.nodes.get(st.node).and_then(|n| n.edges.get(tag));
+        match edge.and_then(|e| e.means) {
+            Some(Means::Existing) => settled = false,
+            Some(Means::Proven | Means::Closed) => settled = true,
+            _ => (),
+        }
+        st = model.commit(&st, tag, &graph::names(&step["changed"])?)?;
     }
     let writing = model.nodes.get(st.node).map(|n| n.role) == Some(Role::Effect);
-    let action = if st.outstanding || st.admitted && writing {
+    let action = if st.outstanding || st.admitted && writing || st.existing && !settled {
         "RECONCILE"
-    } else if st.admitted {
+    } else if st.admitted || st.existing {
         "SETTLED"
     } else if plan.order.is_empty() {
         "NONE"

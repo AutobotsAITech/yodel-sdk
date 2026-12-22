@@ -154,6 +154,56 @@ class Derived(unittest.TestCase):
         self.trip.world = dict(self.trip.world, fares=[FARES[1]])
         self.assertEqual(self.trip.run(), "look rank build check ask".split())
 
+    def test_other_terms_need_new_consent_even_if_nothing_else_changed(self):
+        # The principal, epoch or deadline can change the terms by themselves.
+        journal, same = self.trip.journal, self.trip.terms()
+        plan = journal.plan(fingerprint="other")
+        self.assertEqual((plan["action"], plan["rerun"]), ("REPLAN", ["ask"]))
+        self.assertEqual(plan["consent"], dict(consent="RENEW"))
+        self.assertIn("Ask again", explain(plan))
+        self.assertIsNone(journal.reuse("ask", fingerprint="other"))
+        self.assertIsNone(journal.reuse("ask"))
+        self.assertEqual(journal.plan(fingerprint=same)["action"], "NONE")
+        self.assertEqual(
+            journal.reuse("ask", fingerprint=same), ("yes", dict(consent="signed"))
+        )
+
+    def test_nobody_can_change_a_kept_value(self):
+        journal = self.trip.journal
+        given = dict(fares=copy.deepcopy(FARES), profile=dict(nation="NL", trips=[1]))
+        journal.record("look", "ok", given)
+        journal.record("rank", "ok", dict(best=dict(id="A", legs=[dict(to="AMS")])))
+        before = copy.deepcopy(journal.fields)
+        given["fares"][0]["price"] = "999"
+        given["profile"]["trips"].append(2)
+        journal.inputs("build")["best"]["legs"][0]["to"] = "JFK"
+        journal.inputs("rank")["fares"].clear()
+        _, patch = journal.reuse("rank")
+        patch["best"]["legs"].append(dict(to="JFK"))
+        self.assertEqual(journal.fields, before)
+        for entry in journal.fields.values():
+            self.assertEqual(entry["digest"], y.digest(entry["value"]))
+
+    def test_an_effect_that_already_existed_is_never_redone(self):
+        g = graph()
+        journal = Journal(g, "program")
+        journal.record("load", "ok", dict(packet=dict(v=1), index=dict(v=1)))
+        journal.record("extract", "extracted", dict(extraction=dict(v=1)))
+        for tags, action in [
+            ("ok extracted", "REPLAN"),
+            ("ok extracted existing", "RECONCILE"),
+            ("ok extracted existing uncertain", "RECONCILE"),
+            ("ok extracted existing uncertain observed", "RECONCILE"),
+            ("ok extracted existing proven", "SETTLED"),
+            ("ok extracted existing noEffect", "SETTLED"),
+            ("ok extracted existing uncertain finalNone", "SETTLED"),
+        ]:
+            with self.subTest(tags=tags):
+                path = [dict(tag=t) for t in tags.split()]
+                plan = journal.plan(dict(packet=dict(v=2)), path=path)
+                rerun = ["extract"] if action == "REPLAN" else []
+                self.assertEqual((plan["action"], plan["rerun"]), (action, rerun))
+
     def test_a_change_stops_where_the_result_comes_out_the_same(self):
         self.trip.world = dict(
             self.trip.world, fares=[*FARES, dict(id="C", price="900")]
@@ -228,6 +278,42 @@ class Transitions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "REVIEW_BYPASS book"):
             self.commit(["fares"])
         self.assertEqual(self.commit(["fares"], "changed")["node"], "look")
+
+    def looks_twice(self, **result):
+        """A trip that looks the fares up again after the approval."""
+        g = trip()
+        g["nodes"]["ask"]["edges"]["yes"] = "relook"
+        g["nodes"]["relook"] = step("compute", tools=["Fares"], ok=[], anew=["fares"])
+        g["nodes"]["relook"]["edges"] = dict(ok="again", anew="rank")
+        g["nodes"]["relook"]["results"]["ok"] = result
+        return g
+
+    def walk(self, g, tags, patch=()):
+        path = [dict(tag=t) for t in tags]
+        if tags[-1] == "same":
+            path[-1]["changed"] = []
+        return y.call("validatePath", graph=g, path=path, patch=list(patch))
+
+    def test_a_second_lookup_needs_a_new_review(self):
+        # The refresh compares with the second lookup, so it finds nothing new.
+        for result in [dict(provides=["fares"]), dict(invalidates=["fares"])]:
+            with self.subTest(result=result):
+                g = self.looks_twice(**result)
+                patch = result.get("provides", [])
+                state = self.walk(g, [*RUN, "ok"], patch)
+                self.assertFalse(state["reviewed"])
+                with self.assertRaisesRegex(ValueError, "REVIEW_BYPASS book"):
+                    self.walk(g, [*RUN, "ok", "same"], ["fares"])
+                del g["facts"]
+                self.assertTrue(
+                    self.walk(g, [*RUN, "ok", "same"], ["fares"])["admitted"]
+                )
+        with self.assertRaisesRegex(ValueError, "REVIEW_BYPASS relook.ok sets"):
+            self.walk(self.looks_twice(), [*RUN, "ok"], ["fares"])
+        # Going back through the review with the new fares opens the way again.
+        g = self.looks_twice()
+        again = [*RUN, "anew", "ok", "ok", "due", "yes", "ok", "same"]
+        self.assertTrue(self.walk(g, again, ["fares"])["admitted"])
 
     def test_a_host_has_to_say_whether_the_facts_differ(self):
         for changed in (None, ["itinerary"]):

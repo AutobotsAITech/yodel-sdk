@@ -129,7 +129,7 @@ pub struct State<'a> {
     pub admitted: bool,
     /// A request may have been sent, and nothing has proven or closed it.
     pub outstanding: bool,
-    existing: bool,
+    pub existing: bool,
 }
 impl State<'_> {
     /// Reviewed, with no approval outstanding and no earlier effect.
@@ -318,6 +318,15 @@ impl<'a> Model<'a> {
             ..Default::default()
         }
     }
+    /// The fields that can't change under a review. A graph that names its facts
+    /// also guards what the review's own inputs were worked out from.
+    fn guarded(&self) -> &BTreeSet<&'a str> {
+        if self.facts.is_empty() {
+            &self.reviewed
+        } else {
+            &self.basis
+        }
+    }
     pub fn refreshes(&self) -> bool {
         self.refreshes
     }
@@ -374,7 +383,7 @@ impl<'a> Model<'a> {
         let news = if role == Role::Refresh {
             !changed.is_disjoint(&self.basis)
         } else {
-            !edge.provides.is_disjoint(&self.reviewed)
+            !edge.provides.is_disjoint(self.guarded())
         };
         if news {
             (next.reviewed, next.due) = (false, false);
@@ -408,7 +417,7 @@ impl<'a> Model<'a> {
             _ => (),
         }
         // No node can discard what was reviewed and keep the review.
-        if !edge.invalidates.is_disjoint(&self.reviewed) {
+        if !edge.invalidates.is_disjoint(self.guarded()) {
             (next.reviewed, next.due) = (false, false);
         }
         next.have.retain(|f| !edge.invalidates.contains(f));
@@ -941,7 +950,12 @@ pub fn path(request: &V) -> Res {
             return Err(format!("PROVIDES {at}.{tag} {field} was not set"));
         }
         // The compiler only sees declared changes, so no other may touch a review.
-        let mut undeclared = patch.intersection(&model.reviewed);
+        let held = if st.reviewed {
+            model.guarded()
+        } else {
+            &model.reviewed
+        };
+        let mut undeclared = patch.intersection(held);
         if (reviewed || st.reviewed)
             && let Some(field) = undeclared.find(|f| !edge.provides.contains(*f))
         {

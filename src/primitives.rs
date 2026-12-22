@@ -4,12 +4,16 @@
 //! name, arguments and behavior is listed in `primitive_dependencies.json`.
 use crate::*;
 
-pub fn predicate(name: &str, args: &[V], snap: &V) -> Option<bool> {
+/// Whether a predicate needs the current offer for the listing it is given.
+pub fn reads_offer(name: &str) -> bool {
+    matches!(
+        name.rsplit('.').next(),
+        Some("eligibleListing" | "matchesSelectedOffer")
+    )
+}
+pub fn predicate(name: &str, args: &[V], snap: &V, offer: &V) -> Option<bool> {
     let first = args.first()?;
     let second = args.get(1).unwrap_or(&V::Null);
-    let offer = &engine::observations(snap, "CurrentOffer")
-        .first()
-        .unwrap_or(&V::Null)["rows"][0];
     let selection = &snap["selection"];
     let vendor = &snap["vendor"];
     let (_, local) = name.rsplit_once('.')?;
