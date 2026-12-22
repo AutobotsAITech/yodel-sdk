@@ -12,6 +12,19 @@ from . import ROOT, Data, decode, read
 TYPES: Data = decode(read(ROOT / "schemas", "primitives.json"))
 
 
+def expand(ty: str, ex: Data, depth: int = 0) -> str:
+    """The type a name stands for, without its package prefix or any alias."""
+    if depth >= 24:
+        raise ValueError("TYPE_CYCLE")
+    name = ty.removeprefix(ex["module"] + ".")
+    base, generic, arg = name.partition("<")
+    if generic and base != "EntityRef":
+        return f"{base}<{expand(arg[:-1], ex, depth + 1)}>"
+    if name in ex["aliases"]:
+        return expand(ex["aliases"][name], ex, depth + 1)
+    return name
+
+
 def valid(ty: str, v: Any) -> bool:
     """Whether this is the one accepted spelling of a value of a primitive type."""
     if ty not in TYPES:
