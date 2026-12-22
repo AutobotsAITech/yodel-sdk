@@ -13,6 +13,7 @@ reporting success.
 [Choose how to use it](#ways-to-use-yodel) ·
 [Try the offline playground](#try-the-offline-playground) ·
 [Read the SDK guide](SDK.md) ·
+[Learn the policy language](LANGUAGE.md) ·
 [See a tool integration](examples/protect.py)
 
 **Project status.** v0.1 is the first public release. It ships with
@@ -64,9 +65,10 @@ approval Principal when p.total > $250 {
 }
 ```
 
-Approval is good for one use within 30 minutes. A change to any bound field,
-including shipping, invalidates that approval. Even a fresh approval cannot
-override the $300 limit.
+Approval is good for one use within 30 minutes. By default a change to any field
+of the order invalidates that approval. Even a fresh approval cannot override
+the $300 limit. The [language guide](LANGUAGE.md#choose-what-an-approval-covers)
+shows how to bind only the terms that matter.
 
 ## Ways to use YODEL
 

@@ -203,6 +203,8 @@ def diff(old: Data, new: Data) -> Data:
             changes.append(key)
 
     walk(old["semantic"], new["semantic"], "")
+    # Field descriptions reach the model and gate the rules that use a field.
+    walk(old.get("fields", {}), new.get("fields", {}), "/fields")
     return dict(changes=changes, reviewRequired=bool(changes), approvalTransfers=False)
 
 
@@ -212,6 +214,7 @@ from .snapshot import (  # noqa: E402
     verify as verify,
     resolve as resolve,
     intake as intake,
+    decide as decide,
 )
 
 from .sdk import (  # noqa: E402

@@ -48,7 +48,9 @@ check and permitted patch, then call `sources, lock = pkg.seal()` and
 `yodel.compile(sources, lock)`. Canonical exports belong in `exports.json`,
 the lock in `yodel.lock` and source in `module.yodel`. Review each pinned
 digest. The expression builder supports conjunctions of typed equality
-tests on arguments and history. It has no executable callbacks.
+tests on arguments and history. It has no executable callbacks. For other
+conditions, use the predicates, decision tables and approval modes in the
+[policy language guide](LANGUAGE.md).
 
 Deploy reviewed implementations using a tenant-specific `Registry` with
 preconfigured descriptor hashes. Register catalog, facts, runner, handler,

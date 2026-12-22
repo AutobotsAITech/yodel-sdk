@@ -45,13 +45,17 @@ def check_value(v: Any, ty: str, ex: Data, tenant: str) -> None:
             datetime.fromisoformat(v)
             return
         if (
-            ty in {"Int64", "Decimal", "USD"}
+            ty in {"Int64", "Decimal", "USD", "Duration"}
             and re.fullmatch(r"-?(0|[1-9]\d*)(\.\d{0,17}[1-9])?", v, re.ASCII)
             and v != "-0"
         ):
-            if ty == "Int64" and "." not in v and -(2**63) <= int(v) < 2**63:
+            if (
+                ty in {"Int64", "Duration"}
+                and "." not in v
+                and -(2**63) <= int(v) < 2**63
+            ):
                 return
-            if ty != "Int64" and len(Decimal(v).as_tuple().digits) <= 38:
+            if ty in {"Decimal", "USD"} and len(Decimal(v).as_tuple().digits) <= 38:
                 return
     raise ValueError(f"TYPE {ty}")
 
@@ -190,6 +194,36 @@ def authorize(name: str, snapshot: Data) -> Data:
 
 def verify(name: str, snapshot: Data) -> Data:
     return call("verify", **parameters(name, snapshot))
+
+
+def decide(name: str, decision: str, state: Data, *, instant: str, tenant: str) -> Data:
+    """Choose an outcome. This plans the next step and authorizes nothing."""
+    bundle = compile(name)
+    ex, _ = closure(directory(name))
+    return trusted_decide(bundle, ex, decision, state, instant=instant, tenant=tenant)
+
+
+def trusted_decide(
+    bundle: Data, ex: Data, decision: str, state: Data, *, instant: str, tenant: str
+) -> Data:
+    found = [
+        (id, d)
+        for id, d in bundle["semantic"]["decls"].items()
+        if d["kind"] == "decision" and decision in (id, id.rsplit(".", 1)[1])
+    ]
+    if len(found) != 1:
+        raise ValueError("NAME_UNKNOWN decision")
+    id, table = found[0]
+    check_value(state, table["input"][1], ex, tenant)
+    check_value(instant, "Instant", ex, tenant)
+    return call(
+        "decide",
+        program=bundle["semantic"],
+        exports=ex,
+        decision=id,
+        input=state,
+        instant=instant,
+    )
 
 
 def resolve(

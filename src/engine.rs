@@ -106,6 +106,11 @@ impl Decision {
         json!({"verdict":verdict,"proofs":self.proofs,"reasons":reasons,"claims":self.claims,"approvals":self.approvals,"costs":cost})
     }
 }
+pub fn order(a: &V, b: &V, ty: &str) -> Result<Ordering, String> {
+    compare(a, b, ty).map_err(|_| "ORDER".into())
+}
+/// Longest list a collection operation reads.
+const ITEMS: usize = 256;
 fn compare(a: &V, b: &V, ty: &str) -> Result<Ordering, Finding> {
     if matches!(ty, "Int64" | "Decimal" | "USD" | "Duration") {
         let num = |x: &V| BigDecimal::from_str(s(x)).map_err(|_| Error);
@@ -168,6 +173,8 @@ struct Context<'a> {
     decls: &'a V,
     exports: &'a V,
     vars: V,
+    /// Values of collection variables, innermost last.
+    items: Vec<V>,
     steps: usize,
     aborted: bool,
 }
@@ -183,18 +190,73 @@ impl Context<'_> {
         match op {
             "lit" => Ok(e[2].clone()),
             "path" => {
+                let mut parts = name.split('.');
                 let mut value = &self.vars;
-                for p in name.split('.') {
+                if let Some(i) = name.strip_prefix("_item") {
+                    let i = i.split('.').next().unwrap().parse::<usize>();
+                    value = i.ok().and_then(|i| self.items.get(i)).ok_or(Error)?;
+                    parts.next();
+                }
+                for p in parts {
                     value = value.get(p).ok_or(Unknown)?
                 }
                 Ok(value.clone())
             }
-            "const" => {
-                let key = name.rsplit('.').next().unwrap();
-                Ok(self.exports["constants"][key]
-                    .get(1)
-                    .cloned()
-                    .unwrap_or(json!(key)))
+            "const" => decision::known(e, self.exports).ok_or(Unknown),
+            "field" => {
+                let record = if e[2][1] == "call" && self.decls[s(&e[2][2])]["kind"] == "fact" {
+                    let key = self.expr(&e[2][3][0])?;
+                    self.row(s(&e[2][2]), &key)?
+                } else {
+                    self.expr(&e[2])?
+                };
+                record.get(s(&e[3])).cloned().ok_or(Unknown)
+            }
+            "match" => {
+                let subject = self.expr(&e[2])?;
+                for arm in arr(&e[3]) {
+                    for p in arr(&arm[0]) {
+                        if self.expr(p)? == subject {
+                            return self.expr(&arm[1]);
+                        }
+                    }
+                }
+                // Without a fallback every known value has an arm.
+                if e[4].is_null() {
+                    Err(Error)
+                } else {
+                    self.expr(&e[4])
+                }
+            }
+            "any" | "all" | "count" | "sum" => {
+                let list = self.expr(&e[2])?;
+                let list = list.as_array().filter(|x| x.len() <= ITEMS).ok_or(Error)?;
+                let mut found = vec![];
+                for item in list {
+                    self.items.push(item.clone());
+                    let v = self.expr(&e[4]);
+                    self.items.pop();
+                    found.push(v);
+                }
+                if matches!(op, "any" | "all") {
+                    let all = op == "all";
+                    return found
+                        .into_iter()
+                        .map(finding)
+                        .fold(if all { True } else { False }, |a, b| a.combine(b, all))
+                        .value();
+                }
+                if let Some(f) = found.iter().filter_map(|x| x.as_ref().err()).max() {
+                    return Err(*f);
+                }
+                let mut values = found.into_iter().flatten();
+                if op == "count" {
+                    return Ok(json!(values.filter(|v| *v == true).count().to_string()));
+                }
+                let ty = s(&e[0]);
+                values
+                    .try_fold(json!("0"), |a, b| arithmetic::apply("+", &a, ty, &b, ty))
+                    .ok_or(Error)
             }
             "list" => Ok(V::Array(
                 arr(&e[2])
@@ -207,6 +269,13 @@ impl Context<'_> {
                 let a = finding(self.expr(&e[2]));
                 let b = finding(self.expr(&e[3]));
                 a.combine(b, op == "and").value()
+            }
+            "+" | "-" | "*" => {
+                let (a, b) = (self.expr(&e[2]), self.expr(&e[3]));
+                if let (Err(x), Err(y)) = (&a, &b) {
+                    return Err(*x.max(y));
+                }
+                arithmetic::apply(op, &a?, s(&e[2][0]), &b?, s(&e[3][0])).ok_or(Error)
             }
             "call" => {
                 let args: Vec<_> = arr(&e[3]).iter().map(|x| self.expr(x)).collect();
@@ -264,6 +333,18 @@ impl Context<'_> {
                 let second = args.get(1).unwrap_or(&V::Null);
                 let snap = self.snap;
                 match name {
+                    "builtin.size" => Ok(json!(arr(first).len().to_string())),
+                    "builtin.min" | "builtin.max" => {
+                        let second_wins = compare(first, second, s(&e[0]))?.is_gt();
+                        let v = if second_wins == (name == "builtin.min") {
+                            second
+                        } else {
+                            first
+                        };
+                        Ok(v.clone())
+                    }
+                    "builtin.abs" => arithmetic::abs(first, s(&e[0])).ok_or(Error),
+                    "builtin.round" => arithmetic::round(first, second).ok_or(Error),
                     "builtin.present" => Ok(json!(!first.is_null())),
                     "builtin.value" => {
                         if first.is_null() {
@@ -324,6 +405,55 @@ impl Context<'_> {
             }
         }
     }
+    /// The authoritative row a fact returns, whether or not the candidate still
+    /// matches it. Only field reads use this. Reading the whole fact continues
+    /// to require that the candidate equals a current row.
+    fn row(&self, fact: &str, key: &V) -> Eval {
+        let snap = self.snap;
+        if snap["trusted"] != true
+            || millis(&snap["observed"])? > millis(&snap["cutoff"])?
+            || millis(&snap["observed"])? > millis(&snap["instant"])?
+        {
+            return Err(Unknown);
+        }
+        let d = &self.decls[fact];
+        let ty = s(&d["input"][1]);
+        let short = |t: &str| t.rsplit('.').next().unwrap().to_owned();
+        let resolve = |t: &str| {
+            let mut t = t.to_owned();
+            for _ in 0..24 {
+                match self.exports["aliases"][&short(&t)].as_str() {
+                    Some(a) => t = a.to_owned(),
+                    None => break,
+                }
+            }
+            t
+        };
+        let record = &self.exports["records"][short(s(&d["returns"]))];
+        let keys: Vec<_> = obj(record)
+            .iter()
+            .filter(|(_, t)| resolve(s(t)) == resolve(ty))
+            .map(|(n, _)| n)
+            .collect();
+        let current = snap.get("current").ok_or(Unknown)?;
+        let one = std::slice::from_ref(current);
+        let mut rows: Vec<_> = current
+            .as_array()
+            .map_or(one, Vec::as_slice)
+            .iter()
+            .filter(|r| keys.iter().any(|k| r[k.as_str()] == *key))
+            .collect();
+        // Several offers can share a key. Prefer the one with the candidate's id.
+        if rows.len() > 1 {
+            let id = self.vars.get("candidate").and_then(|c| c.get("id"));
+            rows.retain(|r| id.is_some() && r.get("id") == id);
+        }
+        match rows.as_slice() {
+            [] => Err(Unknown),
+            [row, rest @ ..] if rest.iter().all(|r| r == row) => Ok((*row).clone()),
+            _ => Err(Conflicted),
+        }
+    }
     fn checks(&mut self, decision: &mut Decision, rules: &V) {
         for rule in arr(rules) {
             let f = finding(self.expr(&rule[1]));
@@ -348,6 +478,132 @@ fn operation_id(program: &V, snap: &V, p: &V) -> String {
         p
     ]))
 }
+/// What an approval covers. Full binding hashes the whole candidate. Once every
+/// approval on the action names its terms, only those terms are hashed, along
+/// with the parties and the keys that identify the operation. Requirements,
+/// budgets and authority are evaluated again for each decision in either case.
+fn covered(
+    ctx: &mut Context,
+    program: &V,
+    action: (&str, &V),
+    p: &V,
+) -> Option<Result<V, Finding>> {
+    let (id, action) = action;
+    let approvals = arr(&action["approval"]);
+    if approvals.is_empty() || approvals.iter().any(|a| a.get("mode").is_none()) {
+        return None;
+    }
+    // A versioned contract outlives unrelated edits to the module, but not a
+    // change to the action it authorizes or to the package it runs on.
+    let versioned = approvals.iter().all(|a| a["mode"] == "contract");
+    let scope = if versioned {
+        json!([program["packages"], id, digest(action)])
+    } else {
+        json!([digest(program)])
+    };
+    let mut terms = json!({});
+    for path in approvals.iter().flat_map(|a| arr(&a["bind"])) {
+        match ctx.expr(&json!(["?", "path", path])) {
+            Ok(v) => terms[s(path)] = v,
+            Err(f) => return Some(Err(f)),
+        }
+    }
+    let mut keys = vec![];
+    for claim in arr(&action["acquire"]) {
+        for arg in arr(&claim[3]) {
+            match ctx.expr(arg) {
+                Ok(v) => keys.push(v),
+                Err(f) => return Some(Err(f)),
+            }
+        }
+    }
+    let contracts: Vec<_> = approvals.iter().map(|a| &a["contract"]).collect();
+    let snap = ctx.snap;
+    Some(Ok(json!([
+        "material",
+        scope,
+        contracts,
+        terms,
+        keys,
+        p["operation"],
+        snap["tenant"],
+        snap["subject"]
+    ])))
+}
+/// Pick the first matching row of a decision table for one state.
+fn choose(r: &V) -> Res {
+    let program = &r["program"];
+    let exports = &r["exports"];
+    ensure(supported(program, exports), "BUNDLE_MISMATCH")?;
+    let id = s(&r["decision"]);
+    let d = &program["decls"][id];
+    ensure(d["kind"] == "decision", "NAME_UNKNOWN decision")?;
+    millis(&r["instant"]).map_err(|_| "INSTANT")?;
+    let mut ctx = Context {
+        snap: &V::Null,
+        decls: &program["decls"],
+        exports,
+        vars: json!({s(&d["input"][0]): r["input"]}),
+        items: vec![],
+        steps: 4096,
+        aborted: false,
+    };
+    let mut outcome = V::Null;
+    let mut rule = V::Null;
+    let mut found = V::Null;
+    for row in arr(&d["rules"]) {
+        match finding(ctx.expr(&row[1])) {
+            False => continue,
+            True => outcome = row[2].clone(),
+            // A later row must not win because an earlier one was unreadable.
+            f => {
+                found = json!(f);
+                outcome = d["waits"][0].clone();
+            }
+        }
+        rule = row[0].clone();
+        break;
+    }
+    if rule.is_null() {
+        match d["otherwise"].as_array() {
+            Some(row) => {
+                rule = row[0].clone();
+                outcome = row[1].clone();
+            }
+            None => found = json!(Error),
+        }
+    }
+    let mut expired = false;
+    if d["waits"].is_array() && outcome == d["waits"][0] {
+        match ctx.expr(&d["waits"][1]) {
+            Ok(until) if s(&r["instant"]) >= s(&until) => {
+                expired = true;
+                outcome = d["waits"][2].clone();
+            }
+            Ok(_) => (),
+            Err(f) => {
+                found = json!(f);
+                outcome = V::Null;
+            }
+        }
+    }
+    Ok(json!({"decision":id,"rule":rule,"outcome":outcome,"finding":found,"expired":expired}))
+}
+fn supported(program: &V, exports: &V) -> bool {
+    program["ir"] == "1.0"
+        && program["packages"][s(&exports["module"])] == digest(exports)
+        && arr(&program["features"]).iter().all(|f| {
+            matches!(
+                s(f),
+                "claims"
+                    | "graph"
+                    | "typedEvidence"
+                    | "expressions"
+                    | "approvalBinding"
+                    | "decisions"
+            )
+        })
+}
 fn decide(r: &V) -> Res {
     let program = &r["program"];
     let decls = &program["decls"];
@@ -370,15 +626,13 @@ fn decide(r: &V) -> Res {
         .iter()
         .find(|a| a["action"] == *action_id)
         .ok_or("NOT_ALLOWED")?;
-    ensure(
-        program["ir"] == "1.0" && program["packages"][s(&exports["module"])] == digest(exports),
-        "BUNDLE_MISMATCH",
-    )?;
+    ensure(supported(program, exports), "BUNDLE_MISMATCH")?;
     let mut ctx = Context {
         snap,
         decls,
         exports,
         vars: json!({"history":snap["history"],"subject":snap["subject"],"input":snap["request"],"context":{"tenant":snap["tenant"],"businessInstant":snap["instant"],"knowledgeCutoff":snap["cutoff"]}}),
+        items: vec![],
         steps: snap["stepLimit"].as_u64().unwrap_or(4096).min(4096) as usize,
         aborted: false,
     };
@@ -468,6 +722,7 @@ fn decide(r: &V) -> Res {
     }
     for candidate in arr(&snap["candidates"]) {
         ctx.vars[s(&allow["alias"])] = candidate.clone();
+        ctx.vars["candidate"] = candidate.clone();
         let mut test = Decision::default();
         ctx.checks(&mut test, &allow["require"]);
         if let Some(cap) = snap.get("spendCap")
@@ -513,15 +768,28 @@ fn decide(r: &V) -> Res {
         ctx.vars[s(&action["input"][0])] = p.clone();
         ctx.vars["candidate"] = p.clone();
         let operation = operation_id(program, snap, p);
-        fingerprint = digest(&json!([
-            digest(program),
-            operation,
-            p,
-            snap["principal"],
-            snap["epoch"],
-            snap["spendCap"],
-            snap["deadline"]
-        ]));
+        let limits = [
+            &snap["principal"],
+            &snap["epoch"],
+            &snap["spendCap"],
+            &snap["deadline"],
+        ];
+        fingerprint = match covered(&mut ctx, program, (action_id, action), p) {
+            None => digest(&json!([
+                digest(program),
+                operation,
+                p,
+                limits[0],
+                limits[1],
+                limits[2],
+                limits[3]
+            ])),
+            Some(Ok(terms)) => digest(&json!([terms, limits])),
+            Some(Err(f)) => {
+                dec.check(action_id, f, snap, &snap["evidence"]);
+                String::new()
+            }
+        };
         if r["op"] == "verify" {
             let (id, evidence) = obj(decls)
                 .iter()
@@ -673,6 +941,7 @@ pub fn run(r: &V) -> Res {
                 json!({"ids":matches,"verdict":if r["complete"]!=true{"BLOCKED"}else if matches.len()==1{"ALLOW"}else{"NEEDS_CLARIFICATION"}}),
             )
         }
+        "decide" => choose(r),
         "fact" => match fact(r) {
             Ok(v) => Ok(json!({"finding":if v==false{False}else{True},"value":v})),
             Err(f) => Ok(json!({"finding":f})),

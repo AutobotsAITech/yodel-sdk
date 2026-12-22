@@ -18,6 +18,51 @@ struct Env<'a> {
     subject: String,
     tracked: BTreeSet<String>,
     deps: Deps,
+    /// Record fields read by each rule, for checks against field descriptions.
+    reads: Vec<(String, String, String)>,
+    /// IR features beyond the original 1.0 set.
+    features: BTreeSet<&'static str>,
+    /// Described records, published beside the program rather than inside it.
+    fields: V,
+    checks: Vec<V>,
+    copied: usize,
+}
+/// Replace paths by root name. Names introduced inside `e` never clash with
+/// `map`, because the parser gives them spellings that source cannot use.
+fn substitute(e: &V, map: &BTreeMap<String, V>) -> V {
+    let Some(items) = e.as_array() else {
+        return e.clone();
+    };
+    match e.get(1).map_or("", s) {
+        "lit" => e.clone(),
+        "path" => {
+            let mut parts = s(&e[2]).split('.');
+            match map.get(parts.next().unwrap()) {
+                Some(v) => syntax::project(v.clone(), &parts.collect::<Vec<_>>()),
+                None => e.clone(),
+            }
+        }
+        _ => V::Array(items.iter().map(|x| substitute(x, map)).collect()),
+    }
+}
+/// Visit every expression node, including those inside match arms and arguments.
+fn visit<'a>(e: &'a V, f: &mut impl FnMut(&'a V)) {
+    if let Some(items) = e.as_array() {
+        if e.get(1).is_some_and(V::is_string) {
+            f(e);
+            if e[1] == "lit" {
+                return;
+            }
+        }
+        items.iter().for_each(|x| visit(x, f));
+    }
+}
+fn depth(v: &V) -> usize {
+    match v {
+        V::Array(a) => 1 + a.iter().map(depth).max().unwrap_or(0),
+        V::Object(o) => 1 + o.values().map(depth).max().unwrap_or(0),
+        _ => 0,
+    }
 }
 impl Env<'_> {
     fn local(&self, n: &str) -> String {
@@ -91,6 +136,11 @@ impl Env<'_> {
         Ok(())
     }
     fn path(&self, ctx: &Scope, n: &str) -> Result<String, String> {
+        self.steps(ctx, n).map(|(ty, _)| ty)
+    }
+    /// The type of a path and each record field it passes through.
+    fn steps(&self, ctx: &Scope, n: &str) -> Result<(String, Vec<(String, String)>), String> {
+        let mut steps = vec![];
         let mut fields = n.split('.');
         let root = fields.next().unwrap();
         let mut ty = ctx
@@ -98,6 +148,7 @@ impl Env<'_> {
             .ok_or_else(|| format!("NAME_UNKNOWN {root}"))?
             .clone();
         for f in fields {
+            steps.push((ty.clone(), f.to_owned()));
             ty = if ty == "Context" {
                 match f {
                     "tenant" => "Text",
@@ -114,9 +165,190 @@ impl Env<'_> {
                 )?
             }
         }
+        Ok((ty, steps))
+    }
+    fn read(&mut self, ctx: &Scope, n: &str, id: &str) -> Result<String, String> {
+        let (ty, steps) = self.steps(ctx, n)?;
+        for (record, field) in steps {
+            self.reads.push((record, field, id.to_owned()));
+        }
+        Ok(ty)
+    }
+    /// Resolve a constant to a literal, or leave the expression alone.
+    fn literal(&self, e: &V) -> V {
+        match (s(&e[1]), decision::known(e, self.ex)) {
+            ("const", Some(v)) => json!([e[0], "lit", v]),
+            _ => e.clone(),
+        }
+    }
+    fn spend(&mut self, e: &V) -> Result<(), String> {
+        self.copied += syntax::nodes(e);
+        ensure(self.copied <= syntax::EXPANSION, "EXPANSION_LIMIT")
+    }
+    fn local_kind(&self, n: &str) -> &str {
+        s(&self.decls[&self.local(n)]["kind"])
+    }
+    /// Predicates expand in place, so they may not call themselves.
+    fn check_cycles(&self) -> Result<(), String> {
+        fn walk(
+            env: &Env,
+            id: &str,
+            open: &mut Vec<String>,
+            done: &mut BTreeSet<String>,
+        ) -> Result<(), String> {
+            if done.contains(id) {
+                return Ok(());
+            }
+            ensure(
+                !open.iter().any(|x| x == id) && open.len() < 32,
+                &format!("PREDICATE_CYCLE {id}"),
+            )?;
+            open.push(id.to_owned());
+            let mut calls = vec![];
+            visit(&env.decls[id]["body"], &mut |e| {
+                if e[1] == "call" && matches!(env.local_kind(s(&e[2])), "predicate" | "function") {
+                    calls.push(env.local(s(&e[2])));
+                }
+            });
+            for c in calls {
+                walk(env, &c, open, done)?
+            }
+            open.pop();
+            done.insert(id.to_owned());
+            Ok(())
+        }
+        let mut done = BTreeSet::new();
+        for (id, d) in obj(self.decls) {
+            if matches!(s(&d["kind"]), "predicate" | "function") {
+                walk(self, id, &mut vec![], &mut done)?
+            }
+        }
+        Ok(())
+    }
+    /// Check arguments against the declared parameters, then expand the body.
+    fn inline(&mut self, e: &mut V, d: &V, ctx: &Scope, id: &str) -> Result<String, String> {
+        let params = arr(&d["params"]);
+        ensure(params.len() == arr(&e[3]).len(), "ARITY")?;
+        // Only what the expanded body reads counts as a dependency.
+        let before = (self.deps.clone(), self.reads.len());
+        let mut map = BTreeMap::new();
+        for (a, p) in arr(&e[3]).iter().zip(params) {
+            self.spend(a)?;
+            let want = self.typ(s(&p[1]), 0)?;
+            self.expr(&mut a.clone(), ctx, id, &want)?;
+            map.insert(s(&p[0]).to_owned(), a.clone());
+        }
+        self.deps = before.0;
+        self.reads.truncate(before.1);
+        let ret = self.typ(s(&d["returns"]), 0)?;
+        *e = substitute(&d["body"], &map);
+        self.spend(e)?;
+        self.expr(e, ctx, id, &ret)
+    }
+    fn match_expr(
+        &mut self,
+        e: &mut V,
+        ctx: &Scope,
+        id: &str,
+        expected: &str,
+    ) -> Result<String, String> {
+        self.features.insert("expressions");
+        let subject = self.expr(&mut e[2], ctx, id, "")?;
+        let mut left: BTreeSet<String> = match self.ex["enums"][&subject].as_array() {
+            Some(members) => members.iter().map(|m| m.to_string()).collect(),
+            None if subject == "Bool" => ["true", "false"].map(String::from).into(),
+            None => BTreeSet::new(),
+        };
+        let finite = !left.is_empty();
+        let mut seen = BTreeSet::new();
+        let mut ty = expected.to_owned();
+        for arm in e[3].as_array_mut().unwrap() {
+            for p in arm[0].as_array_mut().unwrap() {
+                self.expr(p, ctx, id, &subject)?;
+                let key = decision::known(p, self.ex).ok_or("PATTERN")?.to_string();
+                left.remove(&key);
+                ensure(
+                    seen.insert(key.clone()),
+                    &format!("MATCH_UNREACHABLE {key}"),
+                )?;
+            }
+            ty = self.expr(&mut arm[1], ctx, id, &ty)?;
+        }
+        if e[4].is_array() {
+            ensure(!finite || !left.is_empty(), "MATCH_UNREACHABLE otherwise")?;
+            self.expr(&mut e[4], ctx, id, &ty)?;
+        } else {
+            let names: Vec<_> = left.into_iter().collect();
+            ensure(finite, "MATCH_MISSING otherwise")?;
+            ensure(
+                names.is_empty(),
+                &format!("MATCH_MISSING {}", names.join(", ")),
+            )?;
+        }
+        Ok(ty)
+    }
+    fn collection(&mut self, e: &mut V, ctx: &Scope, id: &str) -> Result<String, String> {
+        self.features.insert("expressions");
+        let list = self.expr(&mut e[2], ctx, id, "")?;
+        let item = list
+            .strip_prefix("List<")
+            .and_then(|t| t.strip_suffix('>'))
+            .ok_or("LIST")?;
+        let var = format!(
+            "_item{}",
+            ctx.keys().filter(|k| k.starts_with("_item")).count()
+        );
+        let rename = BTreeMap::from([(s(&e[3]).to_owned(), json!(["?", "path", var]))]);
+        e[4] = substitute(&e[4], &rename);
+        let mut inner = ctx.clone();
+        inner.insert(var.clone(), item.to_owned());
+        e[3] = json!(var);
+        if e[1] == "sum" {
+            let ty = self.expr(&mut e[4], &inner, id, "")?;
+            ensure(arithmetic::additive(&ty), "SUM")?;
+            return Ok(ty);
+        }
+        self.expr(&mut e[4], &inner, id, "Bool")?;
+        Ok(if e[1] == "count" { "Int64" } else { "Bool" }.into())
+    }
+    /// Operations on values. Packages may define a function with the same name.
+    fn standard(&mut self, n: &str, e: &mut V, ctx: &Scope, id: &str) -> Result<String, String> {
+        self.features.insert("expressions");
+        e[2] = json!(format!("builtin.{n}"));
+        let args = e[3].as_array_mut().unwrap();
+        ensure(
+            args.len() == if matches!(n, "abs" | "size") { 1 } else { 2 },
+            "ARITY",
+        )?;
+        let ty = self.expr(&mut args[0], ctx, id, "")?;
+        if n == "size" {
+            ensure(ty.starts_with("List<"), "LIST")?;
+            return Ok("Int64".into());
+        }
+        if n == "round" {
+            ensure(matches!(ty.as_str(), "USD" | "Decimal"), "ROUND")?;
+            self.expr(&mut args[1], ctx, id, "Int64")?;
+            args[1] = self.literal(&args[1]);
+            ensure(
+                args[1][1] == "lit" && s(&args[1][2]).parse::<u8>().is_ok_and(|p| p <= 18),
+                "ROUND",
+            )?;
+        } else {
+            ensure(
+                arithmetic::additive(&ty) || n != "abs" && decision::ordered(&ty),
+                "ORDER",
+            )?;
+            if n != "abs" {
+                self.expr(&mut args[1], ctx, id, &ty)?;
+            }
+        }
         Ok(ty)
     }
     fn dep(&mut self, n: &str, id: &str, mode: &str) {
+        // A collection variable depends on its list, which is recorded separately.
+        if n.starts_with("_item") {
+            return;
+        }
         let src = if n == "subject" {
             self.subject.as_str()
         } else {
@@ -185,12 +417,24 @@ impl Env<'_> {
                     s(&e[0]).into()
                 }
             }
-            "path" => {
-                if ctx.contains_key(n.split('.').next().unwrap()) {
-                    let ty = self.path(ctx, &n)?;
+            // The parser emits `const` for free names inside a predicate, so a
+            // caller's alias can never stand in for them.
+            "path" | "const" => {
+                if op == "path" && ctx.contains_key(n.split('.').next().unwrap()) {
+                    let ty = self.read(ctx, &n, id)?;
                     self.dep(&n, id, "current");
                     ty
+                } else if self.local_kind(&n) == "const" {
+                    *e = self.decls[&self.local(&n)]["body"].clone();
+                    self.spend(e)?;
+                    self.expr(e, ctx, id, expected)?
                 } else {
+                    let member = format!("{expected}.{n}");
+                    let short = self.short(&n);
+                    // A bare member is enough where the enum is already known.
+                    let bare = self.ex["constants"].get(short).is_none()
+                        && arr(&self.ex["enums"][expected]).iter().any(|m| m == short);
+                    let n = if bare { member } else { n.clone() };
                     let short = self.short(&n);
                     let ty = if let Some((t, m)) = short.split_once('.') {
                         ensure(
@@ -210,6 +454,48 @@ impl Env<'_> {
                     e[2] = json!(self.foreign(&n));
                     ty
                 }
+            }
+            "field" => {
+                self.features.insert("expressions");
+                let field = s(&e[3]).to_owned();
+                let record = self.expr(&mut e[2], ctx, id, "")?;
+                let ty = self.ex["records"][&record][&field]
+                    .as_str()
+                    .ok_or_else(|| format!("FIELD {field}"))?;
+                let ty = self.typ(ty, 0)?;
+                let source = &self.decls[s(&e[2][2])];
+                if e[2][1] == "call" && source["kind"] == "fact" {
+                    // The lookup finds the row whose key equals the argument.
+                    let key = self.typ(s(&source["input"][1]), 0)?;
+                    let mut keyed = false;
+                    for t in obj(&self.ex["records"][&record]).values() {
+                        keyed |= self.typ(s(t), 0)? == key
+                    }
+                    ensure(keyed, "FACT_KEY")?;
+                }
+                self.reads.push((record, field, id.to_owned()));
+                ty
+            }
+            "match" => self.match_expr(e, ctx, id, expected)?,
+            "any" | "all" | "count" | "sum" => self.collection(e, ctx, id)?,
+            "+" | "-" | "*" => {
+                self.features.insert("expressions");
+                let left = self.expr(&mut e[2], ctx, id, "")?;
+                let right = self.expr(&mut e[3], ctx, id, "")?;
+                arithmetic::result(&op, &left, &right)
+                    .ok_or_else(|| format!("ARITHMETIC {left} {op} {right}"))?
+                    .into()
+            }
+            "call" if matches!(self.local_kind(&n), "predicate" | "function") => {
+                let d = &self.decls[&self.local(&n)];
+                self.inline(e, d, ctx, id)?
+            }
+            "call"
+                if matches!(n.as_str(), "min" | "max" | "abs" | "round" | "size")
+                    && self.local_kind(&n).is_empty()
+                    && self.ex["functions"].get(&n).is_none() =>
+            {
+                self.standard(&n, e, ctx, id)?
             }
             "call" => {
                 let local = self.local(&n);
@@ -394,6 +680,7 @@ impl Env<'_> {
                     _ => return Err("UNIT".into()),
                 };
                 self.expr(e, ctx, &format!("{id}.budget.{k}"), ty)?;
+                ensure(!s(&e[2]).starts_with('-'), "LIMIT")?;
             }
         }
         Ok(())
@@ -421,6 +708,35 @@ impl Env<'_> {
             }
         }
         match kind.as_str() {
+            "predicate" | "function" => {
+                let mut params = Scope::new();
+                for p in v["params"].as_array_mut().unwrap() {
+                    self.bind(p, &mut params)?
+                }
+                let ret = self.typ(s(&v["returns"]), 0)?;
+                self.isolated(&mut v["body"], &params, id, &ret)?;
+                return Ok(());
+            }
+            "const" => {
+                self.isolated(&mut v["body"], &Scope::new(), id, "")?;
+                let body = &v["body"];
+                let items = if body[1] == "list" {
+                    arr(&body[2])
+                } else {
+                    std::slice::from_ref(body)
+                };
+                ensure(
+                    items.iter().all(|x| x[1] == "lit" || x[1] == "const"),
+                    "CONST",
+                )?;
+                return Ok(());
+            }
+            "record" => return self.describe(id, v),
+            "contract" => {
+                self.terms(&v["bind"], s(&v["input"][0]), &ctx)?;
+                return set(&mut v["bind"]);
+            }
+            "decision" => return self.decision(id, v),
             "goal" => {
                 for a in v["apply"].as_array_mut().unwrap() {
                     let q = self.local(s(a));
@@ -507,13 +823,17 @@ impl Env<'_> {
                     set(&mut v["requires"])?;
                     set(&mut v["effect"])?;
                     validate_action(v)?;
+                    let input = v["input"].clone();
                     for (i, a) in v["approval"].as_array_mut().unwrap().iter_mut().enumerate() {
                         let rid = format!("{id}.approval.{}", i + 1);
                         a["role"] = json!(self.symbol(s(&a["role"]), "roles")?);
                         self.expr(&mut a["when"], &ctx, &rid, "Bool")?;
+                        self.expr(&mut a["expires"], &ctx, &rid, "Duration")?;
+                        a["expires"] = self.literal(&a["expires"]);
+                        self.binding(a, &input, &ctx)?;
                         set(&mut a["bind"])?;
                         for p in arr(&a["bind"]) {
-                            self.path(&ctx, s(p))?;
+                            self.read(&ctx, s(p), &format!("{rid}.bind"))?;
                             self.dep(s(p), &rid, "current")
                         }
                         self.dep("subject", &rid, "current");
@@ -534,6 +854,342 @@ impl Env<'_> {
             _ => return Err("DECLARATION".into()),
         }
         self.rules(v, &ctx, id)
+    }
+    /// Type check an expression that is not a rule, so it has no consumers.
+    fn isolated(&mut self, e: &mut V, ctx: &Scope, id: &str, ty: &str) -> Result<String, String> {
+        let before = (self.deps.clone(), self.reads.len());
+        let ty = self.expr(e, ctx, id, ty)?;
+        self.deps = before.0;
+        self.reads.truncate(before.1);
+        Ok(ty)
+    }
+    /// Every material term must be a field of the proposed action.
+    fn terms(&self, paths: &V, root: &str, ctx: &Scope) -> Result<(), String> {
+        for p in arr(paths) {
+            ensure(
+                s(p).starts_with(&format!("{root}.")),
+                &format!("APPROVAL_TERM {}", s(p)),
+            )?;
+            self.path(ctx, s(p))?;
+        }
+        Ok(())
+    }
+    fn binding(&mut self, a: &mut V, input: &V, ctx: &Scope) -> Result<(), String> {
+        let root = s(&input[0]);
+        match a.get("mode").map_or("", s) {
+            // Full binding is the default, so it needs no marker in the IR.
+            "all" => {
+                let ty = self.typ(s(&input[1]), 0)?;
+                let fields = obj(&self.ex["records"][&ty]).keys();
+                a["bind"] = fields.map(|f| json!(format!("{root}.{f}"))).collect();
+                a.as_object_mut().unwrap().remove("mode");
+                return Ok(());
+            }
+            "" => return Ok(()),
+            "contract" => {
+                let name = self.local(s(&a["contract"]));
+                let c = &self.decls[&name];
+                ensure(c["kind"] == "contract", "NAME_UNKNOWN contract")?;
+                ensure(
+                    self.typ(s(&c["input"][1]), 0)? == self.typ(s(&input[1]), 0)?,
+                    "CONTRACT_TYPE",
+                )?;
+                let own = format!("{}.", s(&c["input"][0]));
+                self.terms(
+                    &c["bind"],
+                    s(&c["input"][0]),
+                    &Scope::from([(s(&c["input"][0]).into(), self.typ(s(&c["input"][1]), 0)?)]),
+                )?;
+                a["bind"] = arr(&c["bind"])
+                    .iter()
+                    .map(|p| {
+                        json!(format!(
+                            "{root}.{}",
+                            s(p).strip_prefix(&own).unwrap_or_default()
+                        ))
+                    })
+                    .collect();
+                a["contract"] = json!([name, c["version"]]);
+            }
+            _ => (),
+        }
+        self.features.insert("approvalBinding");
+        self.terms(&a["bind"], root, ctx)
+    }
+    /// A module record restates an exported one exactly and says what it means.
+    fn describe(&mut self, id: &str, v: &mut V) -> Result<(), String> {
+        let name = id.rsplit('.').next().unwrap();
+        let exported = &self.ex["records"][name];
+        ensure(exported.is_object(), "TYPE_UNKNOWN")?;
+        let declared: BTreeSet<_> = obj(&v["fields"]).keys().collect();
+        ensure(
+            declared == obj(exported).keys().collect(),
+            "RECORD_MISMATCH",
+        )?;
+        for (n, f) in v["fields"].as_object_mut().unwrap() {
+            let ty = self.typ(s(&f["type"]), 0)?;
+            ensure(
+                ty == self.typ(s(&exported[n]), 0)?,
+                &format!("RECORD_MISMATCH {n}"),
+            )?;
+            f["type"] = json!(ty);
+            if let Some(x) = f.get("source").cloned() {
+                f["source"] = json!(self.symbol(s(&x), "issuers")?);
+            }
+            if let Some(x) = f.get("freshness") {
+                ensure(x[0] == "Duration", "DURATION")?;
+                f["freshness"] = x[2].clone();
+            }
+            for (key, words) in [
+                ("trust", "authoritative principal provider model"),
+                ("sensitivity", "public internal confidential restricted"),
+                ("uses", "policy approval ranking disclosure effect model"),
+            ] {
+                if let Some(x) = f.get_mut(key) {
+                    if key == "uses" {
+                        set(x)?
+                    }
+                    let one = std::slice::from_ref(&*x);
+                    ensure(
+                        x.as_array()
+                            .map_or(one, Vec::as_slice)
+                            .iter()
+                            .all(|w| words.split_whitespace().any(|k| w == k)),
+                        &format!("FIELD_ATTRIBUTE {n} {key}"),
+                    )?;
+                }
+            }
+            for key in ["example", "counterexample"] {
+                for x in f
+                    .get_mut(key)
+                    .and_then(V::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
+                    self.isolated(x, &Scope::new(), id, &ty)?;
+                    *x = decision::known(x, self.ex).ok_or("EXAMPLE")?;
+                }
+            }
+            if let Some(bad) = f.get("counterexample") {
+                ensure(
+                    !arr(bad)
+                        .iter()
+                        .any(|x| f.get("example").is_some_and(|e| arr(e).contains(x))),
+                    &format!("EXAMPLE {n}"),
+                )?
+            }
+        }
+        self.fields[name] = v["fields"].clone();
+        Ok(())
+    }
+    fn decision(&mut self, id: &str, v: &mut V) -> Result<(), String> {
+        self.features.insert("decisions");
+        let mut ctx = Scope::new();
+        self.bind(&mut v["input"], &mut ctx)?;
+        ensure(
+            self.ex["records"][s(&v["input"][1])].is_object(),
+            "TYPE_UNKNOWN",
+        )?;
+        for key in ["returns", "waits", "otherwise"] {
+            v[key] = v.get(key).cloned().unwrap_or(V::Null)
+        }
+        // The input is not tracked, so its fields are not program dependencies.
+        let deps = self.deps.clone();
+        let mut outcomes = BTreeSet::new();
+        for r in v["rules"].as_array_mut().unwrap() {
+            let rid = s(&r[0]).to_owned();
+            self.expr(&mut r[1], &ctx, &rid, "Bool")
+                .map_err(|e| format!("{e} {rid}"))?;
+            self.pure(&r[1]).map_err(|e| format!("{e} {rid}"))?;
+            outcomes.insert(s(&r[2]).to_owned());
+        }
+        if v["otherwise"].is_array() {
+            outcomes.insert(s(&v["otherwise"][1]).to_owned());
+        }
+        if v["waits"].is_array() {
+            self.expr(&mut v["waits"][1], &ctx, id, "Instant")?;
+            self.pure(&v["waits"][1])?;
+            ensure(v["waits"][0] != v["waits"][2], "DECISION_WAIT")?;
+            for i in [0, 2] {
+                outcomes.insert(s(&v["waits"][i]).to_owned());
+            }
+        }
+        self.deps = deps;
+        if v["returns"].is_string() {
+            let ty = self.typ(s(&v["returns"]), 0)?;
+            for o in &outcomes {
+                ensure(
+                    arr(&self.ex["enums"][&ty]).iter().any(|m| m == o),
+                    &format!("OUTCOME {o}"),
+                )?
+            }
+            v["returns"] = json!(ty);
+        }
+        v["outcomes"] = json!(outcomes);
+        self.checks.extend(decision::analyze(id, v, self.ex)?);
+        Ok(())
+    }
+    /// A decision sees only its input. Facts and evidence belong in that record.
+    fn pure(&self, e: &V) -> Result<(), String> {
+        let mut bad = None;
+        visit(e, &mut |x| {
+            let n = s(&x[2]);
+            let f = &self.ex["functions"][self.short(n)];
+            if x[1] == "call"
+                && !(matches!(
+                    n,
+                    "builtin.known"
+                        | "builtin.present"
+                        | "builtin.value"
+                        | "builtin.min"
+                        | "builtin.max"
+                        | "builtin.abs"
+                        | "builtin.round"
+                        | "builtin.size"
+                ) || f["behavior"]["all"].is_array() && arr(&f["dependencies"]).is_empty())
+            {
+                bad = Some(n)
+            }
+        });
+        bad.map_or(Ok(()), |n| Err(format!("DECISION_IMPURE {n}")))
+    }
+    /// Material terms must cover whatever defines the effect being approved.
+    fn check_material(&self, id: &str, action: &V, manifest: &V, decls: &V) -> Result<(), String> {
+        let root = s(&action["input"][0]);
+        let record = &self.ex["records"][s(&action["input"][1])];
+        let mut shared = BTreeSet::new();
+        let need = |out: &mut BTreeSet<String>, e: &V, from: &str| {
+            visit(e, &mut |x| {
+                if x[1] != "path" {
+                    return;
+                }
+                if let Some(rest) = s(&x[2]).strip_prefix(from)
+                    && (rest.is_empty() || rest.starts_with('.'))
+                {
+                    out.insert(format!("{root}{rest}"));
+                }
+            })
+        };
+        for rule in arr(&action["confirm"]) {
+            visit(&rule[1], &mut |x| {
+                let proof = &decls[s(&x[2])];
+                if x[1] == "call" && proof["kind"] == "evidence" {
+                    for r in arr(&proof["confirm"]) {
+                        need(&mut shared, &r[1], s(&proof["input"][0]))
+                    }
+                }
+            })
+        }
+        let sent = arr(&manifest["permittedFields"]).iter().map(s);
+        let totals = obj(&manifest["sums"]).keys().map(String::as_str);
+        let effects = obj(&self.fields[s(&action["input"][1])])
+            .iter()
+            .filter(|(_, f)| arr(&f["uses"]).iter().any(|u| u == "effect"))
+            .map(|(n, _)| n.as_str());
+        for f in sent.chain(totals).chain(effects) {
+            if record.get(f).is_some() {
+                shared.insert(format!("{root}.{f}"));
+            }
+        }
+        for (i, a) in arr(&action["approval"]).iter().enumerate() {
+            if a.get("mode").is_none() {
+                continue;
+            }
+            // An approval also covers whatever caused it to be requested.
+            let mut required = shared.clone();
+            need(&mut required, &a["when"], root);
+            for p in obj(decls).values().filter(|d| d["kind"] == "policy") {
+                for b in arr(&p["approval"]) {
+                    if b[0] == id && b[1] == a["role"] {
+                        need(&mut required, &b[2], "candidate")
+                    }
+                }
+            }
+            let missing: Vec<_> = required
+                .iter()
+                .filter(|n| {
+                    !arr(&a["bind"]).iter().map(s).any(|b| {
+                        n.strip_prefix(b)
+                            .is_some_and(|r| r.is_empty() || r.starts_with('.'))
+                    })
+                })
+                .cloned()
+                .collect();
+            ensure(
+                missing.is_empty(),
+                &format!(
+                    "APPROVAL_MATERIAL {id}.approval.{} omits {}",
+                    i + 1,
+                    missing.join(", ")
+                ),
+            )?;
+        }
+        Ok(())
+    }
+    /// Hold rules to what the field descriptions promise.
+    fn check_fields(&self, action: &V, manifest: &V) -> Result<(), String> {
+        let ty = s(&action["input"][1]);
+        for (n, f) in obj(&self.fields[ty]) {
+            let secret = matches!(s(&f["sensitivity"]), "confidential" | "restricted");
+            let uses = f.get("uses").map(arr);
+            let disclosable = uses.map_or(!secret, |u| u.iter().any(|x| x == "disclosure"));
+            ensure(
+                disclosable || !arr(&manifest["permittedFields"]).iter().any(|x| x == n),
+                &format!("FIELD_DISCLOSURE {ty}.{n}"),
+            )?;
+            let Some(limit) = f["freshness"].as_str() else {
+                continue;
+            };
+            let read = |(r, k, rule): &&(String, String, String)| {
+                r == ty && k == n && !rule.ends_with(".bind")
+            };
+            if !self.reads.iter().any(|x| read(&x)) {
+                continue;
+            }
+            let limit = limit.parse::<i64>().map_err(|_| "DURATION")?;
+            let fresh = arr(&action["require"])
+                .iter()
+                .any(|r| self.fresh_within(&r[1], limit));
+            ensure(fresh, &format!("FIELD_FRESHNESS {ty}.{n}"))?;
+        }
+        Ok(())
+    }
+    /// Does this requirement always demand an observation younger than `limit`?
+    fn fresh_within(&self, e: &V, limit: i64) -> bool {
+        match s(&e[1]) {
+            "and" => self.fresh_within(&e[2], limit) || self.fresh_within(&e[3], limit),
+            "call" => {
+                e[2] == "builtin.fresh"
+                    && decision::known(&e[3][1], self.ex)
+                        .is_some_and(|v| s(&v).parse::<i64>().is_ok_and(|v| v <= limit))
+            }
+            _ => false,
+        }
+    }
+    fn check_reads(&self) -> Result<(), String> {
+        for (record, field, rule) in &self.reads {
+            let f = &self.fields[record][field];
+            let part = |k: &str| rule.split('.').any(|p| p == k);
+            let (needed, bind) = if part("prefer") {
+                ("ranking", false)
+            } else if part("approval") {
+                ("approval", rule.ends_with(".bind"))
+            } else if part("acquire") {
+                continue;
+            } else {
+                ("policy", false)
+            };
+            ensure(
+                f.get("uses")
+                    .is_none_or(|u| arr(u).iter().any(|x| x == needed)),
+                &format!("FIELD_USE {record}.{field} {needed} {rule}"),
+            )?;
+            ensure(
+                f["trust"] != "model" || needed == "ranking" || bind,
+                &format!("FIELD_TRUST {record}.{field} {rule}"),
+            )?;
+        }
+        Ok(())
     }
 }
 fn validate_action(v: &V) -> Result<(), String> {
@@ -620,7 +1276,13 @@ pub fn compile(r: &V) -> Res {
         subject: String::new(),
         tracked: BTreeSet::new(),
         deps: Deps::new(),
+        reads: vec![],
+        features: BTreeSet::new(),
+        fields: json!({}),
+        checks: vec![],
+        copied: 0,
     };
+    env.check_cycles()?;
     let mut seen = BTreeSet::new();
     for name in obj(&ex["records"]).keys() {
         env.check_record(name, &mut BTreeSet::new(), &mut seen)?
@@ -697,6 +1359,15 @@ pub fn compile(r: &V) -> Res {
             checks.push(json!({"rule":id,"code":"PROVIDER_REQUIRED","result":"RUNTIME_CHECK","owner":"host","point":"activate"}))
         }
     }
+    // These have been expanded into the rules that use them, so rewriting a
+    // condition as a predicate leaves the program and its digest unchanged.
+    decls.as_object_mut().unwrap().retain(|_, v| {
+        !matches!(
+            s(&v["kind"]),
+            "predicate" | "function" | "const" | "record" | "contract"
+        )
+    });
+    env.check_reads()?;
     for (id, v) in obj(&decls) {
         if v["kind"] == "action" {
             let binding = &decls[env.local(&format!(
@@ -717,6 +1388,8 @@ pub fn compile(r: &V) -> Res {
                     }),
                 "CAPABILITY",
             )?;
+            env.check_material(id, v, manifest, &decls)?;
+            env.check_fields(v, manifest)?;
         }
     }
     ensure(!obj(&graphs).is_empty(), "GRAPH_MISSING")?;
@@ -724,10 +1397,16 @@ pub fn compile(r: &V) -> Res {
         graph::validate(g, ex, &decls)?
     }
     let deps:Vec<_>=env.deps.into_iter().filter(|(_,ids)|!ids.is_empty()).map(|((source,mode),consumers)|json!({"source":source,"mode":mode,"consumers":consumers})).collect();
-    let program = json!({"language":"1.0","ir":"1.0","minimum":"1.0","features":["claims","graph","typedEvidence"],"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});
-    Ok(
-        json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks}),
-    )
+    ensure(depth(&decls) <= 100, "NESTING")?;
+    let mut features = env.features;
+    features.extend(["claims", "graph", "typedEvidence"]);
+    checks.append(&mut env.checks);
+    let program = json!({"language":"1.0","ir":"1.0","minimum":"1.0","features":features,"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});
+    let mut bundle = json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks});
+    if !obj(&env.fields).is_empty() {
+        bundle["fields"] = env.fields;
+    }
+    Ok(bundle)
 }
 
 /// Data-only predicates. Each operand is a typed path rooted at arg0, arg1, ...

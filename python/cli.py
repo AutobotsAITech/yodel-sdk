@@ -6,11 +6,12 @@ import re
 from pathlib import Path
 import sys
 import subprocess
+from typing import Any
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yodel
-from yodel import Data, inquiry, vectors
+from yodel import Data, describe, inquiry, vectors
 from yodel.faults import CONTRACTS, run_contract
 from yodel.replay import RUNS, load, save, write
 from yodel.simulation import registry, simulate
@@ -58,7 +59,15 @@ def summary(record: Data, run: str, index: int | None = None) -> Data:
     )
 
 
-def execute(args: argparse.Namespace) -> Data:
+def strict(args: argparse.Namespace, bundle: Data) -> None:
+    warnings = [c for c in bundle["checks"] if c["result"] == "WARNING"]
+    if args.strict and warnings:
+        raise ValueError(
+            "\n".join(f"{c['code']} {c['rule']} {c['detail']}" for c in warnings)
+        )
+
+
+def execute(args: argparse.Namespace) -> Any:
     cmd = args.command
     from yodel import project
 
@@ -66,12 +75,24 @@ def execute(args: argparse.Namespace) -> Data:
         return project.init(args.name)
     if cmd == "generate":
         return project.generate(args.kind, args.name)
+    if cmd == "describe":
+        bundle = yodel.compile(args.package)
+        exports, _ = yodel.closure(yodel.directory(args.package))
+        return {
+            "docs": lambda: describe.documentation(bundle),
+            "completions": lambda: describe.completions(bundle, exports, args.prefix),
+            "cases": lambda: describe.cases(bundle, exports),
+            "model": lambda: {
+                r: describe.model_context(bundle, exports, r)
+                for r in ([args.record] if args.record else bundle.get("fields", {}))
+            },
+        }[args.format]()
     if cmd == "check" and not args.package and Path("yodel.toml").exists():
         root = project.project()
         if not (root / "module.yodel").exists():
             raise ValueError("INCOMPLETE project")
         exports, lock = yodel.closure(root)
-        return yodel.call(
+        bundle = yodel.call(
             "compile",
             module=project.tomllib.loads(yodel.read(root, "yodel.toml").decode())["id"],
             file="module.yodel",
@@ -79,10 +100,13 @@ def execute(args: argparse.Namespace) -> Data:
             exports=exports,
             lock=lock,
         )
+        strict(args, bundle)
+        return bundle
     if cmd == "check":
         result: Data = {}
         for name in [args.package] if args.package else [*DEFAULTS, "inquiry"]:
             bundle = yodel.compile(name)
+            strict(args, bundle)
             result[name] = (
                 bundle
                 if args.full
@@ -214,6 +238,14 @@ def main() -> None:
     p = sub.add_parser("check")
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
+    p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
+    p = sub.add_parser("describe")
+    p.add_argument("package")
+    p.add_argument(
+        "--format", choices=["docs", "completions", "cases", "model"], default="docs"
+    )
+    p.add_argument("--record")
+    p.add_argument("--prefix", default="")
     p = sub.add_parser("diff")
     p.add_argument("package")
     p.add_argument("source")
@@ -221,7 +253,12 @@ def main() -> None:
         sub.add_parser(cmd).add_argument("--run", required=True)
     args = parser.parse_args()
     try:
-        print(json.dumps(execute(args), sort_keys=False, indent=2, ensure_ascii=False))
+        result = execute(args)
+        print(
+            result
+            if isinstance(result, str)
+            else json.dumps(result, sort_keys=False, indent=2, ensure_ascii=False)
+        )
     except (
         AttributeError,
         IndexError,
