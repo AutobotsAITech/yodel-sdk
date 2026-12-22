@@ -16,6 +16,15 @@ def refreshes(result: Data) -> list[tuple[str, Any]]:
     ]
 
 
+def current(result: Data) -> bool:
+    """Whether the decision read facts and every one of them can be used.
+
+    A host that already holds an ALLOW can ask this again just before it sends.
+    """
+    found = result.get("facts", [])
+    return bool(found) and all(f["status"] == "CURRENT" for f in found)
+
+
 def span(ms: str) -> str:
     left, parts = int(ms), []
     for unit, size in [("d", 86400000), ("h", 3600000), ("m", 60000), ("s", 1000)]:

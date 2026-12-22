@@ -145,7 +145,7 @@ class Derived(unittest.TestCase):
         text = explain(plan)
         self.assertIn("Profile changed from version 1 to 2.", text)
         self.assertIn("Check itinerary: profile → note → itinerary", text)
-        self.assertIn("Keep best, fares", text)
+        self.assertTrue(text.endswith("Keep best, fares"), text)
 
     def test_consent_is_kept_for_the_same_terms_and_renewed_for_others(self):
         # The note changes and the fare doesn't, so the terms are the same.

@@ -217,6 +217,10 @@ class Graph:
         lists = dict(provides=list(provides), invalidates=list(invalidates))
         results[tag] = {k: v for k, v in dict(lists, means=means).items() if v}
 
+    def fact(self, field: str, name: str) -> None:
+        """Say that a field holds a looked-up fact. Name every one, or none."""
+        self.data.setdefault("facts", {})[identifier(field)] = identifier(name)
+
     def bound(self, key: str, n: int) -> None:
         if type(n) is not int or not 0 < n < 2**63 or key in self.data["bounds"]:
             raise ValueError("GRAPH_BOUND")

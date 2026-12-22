@@ -334,6 +334,10 @@ An approval is reused when the new proposal has the same `fingerprint`, which me
 the same terms. So a changed fact doesn't ask again by itself. The evaluator still
 refuses an approval that has expired, been used or been revoked.
 
+`yodel.flow.Flow` does this for a host. `commit` checks each step, records it and
+works out `changed` from what a refresh saw. `reuse` commits an earlier result again
+if it still holds.
+
 A `refresh` result has to carry `changed`, even if it is empty. If a fact behind the
 review changed, the transition check refuses the write. Once a request may have been
 sent, `plan` answers `RECONCILE` and redoes nothing.

@@ -177,8 +177,9 @@ def explain(plan: Data) -> str:
         return "\n".join([*lines, "The request is settled, so nothing runs again."])
     done = {"STALE": "Redo", "WAITING": "Check"}
     kept = []
+    new = {c["field"] for c in plan["changes"]}
     for field, r in plan["results"].items():
-        if field in plan["consent"]:
+        if field in plan["consent"] or field in new:
             continue
         if r["status"] == "VALID":
             kept.append(field)

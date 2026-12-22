@@ -11,7 +11,7 @@ import unittest
 
 import yodel as y
 from yodel import explorer, policy, project
-from test_graph import SHIPPED, edge, rename, template
+from test_graph import SHIPPED, edge, rename, taken, template
 
 
 def judged(name, change=lambda g, ex: None, source=lambda text: text, **options):
@@ -226,7 +226,7 @@ class Review(unittest.TestCase):
         report = judged("accounting.ap", source=steps("accounting", 6))
         row = next(r for r in rows(report, "budget") if "CreateDraftBill" in r["claim"])
         self.assertEqual(row["verdict"], "RUNTIME_CHECK")
-        path = [dict(tag=p.split(".")[1]) for p in row["example"]["path"]]
+        path = [taken(g, *p.split(".")) for p in row["example"]["path"]]
         self.assertEqual(len(path), 5)
         request = dict(path=path, patch=["packet", "index"])
         self.assertTrue(y.call("validatePath", graph=g, **request)["admitted"])
@@ -345,7 +345,7 @@ class Exploration(unittest.TestCase):
             for path, node, generation in level:
                 for tag in g["nodes"][node]["edges"]:
                     result = g["nodes"][node].get("results", {}).get(tag, {})
-                    step = dict(tag=tag, generation=generation, cursor=size)
+                    step = taken(g, node, tag, generation=generation, cursor=size)
                     try:
                         request = dict(
                             op="validatePath",
@@ -404,7 +404,9 @@ class Exploration(unittest.TestCase):
         for step in row["example"]["path"]:
             node, tag = step.split(".")
             generation += g["nodes"][node]["edges"][tag] == "wait"
-            path.append(dict(tag=tag, generation=generation, cursor=len(path) + 1))
+            path.append(
+                taken(g, node, tag, generation=generation, cursor=len(path) + 1)
+            )
 
         def commit(steps):
             return y.call(

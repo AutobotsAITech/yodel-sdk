@@ -81,7 +81,11 @@
   ],
   "python/yodel/facts.py": [
     null,
-    "ba4b486320ac1992b84a197e1257f0b45a33a4cd3b4cf5b8bdfeb5e96ac6e7b6"
+    "30aa544f75bcccae567089bd0efbcc5b9b3d9a5f36e334e893ebac56ba6fc3d9"
+  ],
+  "python/yodel/flow.py": [
+    null,
+    "78ecded86265ed5941a26f2f27991ae7dd33b3e3200c819948f41d8ba487e2a4"
   ],
   "python/yodel/inquiry.py": [
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
@@ -89,7 +93,7 @@
   ],
   "python/yodel/journal.py": [
     null,
-    "87a0c76779575670a061c5f3b3e4346e61bcc3e3b7c4c8c8d31d8f021a2c846e"
+    "32bb989ff28511f82a7ec17f0153bcb935d72f60f28dbc55cb5d2d7f7d0f3133"
   ],
   "python/yodel/policy.py": [
     null,
@@ -109,11 +113,11 @@
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "8ec79d163c8dcff9a9688939861f4bd1a8306cab2cb476c29dfbe25466514c94"
+    "3345e5c15b1bd3a63bc0a9885d06681ccea716e34df7439a3ae4c3cffb61d316"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
-    "fb70eac0410782aabbd373fe8dc95bc65fb4f875ea8708143f64e6b8a0659f33"
+    "8703b57660b769be4a88f6411e97c9868e727e838b7c98f4e6dcd3a1fd2d367d"
   ],
   "python/yodel/snapshot.py": [
     "3d678de372dd829957e493ebf8d8e39b7aa80587d2fa77f5c7cebaf2bebdd913",

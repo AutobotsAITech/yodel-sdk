@@ -6,6 +6,9 @@ from functools import lru_cache
 from typing import Any
 from psycopg.types.json import Jsonb
 import yodel as y
+from yodel.facts import current, explain
+from yodel.flow import Flow
+from yodel.journal import explain as explain_plan
 from yodel.snapshot import trusted_parameters
 from yodel.world import instant, usd
 from host import store
@@ -78,11 +81,8 @@ class Job:
         # The last model reply that passed its checks.
         self.artifact: Any = None
         self.state: y.Data = dict(
-            node="load",
-            path=[],
             revision=self.revision,
             packet=y.digest(packet),
-            generation=0,
             reads=0,
             turns=0,
             prompts=0,
@@ -96,6 +96,8 @@ class Job:
             cents=0,
             status="PENDING",
         )
+        # The flow keeps the node, path, generation and results in the state.
+        self.flow = Flow(self.graph, self.revision, self.state)
         try:
             self.restore(key, packet)
         except Exception:
@@ -112,6 +114,7 @@ class Job:
                 self.state = prior["state"]
                 require(self.state["packet"] == y.digest(packet), "ID_REUSE")
                 require(self.state["revision"] == self.revision, "MIGRATION_REQUIRED")
+                self.flow = Flow(self.graph, self.revision, self.state)
             else:
                 self.g.db.execute(
                     "INSERT INTO runs(id,principal,agent,manifest,state) VALUES(%s,'guest','agent1',%s,%s)",
@@ -145,25 +148,19 @@ class Job:
         tag: str,
         status: str = "PENDING",
         patch: y.Data | None = None,
+        *,
+        seen: y.Data | None = None,
         **wake: int,
     ) -> None:
-        """Commit one result. `patch` holds the state this result establishes."""
+        """Commit one result. `patch` holds the state this result establishes, and
+        `seen` what a refresh looked up."""
         s = self.state
         node = s["node"]
-        target = self.graph["nodes"][node]["edges"][tag]
-        step = dict(tag=tag, **wake)
-        result = y.call(
-            "validatePath",
-            graph=self.graph,
-            path=s["path"] + [step],
-            patch=sorted(k for k, v in (patch or {}).items() if v is not None),
+        fingerprint = self.plan["fingerprint"] if node == "approve" else None
+        target = self.flow.commit(
+            tag, patch, seen=seen, fingerprint=fingerprint, **wake
         )
-        require(result["node"] == target, "HANDOFF")
-        require(len(s["path"]) < int(self.graph["bounds"]["steps"]), "STEP_LIMIT")
-        if target == "wait":
-            s["generation"] += 1
-        s["path"].append(step)
-        s.update(node=target, status=status)
+        s.update(status=status)
         seq = len(s["path"])
         with store.transaction(self.g.db):
             updated = self.g.db.execute(
@@ -208,6 +205,22 @@ class Job:
         for record in index["records"]:
             record["voided"] = record["operation"] in packet["voided"]
         return packet, index
+
+    def content(self, packet: y.Data, index: y.Data) -> y.Data:
+        """The facts as looked up, without when. Seeing them again is no change."""
+        return dict(
+            packet={k: packet[k] for k in ("data", "attestation")},
+            index={k: index[k] for k in ("complete", "records")},
+        )
+
+    def judge(self, now: int) -> y.Data:
+        """Ask the policy about the facts last looked up, as of now."""
+        s = self.state
+        facts = self.snap["facts"]
+        facts["Packet"]["observed"] = instant(s["packetAt"])
+        facts["LedgerState"]["observed"] = instant(s["indexAt"])
+        self.snap.update(instant=instant(now), cutoff=instant(now))
+        return evaluate(self.snap)
 
     def turn(self, node: str) -> str:
         h = bundle()[1]["harnesses"][self.graph["nodes"][node]["harness"]]
@@ -306,7 +319,7 @@ class Job:
                     self.edge("invalid", "INVALID")
                     return
                 s.update(reason=reason, prior=self.existing(index))
-                self.edge("ok", patch=dict(packet=packet, index=index))
+                self.edge("ok", patch=self.content(packet, index))
         if s["node"] == "extract":
             result = self.turn("extract")
             if result == "Clarify":
@@ -475,11 +488,15 @@ class Job:
             self.edge("blocked", "BLOCKED")
             return
         packet, index = self.read()
-        if packet["data"] != self.p or packet["attestation"] != product(self.p):
-            self.edge("blocked", "STALE")
+        seen = self.content(packet, index)
+        if "packet" in self.flow.journal.changed(seen):
+            # The gateway holds an operation for the old terms, so this run ends. A
+            # new one starts from the new packet.
+            s["why"] = explain_plan(self.flow.plan(seen))
+            self.edge("blocked", "STALE", seen=seen)
             return
         if self.existing(index) != "VACANT":
-            self.edge("conflict", "CONFLICT")
+            self.edge("conflict", "CONFLICT", seen=seen)
             return
         if self.plan["approvalRequired"]:
             self.snap["approvals"] = [
@@ -492,10 +509,7 @@ class Job:
                     used=False,
                 )
             ]
-        # The policy sets how old each source may be.
-        facts = self.snap["facts"]
-        facts["Packet"]["observed"] = instant(packet["observed"])
-        facts["LedgerState"]["observed"] = instant(packet["indexObserved"])
+        s.update(packetAt=packet["observed"], indexAt=packet["indexObserved"])
         self.snap["usage"].update(
             {
                 k: str(s[k])
@@ -505,10 +519,12 @@ class Job:
             interruptions=str(s["prompts"]),
             inferenceCost=usd(s["cents"]),
         )
-        self.snap.update(instant=instant(now), cutoff=instant(now))
-        decision = evaluate(self.snap)["decision"]
-        if {code for _, code in decision["reasons"]} & {"STALE", "UNKNOWN"}:
-            self.edge("blocked", "STALE")
+        # The policy sets how old each source may be.
+        found = self.judge(now)
+        decision = found["decision"]
+        if not current(found):
+            s["why"] = explain(found)
+            self.edge("blocked", "STALE", seen=seen)
             return
         require(decision["verdict"] == "ALLOW", "REFRESH")
         result = self.g.enforce(
@@ -517,20 +533,20 @@ class Job:
             now,
         )
         if result.get("phase") != "RESERVED":
-            self.edge("blocked", "BLOCKED")
+            self.edge("blocked", "BLOCKED", seen=seen)
             return
-        s.update(packetAt=packet["observed"], indexAt=packet["indexObserved"])
         s["holds"] = 1
         self.edge(
             "draft" if self.candidate["kind"] == "DRAFT" else "exception",
-            patch=dict(packet=packet, index=index),
+            seen=seen,
         )
 
     def send(self, now: int = 3) -> None:
         s = self.state
         if s["node"] not in {"draft", "file"}:
             return
-        if not (0 <= now - s["packetAt"] < 300 and 0 <= now - s["indexAt"] < 60):
+        if not current(found := self.judge(now)):
+            s["why"] = explain(found)
             result = self.g.invalidate(self.actor, self.op, now)
             require(result.get("phase") == "RELEASED", "STALE")
         else:

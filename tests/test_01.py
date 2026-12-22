@@ -191,7 +191,11 @@ class Compiler(unittest.TestCase):
             return y.call(
                 "validatePath",
                 graph=graph,
-                path=[dict(tag=t, generation=1, cursor=1) for t in tags.split()],
+                path=[
+                    dict(tag=t, generation=1, cursor=1)
+                    | (dict(changed=[]) if t == "draft" else {})
+                    for t in tags.split()
+                ],
                 patch=["packet", "index"],
             )
 

@@ -28,10 +28,16 @@ class Graph:
             raise ValueError("UNDECLARED_TOOL")
 
     def transition(
-        self, tag: str, expected: int, wake: Data | None = None, **patch: Any
+        self,
+        tag: str,
+        expected: int,
+        wake: Data | None = None,
+        changed: list[str] | None = None,
+        **patch: Any,
     ) -> None:
         """Commit one result. `wake` holds the generation of the wait that ended,
-        and a newer cursor for a probe. It isn't workflow state.
+        and a newer cursor for a probe. `changed` lists the facts that a refresh
+        found to be different. Neither is workflow state.
         """
         n = self.template["nodes"][self.node]
         allowed = self.ex["harnesses"][n["harness"]]["writes"]
@@ -44,6 +50,8 @@ class Graph:
             raise ValueError("HANDOFF")
         given = {k: v for k, v in patch.items() if v is not None}
         step = dict(wake or {}, tag=tag)
+        if changed is not None:
+            step["changed"] = changed
         try:
             state = call(
                 "validatePath",
