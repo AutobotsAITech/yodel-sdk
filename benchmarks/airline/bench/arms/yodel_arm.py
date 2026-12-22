@@ -204,6 +204,8 @@ class YodelArm:
                     fee=str(item.get("fee", 0)),
                     destination=item.get("destination", r["destination"]),
                     arrival=str(item.get("arrival", 0)),
+                    # Flights in order. The offer id alone does not fix them.
+                    route=">".join(item.get("legs", [])),
                     direct=len(item.get("legs", [])) <= 1,
                     proposed=kind == "book"
                     and item.get("id") == state["proposal"].get("choice"),

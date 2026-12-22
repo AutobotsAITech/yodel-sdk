@@ -43,6 +43,7 @@ def contract():
             available="Int64",
             arrival="Int64",
             destination="Text",
+            route="Text",
             permitted="Bool",
             revision="Int64",
             direct="Bool",

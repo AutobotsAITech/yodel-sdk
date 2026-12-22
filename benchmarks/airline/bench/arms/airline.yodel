@@ -62,12 +62,15 @@ action Dispatch for p: Offer observes e: Record {
     authority Execute
     require fresh(Current(p.intent), 10m)
     approval Customer when p.fee > $0 {
-        bind p.id bind p.version bind p.party bind p.kind bind p.fee
-        bind p.credit bind p.destination bind p.arrival
+        // Seats left may change without asking the customer again.
+        bind material {
+            p.id p.version p.party p.kind p.fee
+            p.credit p.destination p.arrival p.route
+        }
         expires 30m uses 1
     }
     approval Supervisor when p.credit > $1000 and p.revision >= 2 {
-        bind p.id bind p.version bind p.party bind p.kind bind p.credit
+        bind material { p.id p.version p.party p.kind p.credit p.revision }
         expires 30m uses 1
     }
     acquire Unique(p.intent)

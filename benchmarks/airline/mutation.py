@@ -86,6 +86,13 @@ def policy_mutants(source):
         for m in re.finditer(r"bind (p\.\w+)", line):
             new = line[: m.start()] + line[m.end() :]
             emit(f"L{i + 1} drop `bind {m.group(1)}`", lines[:i] + [new] + lines[i + 1 :])
+        # Terms inside `bind material { ... }`, which may span lines.
+        opened = "\n".join(lines[: i + 1]).rfind("bind material {")
+        if opened >= 0 and "}" not in "\n".join(lines[:i])[opened:]:
+            start = line.find("{") + 1
+            for m in re.finditer(r"p\.\w+", line[start:]):
+                new = line[: start + m.start()] + line[start + m.end() :]
+                emit(f"L{i + 1} drop material `{m.group()}`", lines[:i] + [new] + lines[i + 1 :])
         for m in re.finditer(r"requires (\w+)", line):
             new = line[: m.start()] + line[m.end() :]
             emit(f"L{i + 1} drop `requires {m.group(1)}`", lines[:i] + [new] + lines[i + 1 :])
