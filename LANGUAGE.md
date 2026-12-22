@@ -312,7 +312,8 @@ A graph can say which fields hold looked-up facts:
 
 Everything else is worked out from those through `requires` and `provides`, so the
 compiler makes sure it can be traced. A step with a tool provides facts only, a step
-without one provides none, and nothing is worked out from itself.
+without one provides none, and nothing is worked out from itself. A `refresh` result
+that leads to a write has to provide at least one fact.
 
 `yodel.journal.Journal` keeps each result with the digests of what its step read.
 
@@ -335,7 +336,9 @@ refuses an approval that has expired, been used or been revoked.
 
 `yodel.flow.Flow` does this for a host. `commit` checks each step, records it and
 works out `changed` from what a refresh saw. `reuse` commits an earlier result again
-if it still holds.
+if it still holds. A result that the step's edge `invalidates` doesn't, nor does
+anything worked out from it. A run saved by another program or graph is refused with
+`MIGRATION_REQUIRED`.
 
 A `refresh` result has to carry `changed`, even if it is empty. If a fact behind the
 review changed, the transition check refuses the write. Once a request may have been

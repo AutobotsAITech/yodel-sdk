@@ -62,7 +62,8 @@ class Journal:
         provides = n.get("results", {}).get(tag, {}).get("provides", [])
         if lost := [f for f in provides if patch.get(f) is None]:
             raise ValueError(f"PROVIDES {node}.{tag} {', '.join(lost)} was not set")
-        read = self.inputs(node)
+        # An early exit may come before everything the node needs is there.
+        read = self.inputs(node) if provides else {}
         self.forget(
             f for f, e in self.fields.items() if e["node"] == node and f not in provides
         )

@@ -81,6 +81,43 @@ class Flows(unittest.TestCase):
             run.flow.commit("same")
         self.assertEqual(run.flow.state, before)
 
+    def test_an_approval_stands_only_for_the_terms_it_was_given_for(self):
+        run = Booking()
+        run.go()
+        signed = copy.deepcopy(run.flow.journal.fields["consent"])
+        run.world = dict(run.world, fares=[*FARES, dict(id="C", price="900")])
+        run.refresh()
+        run.go(until="ask")
+        before = copy.deepcopy(run.flow.state)
+        for other in ("other", None):
+            with self.subTest(fingerprint=other):
+                self.assertFalse(run.flow.reuse(fingerprint=other))
+                self.assertEqual(run.flow.state, before)
+        self.assertTrue(run.flow.reuse(fingerprint=run.terms()))
+        kept = run.flow.journal.fields["consent"]
+        for part in ("value", "fingerprint"):
+            self.assertEqual(kept[part], signed[part])
+
+    def test_a_run_of_another_program_or_graph_is_refused(self):
+        run = Booking()
+        run.go()
+        run.refresh()
+        self.assertEqual(run.flow.role, "effect")
+        other = trip()
+        other["bounds"]["replans"] = "2"
+        lost = {k: v for k, v in run.flow.state.items() if k != "journal"}
+        for graph, program, state in [
+            (trip(), "other", run.flow.state),
+            (other, "program", run.flow.state),
+            (trip(), "program", lost),
+        ]:
+            with self.subTest(program=program):
+                before = copy.deepcopy(state)
+                with self.assertRaisesRegex(ValueError, "MIGRATION_REQUIRED"):
+                    Flow(graph, program, state)
+                self.assertEqual(state, before)
+        self.assertEqual(Flow(trip(), "program", dict(mine=1)).node, "look")
+
     def test_every_purchase_package_keeps_an_approval_for_the_same_terms(self):
         for name, case in [
             ("shopping", "BUY01"),
@@ -137,7 +174,80 @@ class Flows(unittest.TestCase):
         self.assertTrue(buy(dict(offer, version="2")))
 
 
+PACKET, INDEX = dict(number="7"), dict(complete=True, records=[])
+FOUND = dict(packet=PACKET, index=INDEX)
+
+
 class Accounting(unittest.TestCase):
+    def flow(self, change=lambda g: None):
+        """A run that has been extracted, matched and reviewed, before its answer."""
+
+        def both(g, ex):
+            g["bounds"]["replans"] = 2
+            change(g)
+
+        built = compiled("accounting.ap", both)
+        (graph,) = built["semantic"]["graphs"].values()
+        flow = Flow(graph, built["semanticDigest"])
+        flow.commit("ok", FOUND)
+        flow.commit("extracted", dict(extraction=dict(total="10")))
+        flow.commit("vacantMatch", dict(disposition=dict(amount="10")))
+        return flow
+
+    def test_a_write_needs_a_refresh_that_looked(self):
+        def silent(g):
+            g["nodes"]["refresh"]["results"]["draft"] = {}
+
+        with self.assertRaisesRegex(ValueError, "UNTRACKED refresh.draft"):
+            self.flow(silent)
+        # A graph nobody compiled gets the same answer from the host loop.
+        g = accounting()
+        silent(g)
+        for graph in (g, accounting()):
+            for tag, node in [("draft", "draft"), ("blocked", "stop")]:
+                with self.subTest(tag=tag):
+                    flow = Flow(graph, "program")
+                    flow.commit("ok", FOUND)
+                    flow.commit("extracted", dict(extraction="x"))
+                    flow.commit("vacantMatch", dict(disposition="d"))
+                    flow.commit("ready", dict(review="r"))
+                    if node == "draft":
+                        before = copy.deepcopy(flow.state)
+                        for seen in (None, {}):
+                            with self.assertRaisesRegex(ValueError, "SEEN"):
+                                flow.commit(tag, seen=seen)
+                        self.assertEqual(flow.state, before)
+                        flow.commit(tag, seen=FOUND)
+                    else:
+                        flow.commit(tag)
+                    self.assertEqual(flow.node, node)
+
+    def test_a_result_the_graph_only_routes_replaces_the_earlier_one(self):
+        flow = self.flow()
+        flow.commit("changed")
+        flow.commit("ok", FOUND)
+        self.assertNotIn("ambiguous", flow.graph["nodes"]["extract"].get("results", {}))
+        flow.commit("ambiguous")
+        self.assertEqual(set(flow.journal.fields), {"packet", "index"})
+        flow.commit("resolved")
+        flow.commit("ok", FOUND)
+        self.assertFalse(flow.reuse())
+        self.assertEqual(flow.node, "extract")
+
+    def test_what_an_edge_invalidates_is_worked_out_again(self):
+        def drop(g):
+            result = g["nodes"]["review"]["results"]["changed"]
+            result["invalidates"] = ["extraction"]
+
+        for change, kept in [(drop, False), (lambda g: None, True)]:
+            with self.subTest(kept=kept):
+                flow = self.flow(change)
+                flow.commit("changed")
+                self.assertEqual("disposition" in flow.journal.fields, kept)
+                flow.commit("ok", FOUND)
+                self.assertEqual(flow.reuse(), kept)
+                self.assertEqual(flow.node, "match" if kept else "extract")
+
     def test_a_new_ledger_view_does_not_pay_for_extraction_again(self):
         flow = Flow(accounting(), "program")
         packet, index = dict(number="7"), dict(complete=True, records=[])
