@@ -22,6 +22,7 @@ from yodel import inquiry
 from yodel.world import reference,instant
 from yodel.simulation import simulate
 from yodel.replay import seal,replay
+from yodel.vectors import run
 from pathlib import Path
 
 path=Path(sys.argv[1])
@@ -30,18 +31,16 @@ if not path.exists():
     runs.extend(inquiry.run(stage) for stage in ["resolved","verified"])
     ref=reference("Line","L1","lab_0")
     credit=dict(line=ref,amount="80",operation="one")
+    usage=dict(elapsedSeconds="0",steps="0",reads="0",writes="0",interruptions="0")
     snap=dict(tenant="lab_0",subject=ref,request=dict(subject=ref),epoch="1",principal="guest",
-        instant=instant(0),cutoff=instant(0),observed=instant(0),deadline=instant(3600),
-        history=dict(clear=True,complete=True,verified=False),trusted=True,evidence=[],candidates=[credit],current=[credit])
-    if sys.argv[3]=="1.0":
-        from yodel.vectors import run
-        runs.extend(run(name) for name in ("AP03","AP05","AP12"))
+        instant=instant(0),cutoff=instant(0),deadline=instant(3600),usage=usage,
+        history=dict(clear=True,complete=True,verified=False),trusted=True,evidence=[],candidates=[credit],
+        facts=dict(Current=dict(issuer="refund.core.Catalog",observed=instant(0),rows=[credit])))
+    runs.extend(run(name) for name in ("AP03","AP05","AP12"))
     path.write_bytes(y.canonical(dict(runs=list(map(seal,runs)),refund=snap)))
 data=y.decode(path.read_bytes())
-out=dict(bundles={k:y.compile(k)["semanticDigest"] for k in ["inquiry","refund","shopping","dinner","returns"]},
+out=dict(bundles={k:y.compile(k)["semanticDigest"] for k in ["inquiry","refund","shopping","dinner","returns","accounting.ap"]},
     records=[y.digest(replay(r)) for r in data["runs"]],refund=y.evaluate("refund",data["refund"])["decision"])
-if sys.argv[3]=="1.0":
-    out["bundles"]["accounting.ap"]=y.compile("accounting.ap")["semanticDigest"]
 print(y.canonical(out).decode())
 """
 
@@ -74,7 +73,6 @@ def compatibility(root, seed, prior=PRIOR):
                             READER,
                             path,
                             str(seed),
-                            "0.9" if prior == PRIOR else "1.0",
                         ],
                         cwd=folder,
                         env={"PATH": os.environ["PATH"]},

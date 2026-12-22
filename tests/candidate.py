@@ -17,7 +17,8 @@ from packaged import schedules
 OFFLINE = "playground-offline"
 DURABLE = "playground-durable"
 PROVIDER = "provider-sandbox"
-PRIOR = "3dc103ba4b66432b7ccf507a5fa7e4766b73fe81"
+# First build of language 2.0. Records from 1.x are not supported.
+PRIOR = "42e769d6bd3bd5cb4e44f047b4bd10474faf85b3"
 REAL = {
     "T1": ["withdraw", "rotate", "no-guard"],
     "T2": ["late", "restart", "expired", "exhausted"],
