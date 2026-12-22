@@ -128,23 +128,21 @@ impl Env<'_> {
     fn short<'a>(&self, n: &'a str) -> &'a str {
         n.strip_prefix(&format!("{}.", self.pkg)).unwrap_or(n)
     }
-    fn typ(&self, t: &str, d: u8) -> Result<String, String> {
-        ensure(d < 24, "TYPE_CYCLE")?;
-        let n = self.short(t);
+    fn typ(&self, t: &str) -> Result<String, String> {
+        let n = types::resolve(t, self.ex, 0)?;
+        self.known(&n)?;
+        Ok(n)
+    }
+    fn known(&self, n: &str) -> Result<(), String> {
         if let Some((base, arg)) = n.strip_suffix('>').and_then(|x| x.split_once('<')) {
             if base == "EntityRef" {
-                ensure(arr(&self.ex["entities"]).iter().any(|x| x == arg), "ENTITY")?;
-                return Ok(n.to_owned());
+                return ensure(arr(&self.ex["entities"]).iter().any(|x| x == arg), "ENTITY");
             }
-            let arg = self.typ(arg, d + 1)?;
-            ensure(
+            self.known(arg)?;
+            return ensure(
                 base == "List" || base == "Optional" && !arg.starts_with("Optional<"),
                 "GENERIC",
-            )?;
-            return Ok(format!("{base}<{arg}>"));
-        }
-        if let Some(a) = self.ex["aliases"][n].as_str() {
-            return self.typ(a, d + 1);
+            );
         }
         ensure(
             types::primitive(n)
@@ -152,8 +150,7 @@ impl Env<'_> {
                 || self.ex["records"][n].is_object()
                 || self.ex["enums"][n].is_array(),
             "TYPE_UNKNOWN",
-        )?;
-        Ok(n.to_owned())
+        )
     }
     fn check_record(
         &self,
@@ -169,7 +166,7 @@ impl Env<'_> {
             "TYPE_CYCLE",
         )?;
         for t in obj(&self.ex["records"][n]).values() {
-            let ty = self.typ(s(t), 0)?;
+            let ty = self.typ(s(t))?;
             let inner = ty.trim_end_matches('>').rsplit('<').next().unwrap();
             if self.ex["records"][inner].is_object() {
                 self.check_record(inner, visiting, seen)?
@@ -187,7 +184,7 @@ impl Env<'_> {
             let mut next = vec![];
             for (prefix, record) in &level {
                 for (n, t) in obj(&self.ex["records"][record]) {
-                    let ty = self.typ(s(t), 0)?;
+                    let ty = self.typ(s(t))?;
                     let path = format!("{prefix}{n}");
                     if ty == key {
                         found.push(path)
@@ -229,7 +226,6 @@ impl Env<'_> {
                     self.ex["records"][&ty][f]
                         .as_str()
                         .ok_or_else(|| format!("FIELD {f} of {ty}"))?,
-                    0,
                 )?
             }
         }
@@ -302,13 +298,13 @@ impl Env<'_> {
         let mut map = BTreeMap::new();
         for (a, p) in arr(&e[3]).iter().zip(params) {
             self.spend(a)?;
-            let want = self.typ(s(&p[1]), 0)?;
+            let want = self.typ(s(&p[1]))?;
             self.expr(&mut a.clone(), ctx, id, &want)?;
             map.insert(s(&p[0]).to_owned(), a.clone());
         }
         self.deps = before.0;
         self.reads.truncate(before.1);
-        let ret = self.typ(s(&d["returns"]), 0)?;
+        let ret = self.typ(s(&d["returns"]))?;
         *e = substitute(&d["body"], &map);
         self.spend(e)?;
         self.expr(e, ctx, id, &ret)
@@ -452,11 +448,11 @@ impl Env<'_> {
         let name = self.local(n);
         let d = &self.decls[&name];
         if d["kind"] == "action" {
-            return Ok((name, self.typ(s(&d["input"][1]), 0)?));
+            return Ok((name, self.typ(s(&d["input"][1]))?));
         }
         let a = &self.ex["readActions"][self.short(n)];
         if a.is_object() {
-            return Ok((self.foreign(n), self.typ(s(&a["input"]), 0)?));
+            return Ok((self.foreign(n), self.typ(s(&a["input"]))?));
         }
         ensure(
             excluded && arr(&self.ex["excluded"]).iter().any(|x| x == self.short(n)),
@@ -515,7 +511,6 @@ impl Env<'_> {
                             self.ex["constants"][short][0]
                                 .as_str()
                                 .ok_or_else(|| format!("NAME_UNKNOWN {n}"))?,
-                            0,
                         )?
                     };
                     e[1] = json!("const");
@@ -530,7 +525,7 @@ impl Env<'_> {
                 let ty = self.ex["records"][&record][&field]
                     .as_str()
                     .ok_or_else(|| format!("FIELD {field} of {record}"))?;
-                let ty = self.typ(ty, 0)?;
+                let ty = self.typ(ty)?;
                 self.reads.push((record, field, id.to_owned()));
                 ty
             }
@@ -565,7 +560,7 @@ impl Env<'_> {
                     "fact" => {
                         sig.push(s(&d["input"][1]));
                         self.dep(&self.foreign(s(&d["from"])), id, "continuous");
-                        self.typ(s(&d["returns"]), 0)?
+                        self.typ(s(&d["returns"]))?
                     }
                     "evidence" => {
                         sig.extend([s(&d["input"][1]), s(&d["observes"][1])]);
@@ -634,7 +629,7 @@ impl Env<'_> {
                             self.dep(p, id, mode)
                         }
                         sig.extend(arr(&f["args"]).iter().map(s));
-                        self.typ(s(&f["returns"]), 0)?
+                        self.typ(s(&f["returns"]))?
                     }
                 };
                 ensure(sig.len() == arr(&e[3]).len(), "ARITY")?;
@@ -642,7 +637,7 @@ impl Env<'_> {
                     let want = if t.is_empty() {
                         String::new()
                     } else {
-                        self.typ(t, 0)?
+                        self.typ(t)?
                     };
                     let got = self.expr(a, ctx, id, &want)?;
                     if matches!(n.as_str(), "present" | "value") {
@@ -741,14 +736,7 @@ impl Env<'_> {
         }
         if let Some(b) = v.get_mut("budget").and_then(V::as_object_mut) {
             for (k, e) in b {
-                let ty = match k.as_str() {
-                    "inferenceCost" | "spend" | "liability" => "USD",
-                    "elapsedSeconds" | "reads" | "writes" | "disclosures" | "contacts"
-                    | "interruptions" | "tokens" | "steps" | "replans" | "noProgressSteps"
-                    | "retries" | "lookups" | "refreshes" | "candidateChecks" | "updates"
-                    | "clarifications" | "activeSeconds" => "Int64",
-                    _ => return Err(format!("UNIT {k} is not a budget")),
-                };
+                let ty = types::meter(k).ok_or_else(|| format!("UNIT {k} is not a budget"))?;
                 let rule = format!("{id}.budget.{k}");
                 if let Err(text) = self.expr(e, ctx, &rule, ty) {
                     self.problems.push(Problem {
@@ -764,7 +752,7 @@ impl Env<'_> {
         Ok(())
     }
     fn bind(&self, b: &mut V, ctx: &mut Scope) -> Result<(), String> {
-        let ty = self.typ(s(&b[1]), 0)?;
+        let ty = self.typ(s(&b[1]))?;
         ensure(
             ctx.insert(s(&b[0]).into(), ty.clone()).is_none(),
             &format!("SHADOW {}", s(&b[0])),
@@ -794,7 +782,7 @@ impl Env<'_> {
                 for p in v["params"].as_array_mut().unwrap() {
                     self.bind(p, &mut params)?
                 }
-                let ret = self.typ(s(&v["returns"]), 0)?;
+                let ret = self.typ(s(&v["returns"]))?;
                 self.isolated(&mut v["body"], &params, id, &ret)?;
                 return Ok(());
             }
@@ -872,7 +860,7 @@ impl Env<'_> {
                 v["graph"] = json!(self.symbol(s(&v["graph"]), "graphs")?)
             }
             "fact" => {
-                let ty = self.typ(s(&v["returns"]), 0)?;
+                let ty = self.typ(s(&v["returns"]))?;
                 let src = self.symbol(s(&v["from"]), "issuers")?;
                 ensure(self.ex["issuers"][self.short(&src)] == ty, "ISSUER")?;
                 self.dep(&src, id, "continuous");
@@ -1012,7 +1000,7 @@ impl Env<'_> {
         match a.get("mode").map_or("", s) {
             // Full binding is the default, so it needs no marker in the IR.
             "all" => {
-                let ty = self.typ(s(&input[1]), 0)?;
+                let ty = self.typ(s(&input[1]))?;
                 let fields = obj(&self.ex["records"][&ty]).keys();
                 a["bind"] = fields.map(|f| json!(format!("{root}.{f}"))).collect();
                 a.as_object_mut().unwrap().remove("mode");
@@ -1024,14 +1012,14 @@ impl Env<'_> {
                 let c = &self.decls[&name];
                 ensure(c["kind"] == "contract", "NAME_UNKNOWN contract")?;
                 ensure(
-                    self.typ(s(&c["input"][1]), 0)? == self.typ(s(&input[1]), 0)?,
+                    self.typ(s(&c["input"][1]))? == self.typ(s(&input[1]))?,
                     "CONTRACT_TYPE",
                 )?;
                 let own = format!("{}.", s(&c["input"][0]));
                 self.terms(
                     &c["bind"],
                     s(&c["input"][0]),
-                    &Scope::from([(s(&c["input"][0]).into(), self.typ(s(&c["input"][1]), 0)?)]),
+                    &Scope::from([(s(&c["input"][0]).into(), self.typ(s(&c["input"][1]))?)]),
                 )?;
                 a["bind"] = arr(&c["bind"])
                     .iter()
@@ -1056,9 +1044,9 @@ impl Env<'_> {
         ensure(exported.is_object(), "TYPE_UNKNOWN")?;
         for (n, f) in v["fields"].as_object_mut().unwrap() {
             let mismatch = format!("RECORD_MISMATCH {n}");
-            let ty = self.typ(exported[n].as_str().ok_or(&*mismatch)?, 0)?;
+            let ty = self.typ(exported[n].as_str().ok_or(&*mismatch)?)?;
             if let Some(t) = f.get("type") {
-                ensure(ty == self.typ(s(t), 0)?, &mismatch)?;
+                ensure(ty == self.typ(s(t))?, &mismatch)?;
             }
             f["type"] = json!(ty);
             if let Some(x) = f.get("source").cloned() {
@@ -1143,7 +1131,7 @@ impl Env<'_> {
         }
         self.deps = deps;
         if v["returns"].is_string() {
-            let ty = self.typ(s(&v["returns"]), 0)?;
+            let ty = self.typ(s(&v["returns"]))?;
             for o in &outcomes {
                 ensure(
                     arr(&self.ex["enums"][&ty]).iter().any(|m| m == o),
@@ -1593,7 +1581,7 @@ fn build(
         env.check_record(name, &mut BTreeSet::new(), &mut seen)?
     }
     for (name, c) in obj(&ex["constants"]) {
-        let ty = env.typ(s(&c[0]), 0)?;
+        let ty = env.typ(s(&c[0]))?;
         types::check(&c[1], &ty, ex, &V::Null).map_err(|_| format!("CONSTANT {name}"))?
     }
     let mut global = Scope::new();
@@ -1758,7 +1746,7 @@ fn valid_expression(env: &Env, f: &V) -> Result<bool, String> {
     let mut scope = Scope::new();
     scope.insert("history".into(), "History".into());
     for (i, t) in arr(&f["args"]).iter().enumerate() {
-        scope.insert(format!("arg{i}"), env.typ(s(t), 0)?);
+        scope.insert(format!("arg{i}"), env.typ(s(t))?);
     }
     let mut dependencies = BTreeSet::new();
     for t in tests {

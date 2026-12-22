@@ -4,12 +4,11 @@ from collections.abc import Callable
 from decimal import Decimal, localcontext
 from typing import Any
 from . import Data, call, compile, closure, directory
-from .primitives import valid
+from .primitives import expand, valid
 
 
 def check_value(v: Any, ty: str, ex: Data, tenant: str) -> None:
-    if ty in ex["aliases"]:
-        ty = ex["aliases"][ty]
+    ty = expand(ty, ex)
     if ty.startswith("Optional<"):
         if v is not None:
             check_value(v, ty[9:-1], ex, tenant)
@@ -97,17 +96,18 @@ def check_facts(bundle: Data, ex: Data, snapshot: Data) -> None:
 
 def check_usage(bundle: Data, snapshot: Data) -> None:
     usage = snapshot.get("usage", {})
-    if not isinstance(usage, dict) or not all(
-        # Token costs can be fractions of a cent, so meters aren't held to cents.
-        valid("Decimal", v) and not v.startswith("-")
-        for v in usage.values()
-    ):
+    if not isinstance(usage, dict):
         raise ValueError("USAGE")
     owners = [*declarations(bundle, "goal").values()]
     owners += declarations(bundle, "policy").values()
     owners += [a for goal in owners for a in goal.get("allow", [])]
     if unknown := usage.keys() - {m for o in owners for m in o["budget"]}:
         raise ValueError(f"USAGE The policy sets no limit on {sorted(unknown)}")
+    # Token costs can be fractions of a cent. Money spent can't, and the rest are counts.
+    types = dict(inferenceCost="Decimal", spend="USD", liability="USD")
+    for meter, v in usage.items():
+        if not valid(types.get(meter, "Int64"), v) or v.startswith("-"):
+            raise ValueError(f"USAGE {meter}")
 
 
 def intake(name: str, request: Data, tenant: str) -> Data:
@@ -281,6 +281,7 @@ def trusted_decide(
         decision=id,
         input=state,
         instant=instant,
+        tenant=tenant,
     )
 
 

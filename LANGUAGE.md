@@ -132,8 +132,7 @@ examples test each of them.
 | `Instant` | UTC with milliseconds, such as `2027-01-31T09:00:00.000Z` |
 
 Arithmetic inside a policy is exact and can pass through fractions of a cent. A
-literal, constant or field can't hold one. Use a `Decimal` for a finer rate. The
-`inferenceCost` a host reports is a running total, so it can.
+literal, constant or field can't hold one. Use a `Decimal` for a finer rate.
 
 ## What the host supplies
 
@@ -147,7 +146,7 @@ check off.
 | `candidates` | The proposals to choose from |
 | `action` | The full name of the action, required if the module declares several |
 | `facts` | For each fact, its `issuer`, when it was `observed` and its `rows` |
-| `usage` | How much of each budget is spent, as strings |
+| `usage` | How much of each budget is spent. `spend` and `liability` are `USD`, `inferenceCost` is a `Decimal` and the rest are `Int64` |
 | `approvals` | Every answer so far: `role`, `issued`, `fingerprint`, `declined`, `revoked`, `used` |
 | `history` | What the host knows about earlier attempts |
 | `instant`, `cutoff`, `deadline`, `epoch` | Now, the latest evidence to consider, when to stop and the request's revision |
