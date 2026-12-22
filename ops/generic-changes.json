@@ -87,6 +87,10 @@
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
     "fb9fcef616304680135f0d9b549eca834e11476cf698804e014208b0dfeae983"
   ],
+  "python/yodel/journal.py": [
+    null,
+    "964bc539c8c490e31289b647cdeb6f5065c8bda519c1eb7e9ea54fa04ca67a4d"
+  ],
   "python/yodel/policy.py": [
     null,
     "ae65bab338e97d19998ccde1c869cabc7147f28056495142b7d70c31fb66cf40"
@@ -125,7 +129,7 @@
   ],
   "schemas/ir-2.0.json": [
     null,
-    "d87330b80dabf73c4925859e776b43187a1bdfad36736c4ee36a62657f689123"
+    "8ea61794e0266386abc29e3bae505fb7da8f90c5931dff0a9bb23f44d61853a9"
   ],
   "schemas/primitives.json": [
     null,
@@ -143,9 +147,13 @@
     null,
     "4e17b1ac06f0b6c0b204492e7dd95a0ed03d8b4e3ed079d74d8f76091811172e"
   ],
+  "src/derive.rs": [
+    null,
+    "584e7c9ad14329fa0b0d17cdc44cb002d3ecbdde00138159a5d55a5598ba7995"
+  ],
   "src/diagnose.rs": [
     null,
-    "dbf993080b1c6454dcb018ebc05a6b094e06d3d6328e853e9ad9fc8738f7e40a"
+    "90f617dd25c1a329c63cea491e0765a0dc6a2a333bacd22af794a2a007365051"
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
@@ -153,11 +161,11 @@
   ],
   "src/explore.rs": [
     null,
-    "8709cc62ae815b193bf0a7f4bf942bcf59ec45583fc5f0139b63a516f2116fdf"
+    "ee58a71ad676b6d8c74f1c53598890dcf39baf5a09fef6396d9c1adad4406c76"
   ],
   "src/graph.rs": [
     "22512ac657b6f215d2aede3440559c84810de3a843ad38edbd7340f8aa64def3",
-    "8e1dba1216811bbfbe9e6424701ccbf5d03cadfdc01a04876305e8b07747ca49"
+    "54e167a64fea07c09a30c80c37b21dbd3217ee60b123115be9b815e51630ae07"
   ],
   "src/lint.rs": [
     null,
@@ -165,7 +173,7 @@
   ],
   "src/main.rs": [
     "2c0dfbdc258b8644c8e462ff1c80fb703b9cf5104a8413cb6f8227fd23d32cd1",
-    "fad4065736355ea570436d5cb3811652c9663632c51336cf48609ac7e728f98e"
+    "a0b6be3790a099a9c1c38d380a5c8c754847a0991f030a0093d8c338010bf507"
   ],
   "src/primitives.rs": [
     "44917bc42b7163735b311d0faec90c0de44605994f702ec523d6cec1d2dd5ffa",

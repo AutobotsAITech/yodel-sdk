@@ -5,6 +5,7 @@ use std::io::{self, BufRead};
 mod arithmetic;
 mod compiler;
 mod decision;
+mod derive;
 mod diagnose;
 mod engine;
 mod explore;
@@ -36,6 +37,7 @@ fn run(r: &V) -> Res {
     match s(&r["op"]) {
         "benchmark" => benchmark(r),
         "validatePath" => graph::path(r),
+        "replan" => derive::replan(r),
         "testParse" => syntax::test(s(&r["source"])),
         "compile" => compiler::compile(r),
         "verifyGraph" => compiler::verify(r),

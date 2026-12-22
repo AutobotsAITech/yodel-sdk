@@ -122,6 +122,8 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         ),
         "PROVIDES" => "A result can only provide fields its harness may write.".into(),
         "REVIEW_BYPASS" => "Some path gets here without a review, or without an approval the review asked for.".into(),
+        "UNTRACKED" => "A graph that names its facts has to account for everything that is looked up. List each field a tool sets under `facts`, and nothing else.".into(),
+        "DERIVATION_CYCLE" => format!("{second} is worked out from itself, so nothing says when it is out of date."),
         "REFRESH_BYPASS" => "This graph has a refresh step, so every write has to follow one directly.".into(),
         "VERIFY_BYPASS" => "A request may have been sent. Send this result to a verification or reconciliation step, or end the run at `reconcile` to hand the request over.".into(),
         "SECOND_ADMISSION" => "A request may already have been sent, so only waiting, verification and reconciliation can follow.".into(),

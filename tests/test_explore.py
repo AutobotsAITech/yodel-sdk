@@ -58,7 +58,12 @@ class Verdicts(unittest.TestCase):
         )
         for name in SHIPPED:
             report = judged(name)
-            self.assertEqual({p["property"] for p in report["properties"]}, expected)
+            # Only a graph that looks again can find that its facts changed.
+            looks = name == "accounting.ap"
+            self.assertEqual(
+                {p["property"] for p in report["properties"]},
+                expected | ({"derivedState"} if looks else set()),
+            )
             self.assertFalse(explorer.found(report), name)
             self.assertTrue(report["complete"])
             # Nothing is claimed about what the model doesn't cover.

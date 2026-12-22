@@ -303,6 +303,54 @@ the review, and so does setting it, except in a `refresh`. Before it commits a r
 check, so a step that sets too little is refused then too. So is one that sets a
 reviewed field without listing it in `provides`.
 
+### Redo only what a change affects
+
+A graph can say which fields hold looked-up facts:
+
+```json
+"facts": { "packet": "Packet", "index": "LedgerState" }
+```
+
+Everything else is worked out from those through `requires` and `provides`, so the
+compiler makes sure it can be traced. A step with a tool provides facts only, a step
+without one provides none, and nothing is worked out from itself.
+
+`yodel.journal.Journal` keeps each result with the digests of what its step read.
+
+| Call | Use it to |
+| --- | --- |
+| `inputs(node)` | Get what the step may read. Give it nothing else, or a change could go unnoticed |
+| `record(node, tag, patch)` | Keep a committed result. Leave out when a fact was seen, so that only its content counts |
+| `changed(seen)` | List the facts that came back different |
+| `plan(seen)` | See which results to redo, in order, and whether consent stands |
+| `reuse(node)` | Get the result to commit again, if everything behind it is the same |
+
+After a change, restart the graph and commit what `reuse` returns instead of running
+the step. Every step still passes the transition check. A result that comes out the
+same stops the change there, so steps after it are reused too. Reviews, lookups and
+writes always run.
+
+An approval is reused when the new proposal has the same `fingerprint`, which means
+the same terms. So a changed fact doesn't ask again by itself, and other terms always
+do. Pass the current one to `reuse`, or no approval is reused. The evaluator still
+refuses an approval that has expired, been used or been revoked.
+
+A `refresh` result has to carry `changed`, even if it is empty. If a fact behind the
+review changed, the transition check refuses the write. Any other step that sets or
+clears a fact or result behind the review undoes the review. Once a request may have
+been sent, or an earlier one turns out to exist, `plan` redoes nothing. It answers
+`RECONCILE` until the request is proven or closed, and `SETTLED` after that.
+
+`yodel.journal.explain(plan)` says what happened:
+
+```text
+Packet changed from version 3 to 4.
+Redo extraction: packet → extraction
+Check disposition: packet → extraction → disposition
+approval: It stands if the new proposal has the same terms.
+Keep index
+```
+
 ### Verify a graph
 
 `yodel verify` follows every path of the graph and says what holds, what doesn't and

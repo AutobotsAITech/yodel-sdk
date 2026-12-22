@@ -101,12 +101,12 @@ impl Means {
 pub struct Edge<'a> {
     pub to: &'a str,
     pub means: Option<Means>,
-    provides: BTreeSet<&'a str>,
+    pub provides: BTreeSet<&'a str>,
     invalidates: BTreeSet<&'a str>,
 }
 pub struct Node<'a> {
     pub role: Role,
-    requires: BTreeSet<&'a str>,
+    pub requires: BTreeSet<&'a str>,
     /// It reads something, so later steps see current facts.
     pub looks: bool,
     pub edges: BTreeMap<&'a str, Edge<'a>>,
@@ -129,7 +129,7 @@ pub struct State<'a> {
     pub admitted: bool,
     /// A request may have been sent, and nothing has proven or closed it.
     pub outstanding: bool,
-    existing: bool,
+    pub existing: bool,
 }
 impl State<'_> {
     /// Reviewed, with no approval outstanding and no earlier effect.
@@ -174,8 +174,12 @@ pub struct Model<'a> {
     refreshes: bool,
     /// The fields a review relies on.
     reviewed: BTreeSet<&'a str>,
+    /// Those, and everything they were worked out from.
+    basis: BTreeSet<&'a str>,
+    /// The fields that hold what was looked up, and the fact each one holds.
+    pub facts: BTreeMap<&'a str, &'a str>,
 }
-fn names(v: &V) -> Result<BTreeSet<&str>, String> {
+pub fn names(v: &V) -> Result<BTreeSet<&str>, String> {
     if v.is_null() {
         return Ok(BTreeSet::new());
     }
@@ -186,6 +190,21 @@ fn names(v: &V) -> Result<BTreeSet<&str>, String> {
         "NODE_FIELDS duplicate or empty name",
     )?;
     Ok(set)
+}
+/// What a field is worked out from. A fact is looked up, so it has no inputs here.
+fn sources<'a>(
+    nodes: &BTreeMap<&'a str, Node<'a>>,
+    facts: &BTreeMap<&'a str, &'a str>,
+    field: &str,
+) -> BTreeSet<&'a str> {
+    if facts.contains_key(field) {
+        return BTreeSet::new();
+    }
+    nodes
+        .values()
+        .filter(|n| n.edges.values().any(|e| e.provides.contains(field)))
+        .flat_map(|n| n.requires.iter().copied())
+        .collect()
 }
 fn only_keys(v: &V, known: &[&str]) -> bool {
     v.is_object() && obj(v).keys().all(|k| known.contains(&k.as_str()))
@@ -253,16 +272,32 @@ impl<'a> Model<'a> {
             &format!("REVIEW_BYPASS {entry} is the entry"),
         )?;
         let has = |r| nodes.values().any(|n: &Node| n.role == r);
+        let reviewed: BTreeSet<_> = nodes
+            .values()
+            .filter(|n| n.role == Role::Review)
+            .flat_map(|n| n.requires.iter().copied())
+            .collect();
+        let facts: BTreeMap<_, _> = obj(&g["facts"])
+            .iter()
+            .map(|(k, v)| (k.as_str(), s(v)))
+            .collect();
+        let mut basis = reviewed.clone();
+        let mut open: Vec<_> = basis.iter().copied().collect();
+        while let Some(field) = open.pop() {
+            open.extend(
+                sources(&nodes, &facts, field)
+                    .into_iter()
+                    .filter(|f| basis.insert(f)),
+            )
+        }
         Ok(Model {
             entry,
             bounds: &g["bounds"],
             waits: has(Role::Wait),
             refreshes: has(Role::Refresh),
-            reviewed: nodes
-                .values()
-                .filter(|n| n.role == Role::Review)
-                .flat_map(|n| n.requires.iter().copied())
-                .collect(),
+            reviewed,
+            basis,
+            facts,
             nodes,
         })
     }
@@ -283,12 +318,33 @@ impl<'a> Model<'a> {
             ..Default::default()
         }
     }
+    /// The fields that can't change under a review. A graph that names its facts
+    /// also guards what the review's own inputs were worked out from.
+    fn guarded(&self) -> &BTreeSet<&'a str> {
+        if self.facts.is_empty() {
+            &self.reviewed
+        } else {
+            &self.basis
+        }
+    }
+    pub fn refreshes(&self) -> bool {
+        self.refreshes
+    }
     fn role(&self, name: &str) -> Option<Role> {
         self.nodes.get(name).map(|n| n.role)
     }
 
     /// The state after one result, or why it is refused.
     pub fn step(&self, st: &State<'a>, tag: &str) -> Result<State<'a>, Refusal> {
+        self.commit(st, tag, &BTreeSet::new())
+    }
+    /// The same, given which facts a refresh found to be different.
+    pub fn commit(
+        &self,
+        st: &State<'a>,
+        tag: &str,
+        changed: &BTreeSet<&str>,
+    ) -> Result<State<'a>, Refusal> {
         let edge = self
             .nodes
             .get(st.node)
@@ -322,9 +378,14 @@ impl<'a> Model<'a> {
                 format!("UNBOUNDED_RETURN {at}.{tag}")
             })?;
         }
-        // New values for what was reviewed need a new review. A refresh only
-        // looks the same facts up again.
-        if role != Role::Refresh && !edge.provides.is_disjoint(&self.reviewed) {
+        // New values for what was reviewed need a new review. A refresh looks the
+        // same facts up again, so it counts only if it found something else.
+        let news = if role == Role::Refresh {
+            !changed.is_disjoint(&self.basis)
+        } else {
+            !edge.provides.is_disjoint(self.guarded())
+        };
+        if news {
             (next.reviewed, next.due) = (false, false);
         }
         let bypass = || format!("VERIFY_BYPASS {at}.{tag}");
@@ -356,7 +417,7 @@ impl<'a> Model<'a> {
             _ => (),
         }
         // No node can discard what was reviewed and keep the review.
-        if !edge.invalidates.is_disjoint(&self.reviewed) {
+        if !edge.invalidates.is_disjoint(self.guarded()) {
             (next.reviewed, next.due) = (false, false);
         }
         next.have.retain(|f| !edge.invalidates.contains(f));
@@ -475,6 +536,64 @@ impl<'a> Model<'a> {
                 _ => node.role != Role::Wait || !self.nodes.contains_key(e.to),
             };
             ensure(sound, &format!("WAIT_ORIGIN {name}.{tag}"))?;
+        }
+        Ok(())
+    }
+
+    /// Every result has to be traceable to the facts behind it, or a change to one
+    /// would go unnoticed.
+    fn traceable(&self, g: &V, decls: &V) -> Result<(), String> {
+        for (field, fact) in &self.facts {
+            let found = |id: &str| id.rsplit('.').next() == Some(*fact);
+            ensure(
+                obj(decls)
+                    .iter()
+                    .any(|(id, d)| d["kind"] == "fact" && found(id)),
+                &format!("NAME_UNKNOWN fact {fact}"),
+            )?;
+            ensure(
+                self.nodes
+                    .values()
+                    .any(|n| n.edges.values().any(|e| e.provides.contains(field))),
+                &format!("UNTRACKED nothing provides {field}"),
+            )?;
+        }
+        if self.facts.is_empty() {
+            return Ok(());
+        }
+        for (name, n) in &self.nodes {
+            for field in n.edges.values().flat_map(|e| &e.provides) {
+                let looked = !arr(&g["nodes"][*name]["tools"]).is_empty();
+                let settles = n.role.settles() || n.role == Role::Effect;
+                if self.facts.contains_key(field) {
+                    ensure(
+                        looked && !settles,
+                        &format!("UNTRACKED {name} provides fact {field} without looking it up"),
+                    )?
+                } else {
+                    ensure(
+                        !looked || settles,
+                        &format!(
+                            "UNTRACKED {name} looks something up for {field}, which isn't a fact"
+                        ),
+                    )?
+                }
+            }
+        }
+        // Follow each field back. Meeting it again would leave nothing to start from.
+        for n in self.nodes.values() {
+            for field in n.edges.values().flat_map(|e| &e.provides) {
+                let mut seen = BTreeSet::new();
+                let mut open = vec![*field];
+                while let Some(at) = open.pop() {
+                    for from in sources(&self.nodes, &self.facts, at) {
+                        ensure(from != *field, &format!("DERIVATION_CYCLE {field}"))?;
+                        if seen.insert(from) {
+                            open.push(from)
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -616,7 +735,15 @@ pub fn accept(g: &mut V, ex: &V, decls: &V) -> Result<(), Fault> {
 /// The checks that don't depend on a path. This also lowers the graph's step limit
 /// to the policy's, because `path` sees only the graph.
 pub fn prepare(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
-    ensure(obj(g).len() == 3, "GRAPH_FIELDS")?;
+    ensure(
+        only_keys(g, &["entry", "nodes", "bounds", "facts"])
+            && ["entry", "nodes", "bounds"]
+                .iter()
+                .all(|k| g.get(k).is_some())
+            && g.get("facts")
+                .is_none_or(|f| !obj(f).is_empty() && obj(f).values().all(V::is_string)),
+        "GRAPH_FIELDS",
+    )?;
     let fields = ["harness", "agent", "tools", "input", "output", "edges"];
     let known = [&fields[..], &["role", "requires", "results"]].concat();
     for (name, node) in g["nodes"].as_object_mut().ok_or("NODES")? {
@@ -701,6 +828,7 @@ pub fn prepare(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
         });
         model.check(name, writes, n, state)?;
     }
+    model.traceable(g, decls)?;
     if model.waits {
         for key in [
             "steps",
@@ -763,7 +891,19 @@ pub fn path(request: &V) -> Res {
             )?;
         }
         let reviewed = st.reviewed;
-        st = model.step(&st, tag)?;
+        let changed = names(&step["changed"])?;
+        ensure(
+            changed.is_empty() || role == Some(Role::Refresh),
+            &format!("CHANGED {at}.{tag} isn't a refresh"),
+        )?;
+        // A host that tracks facts has to say whether they came back the same.
+        if i + 1 == steps.len() && role == Some(Role::Refresh) && !model.facts.is_empty() {
+            ensure(
+                step["changed"].is_array() && changed.iter().all(|f| model.facts.contains_key(f)),
+                &format!("CHANGED {at}.{tag} has to list the facts that differ"),
+            )?
+        }
+        st = model.commit(&st, tag, &changed)?;
         if model.role(st.node) == Some(Role::Effect)
             && let Some(limit) = model.bound("steps")
         {
@@ -800,7 +940,12 @@ pub fn path(request: &V) -> Res {
             return Err(format!("PROVIDES {at}.{tag} {field} was not set"));
         }
         // The compiler only sees declared changes, so no other may touch a review.
-        let mut undeclared = patch.intersection(&model.reviewed);
+        let held = if st.reviewed {
+            model.guarded()
+        } else {
+            &model.reviewed
+        };
+        let mut undeclared = patch.intersection(held);
         if (reviewed || st.reviewed)
             && let Some(field) = undeclared.find(|f| !edge.provides.contains(*f))
         {
