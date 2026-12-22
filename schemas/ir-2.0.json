@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "YODEL IR 1.0",
+  "title": "YODEL IR 2.0",
   "oneOf": [
     {
       "$ref": "#/$defs/Bundle"
@@ -157,23 +157,6 @@
             {
               "type": "string",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
-            },
-            {
-              "type": "object",
-              "properties": {
-                "keys": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
-                  },
-                  "minItems": 1
-                }
-              },
-              "required": [
-                "keys"
-              ],
-              "additionalProperties": false
             }
           ],
           "minItems": 4,
@@ -512,10 +495,6 @@
             "kind": {
               "const": "policy"
             },
-            "scope": {
-              "type": "string",
-              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
-            },
             "prohibit": {
               "type": "array",
               "items": {
@@ -570,7 +549,6 @@
           },
           "required": [
             "kind",
-            "scope",
             "prohibit",
             "invariant",
             "approval",
@@ -773,13 +751,22 @@
             "from": {
               "type": "string",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+              },
+              "minItems": 1
             }
           },
           "required": [
             "kind",
             "input",
             "returns",
-            "from"
+            "from",
+            "keys"
           ],
           "additionalProperties": false
         },
@@ -1154,13 +1141,13 @@
       "type": "object",
       "properties": {
         "language": {
-          "const": "1.0"
+          "const": "2.0"
         },
         "ir": {
-          "const": "1.0"
+          "const": "2.0"
         },
         "minimum": {
-          "const": "1.0"
+          "const": "2.0"
         },
         "features": {
           "type": "array",

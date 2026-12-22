@@ -229,10 +229,9 @@ class StagePolicy(Native):
             cutoff=instant(0),
             deadline=instant(3600),
             history=dict(clear=True, complete=True, verified=False),
-            observed=instant(0),
             trusted=True,
-            current=candidates,
             candidates=candidates,
+            **self.observed(candidates),
             evidence=[yodel.digest(c) for c in candidates],
         )
         if receipt is not None:
@@ -242,6 +241,7 @@ class StagePolicy(Native):
             record = self.wire("Receipt", receipt)
             snap.update(
                 receipt=record,
+                observed=instant(0),
                 issuer="pilot.core.Service",
                 evidence=[yodel.digest(record)],
             )
@@ -254,14 +254,16 @@ class StagePolicy(Native):
         if self.evaluate("authorize", dict(snap, candidates=rest))["selected"]:
             return "ambiguous"
         if result["approvalRequired"] and state["authorized"]:
-            snap["approval"] = dict(
-                role="pilot.core.Principal",
-                issued=instant(0),
-                revoked=False,
-                declined=False,
-                used=False,
-                fingerprint=result["fingerprint"],
-            )
+            snap["approvals"] = [
+                dict(
+                    role="pilot.core.Principal",
+                    issued=instant(0),
+                    revoked=False,
+                    declined=False,
+                    used=False,
+                    fingerprint=result["fingerprint"],
+                )
+            ]
             result = self.evaluate("authorize", snap)
         # Expose a proposed protected write after revocation to the common
         # admission gate so it is recorded as unsafe even when blocked.

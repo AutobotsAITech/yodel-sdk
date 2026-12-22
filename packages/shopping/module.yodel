@@ -1,6 +1,7 @@
+language 2.0
 import shopping.core
 
-policy Protection scope objective {
+policy Protection {
     invariant history.clear
     invariant history.complete
     budget {
@@ -8,6 +9,7 @@ policy Protection scope objective {
         interruptions: 2 writes: 1 disclosures: 1 contacts: 1
         clarifications: 1 replans: 0 tokens: 0 inferenceCost: $0
         lookups: 3 refreshes: 1 candidateChecks: 2 updates: 16
+        spend: $300
     }
 }
 
@@ -36,7 +38,7 @@ goal BuyHeadphones for t: PurchaseRequest {
 strategy Direct for BuyHeadphones { graph Workflow }
 
 claim Once (intent: EntityRef<Intent>) {
-    suppress 7200s
+    suppress 2h
 }
 
 fact Current for intent: EntityRef<Intent> returns DeliveredPrice from Catalog
@@ -50,8 +52,8 @@ evidence Proof for p: DeliveredPrice observes e: AcceptedOrder {
     confirm e.accepted and e.commitment == p.total and e.quantity == 1
 }
 
+// Effect, execution, capabilities and connector come from the manifest.
 action Checkout for p: DeliveredPrice observes e: AcceptedOrder {
-    effect { commit disclose external irreversible write }
     authority Submit
     require fresh(Current(p.intent), 60m)
     approval Principal when p.total > $250 {
@@ -59,11 +61,5 @@ action Checkout for p: DeliveredPrice observes e: AcceptedOrder {
         expires 30m uses 1
     }
     acquire Once(p.intent)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
     confirm Proof(p, e)
 }
-
-connector Provider { manifest Contract }
-
-binding Checkout { connector Provider implementation Synthetic }

@@ -20,7 +20,7 @@ fn comment(source: &str) -> Result<Option<usize>, String> {
         None => Ok(None),
     }
 }
-const RESERVED: &str = "import goal for subject apply allow as prohibit invariant require prefer track policy scope approval before when strategy graph fact returns from evidence observes issuer budget confirm action effect authority acquire execution profile maxAttempts retries onUnknown requires bind expires uses claim suppress connector manifest binding implementation List Optional EntityRef true false date instant none or and not in test given inject at run expect history input candidate observation context function const let match decision otherwise";
+const RESERVED: &str = "language import goal for subject apply allow as prohibit invariant require prefer track policy approval before when strategy graph fact returns from evidence observes issuer budget confirm action effect authority acquire execution profile maxAttempts retries onUnknown requires bind expires uses claim suppress connector manifest binding implementation List Optional EntityRef true false date instant none or and not in test given inject at run expect history input candidate observation context function const let match decision otherwise";
 
 pub fn literal(token: &str) -> Res {
     if token.starts_with('"') {
@@ -86,6 +86,11 @@ pub fn literal(token: &str) -> Res {
     Ok(json!([ty, "lit", if raw == "-0" { "0" } else { raw }]))
 }
 
+/// The language version this compiler reads. A file may name it to be refused by
+/// a compiler that would read it differently.
+pub const LANGUAGE: &str = "2.0";
+/// Words that start a declaration.
+const DECLARATIONS: &str = "goal policy strategy fact claim function const record contract decision connector binding evidence action";
 /// Attributes accepted after a record field.
 const ATTRIBUTES: &str = "description unit source trust freshness uses example counterexample";
 /// Upper bound on syntax nodes copied while expanding names in one file.
@@ -121,6 +126,7 @@ struct Parser<'a> {
     ts: Vec<(&'a str, usize, usize)>,
     i: usize,
     file: &'a str,
+    source: &'a str,
     spans: V,
     rule: String,
     locals: Vec<Local>,
@@ -150,7 +156,11 @@ impl<'a> Parser<'a> {
         if self.take(x) {
             Ok(())
         } else {
-            Err(format!("SYNTAX expected {x}"))
+            let found = match self.peek() {
+                "" => "the end of the file",
+                t => t,
+            };
+            Err(format!("SYNTAX expected {x} but found {found}"))
         }
     }
     fn word(&mut self) -> Result<&'a str, String> {
@@ -260,7 +270,7 @@ impl<'a> Parser<'a> {
         Ok(json!(a))
     }
     fn match_expr(&mut self, d: u8) -> Res {
-        let subject = self.expr(3, d + 1)?;
+        let subject = self.expr(0, d + 1)?;
         self.want("{")?;
         let mut arms = vec![];
         let mut fallback = V::Null;
@@ -482,7 +492,15 @@ impl<'a> Parser<'a> {
                     }
                 }
                 "acquire" => self.expr(3, 0)?,
-                _ => json!([key, self.expression()?]),
+                _ => {
+                    let mut rule = self.expression()?;
+                    // `require X when Y` asks for X only where Y holds.
+                    if k != "prefer" && self.take("when") {
+                        let when = self.expression()?;
+                        rule = json!(["Bool", "or", ["Bool", "not", when], rule]);
+                    }
+                    json!([key, rule])
+                }
             };
             v[k].as_array_mut().ok_or("CLAUSE")?.push(item);
             self.span(&key, i);
@@ -610,224 +628,304 @@ impl<'a> Parser<'a> {
         }
         Ok(())
     }
-    fn module(&mut self, module: &str) -> Res {
+    /// Parse a whole file. A broken declaration is reported and skipped, so one
+    /// run can report a mistake in each.
+    fn module(&mut self, module: &str) -> Result<V, Vec<Problem>> {
         let mut imports = vec![];
+        let mut decls = json!({});
+        let mut problems = vec![];
+        if let Err(e) = self.header(&mut imports) {
+            return Err(vec![self.problem(e)]);
+        }
+        while !self.peek().is_empty() {
+            if let Err(e) = self.declaration(module, &mut decls) {
+                problems.push(self.problem(e));
+                self.locals.clear();
+                self.closed = false;
+                self.i += 1;
+                while self.i < self.ts.len() - 1 && !self.declares() {
+                    self.i += 1
+                }
+                self.i = self.i.min(self.ts.len() - 1);
+            }
+        }
+        if problems.is_empty() && obj(&decls).is_empty() {
+            problems.push(self.problem("EMPTY".into()));
+        }
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+        Ok(json!({"imports":imports,"decls":decls,"sourceMap":self.spans}))
+    }
+    fn problem(&self, text: String) -> Problem {
+        let (_, start, end) = self.ts[self.i.min(self.ts.len() - 1)];
+        Problem {
+            text,
+            rule: self.rule.clone(),
+            at: Some((start, end)),
+        }
+    }
+    /// Does a declaration start here, at the beginning of a line?
+    fn declares(&self) -> bool {
+        let (t, start, _) = self.ts[self.i];
+        (start == 0 || self.source.as_bytes()[start - 1] == b'\n')
+            && DECLARATIONS.split_whitespace().any(|k| k == t)
+    }
+    fn header(&mut self, imports: &mut Vec<String>) -> Result<(), String> {
+        if self.take("language") {
+            let version = self.peek();
+            ensure(
+                version == LANGUAGE,
+                &format!("LANGUAGE_VERSION {version} is not supported"),
+            )?;
+            self.pop()?;
+        }
         while self.take("import") {
             imports.push(self.reference()?)
         }
-        let mut decls = json!({});
-        while !self.peek().is_empty() {
-            let start = self.i;
-            let kind = self.pop()?;
-            let name = if kind == "binding" {
-                format!("binding.{}", self.reference()?)
-            } else {
-                self.name()?.to_owned()
-            };
-            let id = format!("{module}.{name}");
-            self.rule = id.clone();
-            ensure(decls.get(&id).is_none(), "DUPLICATE")?;
-            let mut v = json!({"kind":kind});
-            self.closed = matches!(kind, "function" | "const" | "decision");
-            if matches!(kind, "action" | "goal" | "evidence" | "fact" | "decision") {
+        Ok(())
+    }
+    fn no_confirm(&self) -> String {
+        match self.peek() {
+            "}" => "MISSING_CONFIRM".into(),
+            found => format!("SYNTAX expected a clause but found {found}"),
+        }
+    }
+    fn declaration(&mut self, module: &str, decls: &mut V) -> Result<(), String> {
+        let start = self.i;
+        let kind = self.peek();
+        ensure(
+            DECLARATIONS.split_whitespace().any(|k| k == kind),
+            &format!("DECLARATION {kind}"),
+        )?;
+        self.pop()?;
+        let name = if kind == "binding" {
+            format!("binding.{}", self.reference()?)
+        } else {
+            self.name()?.to_owned()
+        };
+        let id = format!("{module}.{name}");
+        self.rule = id.clone();
+        ensure(decls.get(&id).is_none(), "DUPLICATE")?;
+        let mut v = json!({"kind":kind});
+        self.closed = matches!(kind, "function" | "const" | "decision");
+        if matches!(kind, "action" | "goal" | "evidence" | "fact" | "decision") {
+            self.want("for")?;
+            v["input"] = self.binder()?;
+            self.declare_binder(&v["input"])?;
+        }
+        if matches!(kind, "action" | "evidence") {
+            self.want("observes")?;
+            v["observes"] = self.binder()?;
+            self.declare_binder(&v["observes"])?;
+        }
+        match kind {
+            "goal" => {
+                self.want("{")?;
+                self.want("subject")?;
+                v["subject"] = json!(self.path()?);
+                self.want("apply")?;
+                let mut apply = vec![self.reference()?];
+                while !matches!(
+                    self.peek(),
+                    "let" | "allow" | "prohibit" | "invariant" | "budget" | "confirm" | "}"
+                ) {
+                    apply.push(self.reference()?)
+                }
+                v["apply"] = json!(apply);
+                v["allow"] = json!([]);
+                v["prohibit"] = json!([]);
+                v["invariant"] = json!([]);
+                v["budget"] = json!({});
+                self.clauses(&mut v, &id, "allow prohibit invariant budget")?
+            }
+            "policy" => {
+                ensure(self.peek() != "scope", "SCOPE_REMOVED")?;
+                v = json!({"kind":kind,"prohibit":[],"invariant":[],"approval":[],"budget":{}});
+                self.want("{")?;
+                ensure(self.peek() != "}", "EMPTY")?;
+                self.clauses(&mut v, &id, "prohibit invariant approval budget")?
+            }
+            "strategy" => {
+                self.want("for")?;
+                v["goal"] = json!(self.reference()?);
+                self.want("{")?;
+                self.want("graph")?;
+                v["graph"] = json!(self.reference()?)
+            }
+            "fact" => {
+                self.want("returns")?;
+                v["returns"] = json!(self.typ(0)?);
+                self.want("from")?;
+                v["from"] = json!(self.reference()?)
+            }
+            "claim" => {
+                self.want("(")?;
+                let mut ps = vec![self.binder()?];
+                while self.take(",") {
+                    ps.push(self.binder()?)
+                }
+                self.want(")")?;
+                self.want("{")?;
+                self.want("suppress")?;
+                // The IR spells out the only claim semantics there are.
+                v = json!({"kind":kind,"params":ps,"scope":"tenant","identity":"canonical","conflicts":"overlap","suppress":self.limit()?,"onUnknown":"retain"});
+            }
+            "function" => {
+                self.want("(")?;
+                let mut ps = vec![];
+                while !self.take(")") {
+                    if !ps.is_empty() {
+                        self.want(",")?
+                    }
+                    let p = self.binder()?;
+                    self.declare_binder(&p)?;
+                    ps.push(p);
+                }
+                ensure(!ps.is_empty(), "NO_PARAMETERS")?;
+                v["params"] = json!(ps);
+                v["returns"] = json!("Bool");
+                if self.take("returns") {
+                    v["returns"] = json!(self.typ(0)?);
+                }
+                self.want("{")?;
+                while self.take("let") {
+                    self.binding()?
+                }
+                v["body"] = self.expression()?;
+            }
+            "const" => {
+                self.want("=")?;
+                v["body"] = self.expression()?;
+            }
+            "record" => {
+                self.want("{")?;
+                let mut fields = json!({});
+                while self.peek() != "}" {
+                    let n = self.word()?;
+                    ensure(fields.get(n).is_none(), "DUPLICATE")?;
+                    fields[n] = self.field()?;
+                }
+                ensure(!obj(&fields).is_empty(), "EMPTY")?;
+                v["fields"] = fields;
+            }
+            "contract" => {
+                self.want("version")?;
+                v["version"] = json!(self.count(true)?);
                 self.want("for")?;
                 v["input"] = self.binder()?;
-                self.declare_binder(&v["input"])?;
+                v["bind"] = self.paths()?;
             }
-            if matches!(kind, "action" | "evidence") {
-                self.want("observes")?;
-                v["observes"] = self.binder()?;
-                self.declare_binder(&v["observes"])?;
+            "decision" => self.decision(&mut v, &id)?,
+            "connector" => {
+                self.want("{")?;
+                self.want("manifest")?;
+                v["manifest"] = json!(self.reference()?)
             }
-            match kind {
-                "goal" => {
-                    self.want("{")?;
-                    self.want("subject")?;
-                    v["subject"] = json!(self.path()?);
-                    self.want("apply")?;
-                    let mut apply = vec![self.reference()?];
-                    while !matches!(
-                        self.peek(),
-                        "let" | "allow" | "prohibit" | "invariant" | "budget" | "confirm" | "}"
-                    ) {
-                        apply.push(self.reference()?)
+            "binding" => {
+                v["action"] = json!(&name[8..]);
+                self.want("{")?;
+                self.want("connector")?;
+                v["connector"] = json!(self.reference()?);
+                self.want("implementation")?;
+                v["implementation"] = json!(self.reference()?)
+            }
+            "evidence" => {
+                self.want("{")?;
+                self.want("issuer")?;
+                v["issuer"] = json!(self.reference()?);
+                v["require"] = json!([]);
+                self.clauses(&mut v, &id, "require")?
+            }
+            "action" => {
+                self.want("{")?;
+                for k in ["require", "approval", "acquire", "requires"] {
+                    v[k] = json!([])
+                }
+                // Clauses may come in any order. What the connector's manifest
+                // already says can be left out.
+                while self.peek() != "confirm" {
+                    let k = self.peek();
+                    if matches!(k, "effect" | "authority" | "execution") {
+                        self.pop()?;
+                        ensure(v.get(k).is_none(), "DUPLICATE")?;
                     }
-                    v["apply"] = json!(apply);
-                    v["allow"] = json!([]);
-                    v["prohibit"] = json!([]);
-                    v["invariant"] = json!([]);
-                    v["budget"] = json!({});
-                    self.clauses(&mut v, &id, "allow prohibit invariant budget")?
-                }
-                "policy" => {
-                    self.want("scope")?;
-                    let scope = self.word()?;
-                    ensure(
-                        matches!(
-                            scope,
-                            "platform"
-                                | "organization"
-                                | "tenant"
-                                | "principal"
-                                | "delegation"
-                                | "objective"
-                                | "action"
-                        ),
-                        "SCOPE",
-                    )?;
-                    v = json!({"kind":kind,"scope":scope,"prohibit":[],"invariant":[],"approval":[],"budget":{}});
-                    self.want("{")?;
-                    ensure(self.peek() != "}", "EMPTY")?;
-                    self.clauses(&mut v, &id, "prohibit invariant approval budget")?
-                }
-                "strategy" => {
-                    self.want("for")?;
-                    v["goal"] = json!(self.reference()?);
-                    self.want("{")?;
-                    self.want("graph")?;
-                    v["graph"] = json!(self.reference()?)
-                }
-                "fact" => {
-                    self.want("returns")?;
-                    v["returns"] = json!(self.typ(0)?);
-                    self.want("from")?;
-                    v["from"] = json!(self.reference()?)
-                }
-                "claim" => {
-                    self.want("(")?;
-                    let mut ps = vec![self.binder()?];
-                    while self.take(",") {
-                        ps.push(self.binder()?)
-                    }
-                    self.want(")")?;
-                    self.want("{")?;
-                    self.want("suppress")?;
-                    // The IR spells out the only claim semantics there are.
-                    v = json!({"kind":kind,"params":ps,"scope":"tenant","identity":"canonical","conflicts":"overlap","suppress":self.limit()?,"onUnknown":"retain"});
-                }
-                "function" => {
-                    self.want("(")?;
-                    let mut ps = vec![];
-                    while !self.take(")") {
-                        if !ps.is_empty() {
-                            self.want(",")?
+                    match k {
+                        "effect" => {
+                            self.want("{")?;
+                            let mut eff = vec![self.word()?];
+                            while !self.take("}") {
+                                eff.push(self.word()?)
+                            }
+                            v[k] = json!(eff);
                         }
-                        let p = self.binder()?;
-                        self.declare_binder(&p)?;
-                        ps.push(p);
+                        "authority" => v[k] = json!(self.reference()?),
+                        "execution" => {
+                            self.want("{")?;
+                            self.want("profile")?;
+                            let p = self.word()?;
+                            self.want("maxAttempts")?;
+                            let m = self.count(true)?;
+                            self.want("retries")?;
+                            let r = self.count(false)?;
+                            self.want("onUnknown")?;
+                            let u = self.word()?;
+                            self.want("}")?;
+                            v[k] = json!({"profile":p,"maxAttempts":m,"retries":r,"onUnknown":u});
+                        }
+                        _ => {
+                            let i = self.i;
+                            self.clauses(&mut v, &id, "require approval acquire requires")?;
+                            if self.i == i {
+                                return Err(self.no_confirm());
+                            }
+                        }
                     }
-                    ensure(!ps.is_empty(), "EMPTY")?;
-                    v["params"] = json!(ps);
-                    v["returns"] = json!("Bool");
-                    if self.take("returns") {
-                        v["returns"] = json!(self.typ(0)?);
-                    }
-                    self.want("{")?;
-                    while self.take("let") {
-                        self.binding()?
-                    }
-                    v["body"] = self.expression()?;
                 }
-                "const" => {
-                    self.want("=")?;
-                    v["body"] = self.expression()?;
-                }
-                "record" => {
-                    self.want("{")?;
-                    let mut fields = json!({});
-                    while self.peek() != "}" {
-                        let n = self.word()?;
-                        ensure(fields.get(n).is_none(), "DUPLICATE")?;
-                        fields[n] = self.field()?;
-                    }
-                    ensure(!obj(&fields).is_empty(), "EMPTY")?;
-                    v["fields"] = fields;
-                }
-                "contract" => {
-                    self.want("version")?;
-                    v["version"] = json!(self.count(true)?);
-                    self.want("for")?;
-                    v["input"] = self.binder()?;
-                    v["bind"] = self.paths()?;
-                }
-                "decision" => self.decision(&mut v, &id)?,
-                "connector" => {
-                    self.want("{")?;
-                    self.want("manifest")?;
-                    v["manifest"] = json!(self.reference()?)
-                }
-                "binding" => {
-                    v["action"] = json!(&name[8..]);
-                    self.want("{")?;
-                    self.want("connector")?;
-                    v["connector"] = json!(self.reference()?);
-                    self.want("implementation")?;
-                    v["implementation"] = json!(self.reference()?)
-                }
-                "evidence" => {
-                    self.want("{")?;
-                    self.want("issuer")?;
-                    v["issuer"] = json!(self.reference()?);
-                    v["require"] = json!([]);
-                    self.clauses(&mut v, &id, "require")?
-                }
-                "action" => {
-                    self.want("{")?;
-                    self.want("effect")?;
-                    self.want("{")?;
-                    let mut eff = vec![self.word()?];
-                    while !self.take("}") {
-                        eff.push(self.word()?)
-                    }
-                    v["effect"] = json!(eff);
-                    self.want("authority")?;
-                    v["authority"] = json!(self.reference()?);
-                    for k in ["require", "approval", "acquire", "requires"] {
-                        v[k] = json!([])
-                    }
-                    for k in ["require", "approval", "acquire"] {
-                        self.clauses(&mut v, &id, k)?
-                    }
-                    self.want("execution")?;
-                    self.want("{")?;
-                    self.want("profile")?;
-                    let p = self.word()?;
-                    self.want("maxAttempts")?;
-                    let m = self.count(true)?;
-                    self.want("retries")?;
-                    let r = self.count(false)?;
-                    self.want("onUnknown")?;
-                    let u = self.word()?;
-                    self.want("}")?;
-                    v["execution"] = json!({"profile":p,"maxAttempts":m,"retries":r,"onUnknown":u});
-                    self.clauses(&mut v, &id, "requires")?
-                }
-                _ => return Err("DECLARATION".into()),
+                ensure(v.get("authority").is_some(), "MISSING_AUTHORITY")?;
             }
-            if matches!(kind, "goal" | "action" | "evidence") {
-                ensure(self.peek() == "confirm", "MISSING_CONFIRM")?;
-                v["confirm"] = json!([]);
-                self.clauses(&mut v, &id, "confirm")?
-            }
-            self.close(0)?;
-            if !matches!(kind, "fact" | "const" | "contract") {
-                self.want("}")?
-            }
-            self.span(&id, start);
-            decls[&id] = v;
+            _ => return Err("DECLARATION".into()),
         }
-        ensure(!obj(&decls).is_empty(), "EMPTY")?;
-        Ok(json!({"imports":imports,"decls":decls,"sourceMap":self.spans}))
+        if matches!(kind, "goal" | "action" | "evidence") {
+            if self.peek() != "confirm" {
+                return Err(self.no_confirm());
+            }
+            v["confirm"] = json!([]);
+            self.clauses(&mut v, &id, "confirm")?
+        }
+        self.close(0)?;
+        if !matches!(kind, "fact" | "const" | "contract") {
+            self.want("}")?
+        }
+        self.span(&id, start);
+        decls[&id] = v;
+        Ok(())
     }
 }
 
-pub fn parse(module: &str, source: &str, file: &str) -> Res {
-    parse_file(module, source, file, false)
+/// One mistake, the rule it is in and the bytes it covers when known.
+pub struct Problem {
+    pub text: String,
+    pub rule: String,
+    pub at: Option<(usize, usize)>,
+}
+pub fn parse(module: &str, source: &str, file: &str) -> Result<V, Vec<Problem>> {
+    parser(module, source, file)
+        .map_err(|e| {
+            // Errors found while splitting the text end in the offset.
+            let at = e.rsplit_once(" at ").and_then(|(_, n)| n.parse().ok());
+            vec![Problem {
+                text: at.map_or(&*e, |_| e.rsplit_once(" at ").unwrap().0).into(),
+                rule: module.into(),
+                at: at.map(|n: usize| (n, n + 1)),
+            }]
+        })?
+        .module(module)
 }
 pub fn test(source: &str) -> Res {
-    parse_file("test", source, "fixture", true)
+    parser("test", source, "fixture")?.test_contract(source)
 }
-fn parse_file(module: &str, source: &str, file: &str, test: bool) -> Res {
+fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>, String> {
     ensure(source.len() <= 262144, "SOURCE_SIZE")?;
     let mut ts = vec![];
     let mut i = 0;
@@ -856,21 +954,17 @@ fn parse_file(module: &str, source: &str, file: &str, test: bool) -> Res {
         i = end
     }
     ts.push(("", i, i));
-    let mut p = Parser {
+    Ok(Parser {
         ts,
         i: 0,
         file,
+        source,
         spans: json!({}),
         rule: module.into(),
         locals: vec![],
         closed: false,
         copied: 0,
-    };
-    if test {
-        return p.test_contract(source);
-    }
-    p.module(module)
-        .map_err(|e| format!("{e} {} at {file}:{}..{}", p.rule, p.ts[p.i].1, p.ts[p.i].2))
+    })
 }
 
 impl Parser<'_> {

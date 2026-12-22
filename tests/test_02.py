@@ -183,7 +183,7 @@ class Engine(unittest.TestCase):
             self.assertEqual(row["or"], "TRUE" if "TRUE" in (a, b) else high)
             self.assertEqual(row["not"], {"FALSE": "TRUE", "TRUE": "FALSE"}.get(a, a))
         snap = inquiry.run()["snapshot"]
-        snap["approval"]["issued"] = "2026-12-18T17:30:00.000Z"
+        snap["approvals"][0]["issued"] = "2026-12-18T17:30:00.000Z"
         snap["prohibited"] = True
         d = y.authorize("inquiry", snap)
         self.assertEqual(d["verdict"], "DENY")
@@ -226,14 +226,16 @@ class Engine(unittest.TestCase):
             self.assertEqual(c.result["decision"]["verdict"], verdict)
             if verdict == "NEEDS_APPROVAL":
                 s = c.snap
-                s["approval"] = dict(
-                    role=name + ".core.Principal",
-                    issued=instant(0),
-                    declined=False,
-                    used=False,
-                    revoked=False,
-                    fingerprint=c.result["fingerprint"],
-                )
+                s["approvals"] = [
+                    dict(
+                        role=name + ".core.Principal",
+                        issued=instant(0),
+                        declined=False,
+                        used=False,
+                        revoked=False,
+                        fingerprint=c.result["fingerprint"],
+                    )
+                ]
                 self.assertEqual(y.authorize(name, s)["verdict"], "ALLOW")
                 s["candidates"][0]["version"] = "2"
                 self.assertEqual(y.authorize(name, s)["verdict"], "NEEDS_APPROVAL")

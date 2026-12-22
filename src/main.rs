@@ -5,8 +5,10 @@ use std::io::{self, BufRead};
 mod arithmetic;
 mod compiler;
 mod decision;
+mod diagnose;
 mod engine;
 mod graph;
+mod lint;
 mod primitives;
 mod syntax;
 
@@ -34,10 +36,14 @@ fn run(r: &V) -> Res {
         "validatePath" => graph::path(r),
         "testParse" => syntax::test(s(&r["source"])),
         "compile" => compiler::compile(r),
+        "compare" => decision::compare(r),
         "builtins" => {
             Ok(json!({"builtins":compiler::BUILTINS.map(|(n, _, detail)| json!([n, detail]))}))
         }
-        "parse" => syntax::parse(s(&r["module"]), s(&r["source"]), s(&r["file"])),
+        "parse" => match syntax::parse(s(&r["module"]), s(&r["source"]), s(&r["file"])) {
+            Ok(ast) => Ok(ast),
+            Err(problems) => Ok(diagnose::report(r, &problems)),
+        },
         _ => engine::run(r),
     }
 }
@@ -76,6 +82,9 @@ fn benchmark(r: &V) -> Res {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn parsed(source: &str) -> V {
+        syntax::parse("unit", source, "test").ok().unwrap()
+    }
     #[test]
     fn literals_canonicalize_exactly_and_reject_overflow_or_excess_precision() {
         for (input, canonical) in [
@@ -103,14 +112,14 @@ mod tests {
     #[test]
     fn source_spans_count_utf8_bytes_after_a_multibyte_comment() {
         let source = "// é\r\nconnector A { manifest B }";
-        let ast = syntax::parse("unit", source, "test").unwrap();
+        let ast = parsed(source);
         assert_eq!(ast["sourceMap"]["unit.A"]["start"], "7");
         assert_eq!(ast["sourceMap"]["unit.A"]["end"], source.len().to_string());
     }
     const PLAIN: &str = "connector A { manifest B }\nconnector C { manifest D }";
     #[test]
     fn comments_between_any_tokens_leave_declarations_unchanged() {
-        let plain = syntax::parse("unit", PLAIN, "test").unwrap();
+        let plain = parsed(PLAIN);
         for note in [
             "// line\n",
             "/* inline */",
@@ -119,7 +128,7 @@ mod tests {
             "/** Doc.\r\n * é * / \"quoted\" // {\n **/",
         ] {
             let source = format!("{note}{}{note}", PLAIN.replace(' ', &format!(" {note}")));
-            let ast = syntax::parse("unit", &source, "test").unwrap();
+            let ast = parsed(&source);
             assert_eq!(ast["decls"], plain["decls"], "{note}");
         }
     }
@@ -140,8 +149,8 @@ mod tests {
     }
     #[test]
     fn comment_markers_inside_strings_stay_literal_text() {
-        let source = r#"policy P scope tenant { invariant a.b == "/* x */ // y" }"#;
-        let ast = syntax::parse("unit", source, "test").unwrap();
+        let source = r#"policy P { invariant a.b == "/* x */ // y" }"#;
+        let ast = parsed(source);
         assert!(ast["decls"].to_string().contains("/* x */ // y"));
     }
     #[test]
@@ -153,7 +162,9 @@ mod tests {
             ("/* outer /* inner */ */", "TOKEN at 74"),
         ] {
             let source = format!("{PLAIN}{note}");
-            assert_eq!(syntax::parse("unit", &source, "test"), Err(error.into()));
+            let problem = &syntax::parse("unit", &source, "test").err().unwrap()[0];
+            let at = problem.at.unwrap().0;
+            assert_eq!(format!("{} at {at}", problem.text), error);
         }
     }
 }

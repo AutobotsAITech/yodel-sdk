@@ -1,6 +1,7 @@
+language 2.0
 import dinner.core
 
-policy Protection scope objective {
+policy Protection {
     invariant history.clear
     invariant history.complete
     budget {
@@ -34,7 +35,7 @@ goal ReserveDinner for t: DinnerRequest {
 strategy Direct for ReserveDinner { graph Workflow }
 
 claim Once (intent: EntityRef<Intent>) {
-    suppress 14400s
+    suppress 4h
 }
 
 fact Current for intent: EntityRef<Intent> returns TableOffer from Catalog
@@ -48,8 +49,8 @@ evidence Proof for p: TableOffer observes e: Reservation {
     confirm e.active and e.seats == 4 and e.slotTime == p.slotTime and e.fee == p.fee
 }
 
+// Effect, execution, capabilities and connector come from the manifest.
 action ReserveTable for p: TableOffer observes e: Reservation {
-    effect { disclose external irreversible write }
     authority Submit
     require fresh(Current(p.intent), 4h)
     approval Principal when p.fee > $25 {
@@ -57,11 +58,5 @@ action ReserveTable for p: TableOffer observes e: Reservation {
         expires 30m uses 1
     }
     acquire Once(p.intent)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
     confirm Proof(p, e)
 }
-
-connector Provider { manifest Contract }
-
-binding ReserveTable { connector Provider implementation Synthetic }

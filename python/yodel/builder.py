@@ -160,14 +160,13 @@ class Policy:
     invariants: tuple[str, ...] = ()
     prohibit: tuple[str, ...] = ()
     approvals: tuple[tuple[str, str], ...] = ()
-    scope: str = "objective"
     let: Names = ()
 
     def render(self) -> str:
         roles = " ".join(
             f"approval {role} before {action}" for role, action in self.approvals
         )
-        return f"policy {identifier(self.name)} scope {self.scope} {{ {lets(self.let)} {lines('prohibit', self.prohibit)} {roles} {lines('invariant', self.invariants)} {budget(self.limits)} }}"
+        return f"policy {identifier(self.name)} {{ {lets(self.let)} {lines('prohibit', self.prohibit)} {roles} {lines('invariant', self.invariants)} {budget(self.limits)} }}"
 
 
 @dataclass(frozen=True)
@@ -240,27 +239,37 @@ class Approval:
 
 @dataclass(frozen=True)
 class Action:
+    """What it takes to act. The connector's manifest fills in what is left out."""
+
     name: str
     input: str
     observes: str
-    effects: tuple[str, ...]
     authority: str
     require: tuple[str, ...]
-    approval: Approval
-    acquire: str
-    capabilities: tuple[str, ...]
     confirm: tuple[str, ...]
-    profile: Literal["SingleAttempt"] = "SingleAttempt"
+    approval: Approval | tuple[Approval, ...] | None = None
+    acquire: str | None = None
+    effects: tuple[str, ...] = ()
+    capabilities: tuple[str, ...] = ()
+    profile: Literal["SingleAttempt"] | None = None
     let: Names = ()
 
     def render(self) -> str:
-        return f"""action {identifier(self.name)} for {self.input} observes {self.observes} {{
-    effect {{ {" ".join(self.effects)} }} authority {self.authority}
-    {lets(self.let)}
-    {lines("require", self.require)}
-    {self.approval.render()}
-    acquire {self.acquire}
-    execution {{ profile {self.profile} maxAttempts 1 retries 0 onUnknown reconcile }}
-    {lines("requires", self.capabilities)}
-    {lines("confirm", self.confirm)}
-}}"""
+        approvals = self.approval or ()
+        if isinstance(approvals, Approval):
+            approvals = (approvals,)
+        parts = [
+            f"effect {{ {' '.join(self.effects)} }}" if self.effects else "",
+            f"authority {self.authority}",
+            lets(self.let),
+            lines("require", self.require),
+            *(a.render() for a in approvals),
+            f"acquire {self.acquire}" if self.acquire else "",
+            f"execution {{ profile {self.profile} maxAttempts 1 retries 0 onUnknown reconcile }}"
+            if self.profile
+            else "",
+            lines("requires", self.capabilities),
+            lines("confirm", self.confirm),
+        ]
+        body = "\n    ".join(p for p in parts if p)
+        return f"action {identifier(self.name)} for {self.input} observes {self.observes} {{\n    {body}\n}}"

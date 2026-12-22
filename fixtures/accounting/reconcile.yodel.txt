@@ -1,6 +1,7 @@
+language 2.0
 import accounting.core
 
-policy AccountsPayable scope objective {
+policy AccountsPayable {
     prohibit InitiatePayment
     prohibit PostEntry
     prohibit ChangeBankDetails
@@ -73,18 +74,14 @@ evidence IndexProof for q: Query observes e: LedgerView {
 }
 
 action LoadPacket for q: Query observes e: PacketView {
-    effect { read internal }
     authority ReadAP
     require scopedRead(q, subject)
-    execution { profile ReadOnly maxAttempts 1 retries 0 onUnknown stop }
     confirm PacketProof(q, e)
 }
 
 action InspectLedger for q: Query observes e: LedgerView {
-    effect { read internal }
     authority VerifyAP
     require scopedRead(q, subject)
-    execution { profile ReadOnly maxAttempts 1 retries 0 onUnknown stop }
     confirm IndexProof(q, e)
 }
 
@@ -99,7 +96,6 @@ evidence Recorded for p: Disposition observes e: Receipt {
 }
 
 action CreateDraftBill for p: Disposition observes e: Receipt {
-    effect { write external disclose irreversible }
     authority CreateAPDraft
     require fresh(Packet(p.request.invoice), 5m)
     require fresh(LedgerState(p.request.invoice), 60s)
@@ -112,17 +108,10 @@ action CreateDraftBill for p: Disposition observes e: Receipt {
         uses 1
     }
     acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires ConditionalAppend
-    requires BusinessKeyUniqueness
-    requires OperationLookup
-    requires FinalReceipt
-    requires IntentCoverage
     confirm Recorded(p, e)
 }
 
 action CreateReviewCase for p: Disposition observes e: Receipt {
-    effect { write external disclose irreversible }
     authority FileException
     require fresh(Packet(p.request.invoice), 5m)
     require fresh(LedgerState(p.request.invoice), 60s)
@@ -130,18 +119,5 @@ action CreateReviewCase for p: Disposition observes e: Receipt {
     require vacant(p)
     require verifiedMismatch(p)
     acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires ConditionalAppend
-    requires BusinessKeyUniqueness
-    requires OperationLookup
-    requires FinalReceipt
-    requires IntentCoverage
     confirm Recorded(p, e)
 }
-
-connector APLocal { manifest APReadContract }
-connector APJournal { manifest APWriteContract }
-binding LoadPacket { connector APLocal implementation ReadPacket }
-binding InspectLedger { connector APLocal implementation ReadIndex }
-binding CreateDraftBill { connector APJournal implementation AppendDraft }
-binding CreateReviewCase { connector APJournal implementation AppendCase }

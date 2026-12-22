@@ -1,3 +1,4 @@
+use crate::syntax::Problem;
 use crate::*;
 use std::sync::LazyLock;
 type Scope = BTreeMap<String, String>;
@@ -68,6 +69,8 @@ struct Env<'a> {
     /// Described records, published beside the program rather than inside it.
     fields: V,
     checks: Vec<V>,
+    /// Mistakes found so far, so one run can report several.
+    problems: Vec<Problem>,
     copied: usize,
 }
 /// Replace paths by root name. Names introduced inside `e` never clash with
@@ -89,7 +92,7 @@ fn substitute(e: &V, map: &BTreeMap<String, V>) -> V {
     }
 }
 /// Visit every expression node, including those inside match arms and arguments.
-fn visit<'a>(e: &'a V, f: &mut impl FnMut(&'a V)) {
+pub fn visit<'a>(e: &'a V, f: &mut impl FnMut(&'a V)) {
     if let Some(items) = e.as_array() {
         if e.get(1).is_some_and(V::is_string) {
             f(e);
@@ -178,6 +181,30 @@ impl Env<'_> {
         seen.insert(n.to_owned());
         Ok(())
     }
+    /// Paths in a record that hold a value of `key`'s type, nearest first.
+    fn keys(&self, record: &str, key: &str) -> Result<Vec<String>, String> {
+        let mut level = vec![(String::new(), record.to_owned())];
+        for _ in 0..4 {
+            let mut found = vec![];
+            let mut next = vec![];
+            for (prefix, record) in &level {
+                for (n, t) in obj(&self.ex["records"][record]) {
+                    let ty = self.typ(s(t), 0)?;
+                    let path = format!("{prefix}{n}");
+                    if ty == key {
+                        found.push(path)
+                    } else if self.ex["records"][&ty].is_object() {
+                        next.push((path + ".", ty))
+                    }
+                }
+            }
+            if !found.is_empty() {
+                return Ok(found);
+            }
+            level = next;
+        }
+        Err(format!("FACT_KEY {record} has no {key}"))
+    }
     fn path(&self, ctx: &Scope, n: &str) -> Result<String, String> {
         self.steps(ctx, n).map(|(ty, _)| ty)
     }
@@ -203,7 +230,7 @@ impl Env<'_> {
                 self.typ(
                     self.ex["records"][&ty][f]
                         .as_str()
-                        .ok_or_else(|| format!("FIELD {f}"))?,
+                        .ok_or_else(|| format!("FIELD {f} of {ty}"))?,
                     0,
                 )?
             }
@@ -504,22 +531,8 @@ impl Env<'_> {
                 let record = self.expr(&mut e[2], ctx, id, "")?;
                 let ty = self.ex["records"][&record][&field]
                     .as_str()
-                    .ok_or_else(|| format!("FIELD {field}"))?;
+                    .ok_or_else(|| format!("FIELD {field} of {record}"))?;
                 let ty = self.typ(ty, 0)?;
-                let source = &self.decls[s(&e[2][2])];
-                if e[2][1] == "call" && source["kind"] == "fact" {
-                    // The lookup finds the row whose key equals the argument.
-                    let key = self.typ(s(&source["input"][1]), 0)?;
-                    let mut keys = vec![];
-                    for (n, t) in obj(&self.ex["records"][&record]) {
-                        if self.typ(s(t), 0)? == key {
-                            keys.push(n)
-                        }
-                    }
-                    ensure(!keys.is_empty(), "FACT_KEY")?;
-                    let keys = json!({"keys":keys});
-                    e.as_array_mut().unwrap().push(keys);
-                }
                 self.reads.push((record, field, id.to_owned()));
                 ty
             }
@@ -566,6 +579,21 @@ impl Env<'_> {
                         "Claim".into()
                     }
                     _ if builtin(&n, "fact") => {
+                        if n == "fresh" {
+                            let fact = &e[3][0];
+                            let called = s(&fact[2]);
+                            ensure(
+                                fact[1] != "call"
+                                    || !self.local_kind(called).is_empty()
+                                    || self.ex["functions"].get(called).is_some()
+                                    || builtin(called, "fact"),
+                                &format!("NAME_UNKNOWN {called}"),
+                            )?;
+                            ensure(
+                                fact[1] == "call" && self.local_kind(s(&fact[2])) == "fact",
+                                "FRESH_FACT",
+                            )?;
+                        }
                         name = format!("builtin.{n}");
                         sig.push("");
                         if n == "fresh" {
@@ -703,8 +731,13 @@ impl Env<'_> {
             if let Some(xs) = v.get_mut(key).and_then(V::as_array_mut) {
                 for r in xs {
                     let rid = s(&r[0]).to_owned();
-                    self.expr(&mut r[1], ctx, &rid, "Bool")
-                        .map_err(|e| format!("{e} {rid}"))?;
+                    if let Err(text) = self.expr(&mut r[1], ctx, &rid, "Bool") {
+                        self.problems.push(Problem {
+                            text,
+                            rule: rid,
+                            at: None,
+                        })
+                    }
                 }
             }
         }
@@ -716,9 +749,17 @@ impl Env<'_> {
                     | "interruptions" | "tokens" | "steps" | "replans" | "noProgressSteps"
                     | "retries" | "lookups" | "refreshes" | "candidateChecks" | "updates"
                     | "clarifications" | "activeSeconds" => "Int64",
-                    _ => return Err("UNIT".into()),
+                    _ => return Err(format!("UNIT {k} is not a budget")),
                 };
-                self.expr(e, ctx, &format!("{id}.budget.{k}"), ty)?;
+                let rule = format!("{id}.budget.{k}");
+                if let Err(text) = self.expr(e, ctx, &rule, ty) {
+                    self.problems.push(Problem {
+                        text,
+                        rule,
+                        at: None,
+                    });
+                    continue;
+                }
                 ensure(!s(&e[2]).starts_with('-'), "LIMIT")?;
             }
         }
@@ -726,7 +767,10 @@ impl Env<'_> {
     }
     fn bind(&self, b: &mut V, ctx: &mut Scope) -> Result<(), String> {
         let ty = self.typ(s(&b[1]), 0)?;
-        ensure(ctx.insert(s(&b[0]).into(), ty.clone()).is_none(), "SHADOW")?;
+        ensure(
+            ctx.insert(s(&b[0]).into(), ty.clone()).is_none(),
+            &format!("SHADOW {}", s(&b[0])),
+        )?;
         b[1] = json!(ty);
         Ok(())
     }
@@ -777,9 +821,19 @@ impl Env<'_> {
             }
             "decision" => return self.decision(id, v),
             "goal" => {
+                let mut allowed = BTreeSet::new();
+                for a in arr(&v["allow"]) {
+                    ensure(
+                        allowed.insert(self.short(s(&a["action"])).to_owned()),
+                        &format!("ALLOW_DUPLICATE {}", s(&a["action"])),
+                    )?
+                }
                 for a in v["apply"].as_array_mut().unwrap() {
                     let q = self.local(s(a));
-                    ensure(self.decls[&q]["kind"] == "policy", "POLICY_MISSING")?;
+                    ensure(
+                        self.decls[&q]["kind"] == "policy",
+                        &format!("POLICY_MISSING {}", s(a)),
+                    )?;
                     *a = json!(q)
                 }
                 for (i, a) in v["allow"].as_array_mut().unwrap().iter_mut().enumerate() {
@@ -787,7 +841,10 @@ impl Env<'_> {
                     a["action"] = json!(name);
                     let mut scope = ctx.clone();
                     if let Some(alias) = a["alias"].as_str() {
-                        ensure(scope.insert(alias.into(), ty).is_none(), "SHADOW")?;
+                        ensure(
+                            scope.insert(alias.into(), ty).is_none(),
+                            &format!("SHADOW {alias}"),
+                        )?;
                         for p in arr(&a["track"]) {
                             ensure(
                                 s(p).starts_with(&format!("{alias}."))
@@ -821,6 +878,11 @@ impl Env<'_> {
                 let src = self.symbol(s(&v["from"]), "issuers")?;
                 ensure(self.ex["issuers"][self.short(&src)] == ty, "ISSUER")?;
                 self.dep(&src, id, "continuous");
+                ensure(
+                    self.ex["records"][&ty].is_object(),
+                    &format!("FACT_KEY {ty} is not a record"),
+                )?;
+                v["keys"] = json!(self.keys(&ty, s(&v["input"][1]))?);
                 v["returns"] = json!(ty);
                 v["from"] = json!(src)
             }
@@ -883,6 +945,7 @@ impl Env<'_> {
                     for (i, a) in v["acquire"].as_array_mut().unwrap().iter_mut().enumerate() {
                         self.expr(a, &ctx, &format!("{id}.acquire.{}", i + 1), "Claim")?;
                     }
+                    self.proofs(v)?;
                     let confirms = v["confirm"].take();
                     self.rules(v, &ctx, id)?;
                     v["confirm"] = confirms;
@@ -896,6 +959,36 @@ impl Env<'_> {
             _ => return Err("DECLARATION".into()),
         }
         self.rules(v, &ctx, id)
+    }
+    /// One record answers every proof, so each must ask the same issuer about
+    /// this action's own proposal and record.
+    fn proofs(&self, action: &V) -> Result<(), String> {
+        let mut bad = None;
+        let mut issuers = BTreeSet::new();
+        for rule in arr(&action["confirm"]) {
+            visit(&rule[1], &mut |e| {
+                let name = s(&e[2]);
+                if e[1] != "call" || self.local_kind(name) != "evidence" {
+                    return;
+                }
+                issuers.insert(self.foreign(s(&self.decls[&self.local(name)]["issuer"])));
+                let own = arr(&e[3])
+                    .iter()
+                    .zip(["input", "observes"])
+                    .all(|(a, k)| a[1] == "path" && a[2] == action[k][0]);
+                if !own {
+                    bad = Some(name.to_owned())
+                }
+            });
+        }
+        if let Some(name) = bad {
+            return Err(format!("PROOF_ARGS {name}"));
+        }
+        let names: Vec<_> = issuers.into_iter().collect();
+        ensure(
+            names.len() < 2,
+            &format!("PROOF_ISSUER {}", names.join(", ")),
+        )
     }
     /// Type check an expression that is not a rule, so it has no consumers.
     fn isolated(&mut self, e: &mut V, ctx: &Scope, id: &str, ty: &str) -> Result<String, String> {
@@ -1152,8 +1245,46 @@ impl Env<'_> {
             .collect();
         ensure(
             missing.is_empty(),
-            &format!("APPROVAL_MATERIAL {id} omits {}", missing.join(", ")),
+            &format!("APPROVAL_MATERIAL omits {}", missing.join(", ")),
         )
+    }
+    /// A policy can ask for an approval, but the action says what it covers.
+    fn check_agreed(&self, id: &str, action: &V, goal: &V, decls: &V) -> Result<(), String> {
+        for p in arr(&goal["apply"]) {
+            for a in arr(&decls[s(p)]["approval"]) {
+                let known = arr(&action["approval"]).iter().any(|x| x["role"] == a[1]);
+                ensure(
+                    a[0] != id || known,
+                    &format!("APPROVAL_TERMS {id} {}", s(&a[1])),
+                )?
+            }
+        }
+        Ok(())
+    }
+    /// A money budget needs a field that says how much an action spends.
+    fn check_metered(&self, id: &str, manifest: &V, goal: &V, decls: &V) -> Result<(), String> {
+        let record = &self.ex["records"][s(&decls[id]["input"][1])];
+        let amounts = obj(&manifest["amounts"]);
+        for (meter, field) in amounts {
+            ensure(
+                matches!(meter.as_str(), "spend" | "liability") && record[s(field)] == "USD",
+                &format!("BUDGET_AMOUNT {meter}"),
+            )?
+        }
+        if !arr(&decls[id]["effect"]).iter().any(|e| e == "write") {
+            return Ok(());
+        }
+        let own = arr(&goal["allow"]).iter().filter(|a| a["action"] == id);
+        let applied = arr(&goal["apply"]).iter().map(|p| &decls[s(p)]);
+        for owner in applied.chain(own).chain([goal]) {
+            for meter in ["spend", "liability"] {
+                ensure(
+                    owner["budget"].get(meter).is_none() || amounts.contains_key(meter),
+                    &format!("BUDGET_UNMETERED {meter} {id}"),
+                )?
+            }
+        }
+        Ok(())
     }
     /// Hold rules to what the field descriptions promise.
     fn check_fields(&self, action: &V, manifest: &V) -> Result<(), String> {
@@ -1282,7 +1413,135 @@ fn validate_action(v: &V) -> Result<(), String> {
     Ok(())
 }
 
+/// Is this rule, or a part of it that must hold, a call to some evidence?
+fn proves(e: &V, evidence: &impl Fn(&str) -> bool) -> bool {
+    match s(&e[1]) {
+        "and" => proves(&e[2], evidence) || proves(&e[3], evidence),
+        "call" => evidence(s(&e[2])),
+        _ => false,
+    }
+}
+/// Fill in what an action leaves to its connector's manifest. The result is the
+/// same program as writing it out, so either form has the same digest.
+fn defaults(decls: &mut V, ex: &V, module: &str) -> Result<(), Problem> {
+    let short = |n: &str| {
+        n.strip_prefix(&format!("{}.", s(&ex["module"])))
+            .unwrap_or(n)
+            .to_owned()
+    };
+    let actions: Vec<_> = obj(decls)
+        .iter()
+        .filter(|(_, d)| d["kind"] == "action")
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in &actions {
+        let problem = |text: String| Problem {
+            text,
+            rule: id.clone(),
+            at: None,
+        };
+        let name = id.rsplit('.').next().unwrap();
+        let bound = format!("{module}.binding.{name}");
+        if decls.get(&bound).is_none() {
+            let found: Vec<_> = obj(&ex["connectors"])
+                .iter()
+                .filter_map(|(m, c)| match c["implementations"].as_object() {
+                    Some(map) => map
+                        .iter()
+                        .find(|(_, a)| *a == id)
+                        .map(|(i, _)| (m, json!(i))),
+                    None if actions.len() == 1 => Some((m, c["implementation"].clone())),
+                    None => None,
+                })
+                .collect();
+            let [(manifest, implementation)] = found.as_slice() else {
+                return Err(problem(format!(
+                    "BINDING_REQUIRED {} manifests could serve {name}",
+                    found.len()
+                )));
+            };
+            let connector = obj(decls)
+                .iter()
+                .find(|(_, d)| d["kind"] == "connector" && short(s(&d["manifest"])) == **manifest)
+                .map(|(n, _)| n.clone());
+            let connector = match connector {
+                Some(n) => n,
+                None => {
+                    let n = format!("{module}.connector.{manifest}");
+                    decls[&n] = json!({"kind":"connector","manifest":manifest});
+                    n
+                }
+            };
+            decls[&bound] = json!({"kind":"binding","action":id,"connector":connector,"implementation":implementation});
+        }
+        let connector = s(&decls[&bound]["connector"]);
+        let connector = match connector.strip_prefix(&format!("{module}.")) {
+            Some(_) => connector.to_owned(),
+            None => format!("{module}.{connector}"),
+        };
+        let manifest = &ex["connectors"][short(s(&decls[&connector]["manifest"]))];
+        let d = &decls[id];
+        let effect = d.get("effect").unwrap_or(&manifest["effect"]).clone();
+        let write = arr(&effect).iter().any(|e| e == "write");
+        let execution = d.get("execution").cloned().unwrap_or_else(|| {
+            json!({"profile":manifest["profile"],"maxAttempts":"1","retries":"0","onUnknown":if write {"reconcile"} else {"stop"}})
+        });
+        let mut requires = d["requires"].clone();
+        if arr(&requires).is_empty() {
+            requires = manifest.get("requires").cloned().unwrap_or(json!([]))
+        }
+        decls[id]["effect"] = effect;
+        decls[id]["execution"] = execution;
+        decls[id]["requires"] = requires;
+    }
+    Ok(())
+}
+/// Where an action and its connector's manifest disagree.
+fn capability(id: &str, action: &V, manifest: &V) -> Result<(), String> {
+    ensure(manifest.is_object(), "CAPABILITY no manifest")?;
+    for (key, ours) in [
+        ("profile", &action["execution"]["profile"]),
+        ("effect", &action["effect"]),
+        ("requires", &action["requires"]),
+    ] {
+        ensure(
+            manifest[key] == *ours,
+            &format!(
+                "CAPABILITY {id} {key} is {ours} but the manifest says {}",
+                manifest[key]
+            ),
+        )?
+    }
+    Ok(())
+}
+
 pub fn compile(r: &V) -> Res {
+    match build(r) {
+        Ok(bundle) => Ok(bundle),
+        Err(problems) => Ok(diagnose::report(r, &problems.0)),
+    }
+}
+pub struct Problems(pub Vec<Problem>);
+impl From<String> for Problems {
+    fn from(text: String) -> Self {
+        Problems(vec![Problem {
+            text,
+            rule: String::new(),
+            at: None,
+        }])
+    }
+}
+impl From<&str> for Problems {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
+impl From<Problem> for Problems {
+    fn from(p: Problem) -> Self {
+        Problems(vec![p])
+    }
+}
+fn build(r: &V) -> Result<V, Problems> {
     let module = s(&r["module"]);
     let ex = &r["exports"];
     let pkg = s(&ex["module"]);
@@ -1294,8 +1553,10 @@ pub fn compile(r: &V) -> Res {
             && lock[pkg]["semanticDigest"] == digest(ex),
         "LOCK_MISMATCH",
     )?;
-    let ast = syntax::parse(module, s(&r["source"]), s(&r["file"]))?;
-    ensure(ast["imports"] == json!([pkg]), "IMPORT")?;
+    let mut ast = syntax::parse(module, s(&r["source"]), s(&r["file"])).map_err(Problems)?;
+    ensure(ast["imports"] == json!([pkg]), &format!("IMPORT {pkg}"))?;
+    let written = ast["decls"].clone();
+    defaults(&mut ast["decls"], ex, module)?;
     let mut decls = ast["decls"].clone();
     let mut env = Env {
         ex,
@@ -1309,6 +1570,7 @@ pub fn compile(r: &V) -> Res {
         features: BTreeSet::new(),
         fields: json!({}),
         checks: vec![],
+        problems: vec![],
         copied: 0,
     };
     env.check_cycles()?;
@@ -1318,12 +1580,21 @@ pub fn compile(r: &V) -> Res {
     }
     let mut global = Scope::new();
     global.insert("history".into(), "History".into());
-    let goal = obj(env.decls)
-        .values()
-        .find(|v| v["kind"] == "goal")
-        .ok_or("GOAL")?;
+    let goals: Vec<_> = obj(env.decls)
+        .iter()
+        .filter(|(_, v)| v["kind"] == "goal")
+        .collect();
+    if let Some((id, _)) = goals.get(1) {
+        return Err(Problem {
+            text: format!("GOAL_MULTIPLE {}", goals.len()),
+            rule: id.to_string(),
+            at: None,
+        }
+        .into());
+    }
+    let (goal_id, goal) = *goals.first().ok_or("GOAL")?;
     for (name, f) in obj(&ex["functions"]) {
-        ensure(!builtin(name, "fact"), "SHADOW")?;
+        ensure(!builtin(name, "fact"), &format!("SHADOW {name}"))?;
         let hash = digest(&json!([name, f["args"], f["behavior"]]));
         ensure(
             f["implementationDigest"] == hash
@@ -1345,19 +1616,26 @@ pub fn compile(r: &V) -> Res {
     }
     for (id, d) in obj(&decls) {
         let name = id.strip_prefix(&format!("{module}.")).ok_or("MODULE")?;
-        ensure(
-            !["functions", "constants", "readActions", "issuers", "graphs"]
-                .iter()
-                .any(|k| ex[*k].get(name).is_some()),
-            "SHADOW",
-        )?;
+        if ["functions", "constants", "readActions", "issuers", "graphs"]
+            .iter()
+            .any(|k| ex[*k].get(name).is_some())
+        {
+            return Err(Problem {
+                text: format!("SHADOW {name}"),
+                rule: id.clone(),
+                at: None,
+            }
+            .into());
+        }
         if d["kind"] == "action" && arr(&d["effect"]).iter().any(|x| x == "write") {
-            ensure(
-                arr(&d["confirm"]).iter().any(|r| {
-                    r[1][1] == "call" && decls[env.local(s(&r[1][2]))]["kind"] == "evidence"
-                }),
-                "PROOF_PATH",
-            )?;
+            let evidence = |n: &str| env.local_kind(n) == "evidence";
+            if !arr(&d["confirm"]).iter().any(|r| proves(&r[1], &evidence)) {
+                env.problems.push(Problem {
+                    text: "PROOF_PATH".into(),
+                    rule: id.clone(),
+                    at: None,
+                });
+            }
         }
     }
     let mut checks = vec![];
@@ -1367,12 +1645,14 @@ pub fn compile(r: &V) -> Res {
         if v["kind"] == "policy" {
             ctx.insert("input".into(), s(&goal["input"][1]).into());
         }
-        env.lower(id, v, &ctx).map_err(|e| {
-            format!(
-                "{e} {id} {} check declaration and locked type",
-                ast["sourceMap"][id]
-            )
-        })?;
+        if let Err(text) = env.lower(id, v, &ctx) {
+            env.problems.push(Problem {
+                text,
+                rule: id.clone(),
+                at: None,
+            });
+            continue;
+        }
         checks.push(json!({"rule":id,"code":"TYPE_CHECK","result":"PROVEN","owner":"compiler","point":"build"}));
         if v["kind"] == "strategy" {
             let name = s(&v["graph"]);
@@ -1381,6 +1661,9 @@ pub fn compile(r: &V) -> Res {
         if matches!(s(&v["kind"]), "action" | "fact" | "evidence") {
             checks.push(json!({"rule":id,"code":"PROVIDER_REQUIRED","result":"RUNTIME_CHECK","owner":"host","point":"activate"}))
         }
+    }
+    if !env.problems.is_empty() {
+        return Err(Problems(env.problems));
     }
     // These have been expanded into the rules that use them, so rewriting a
     // condition as a function leaves the program and its digest unchanged.
@@ -1397,23 +1680,31 @@ pub fn compile(r: &V) -> Res {
             ))];
             let manifest =
                 &ex["connectors"][env.short(s(&decls[s(&binding["connector"])]["manifest"]))];
+            let about = |text: String| Problem {
+                text,
+                rule: id.clone(),
+                at: None,
+            };
+            capability(id, v, manifest).map_err(about)?;
             ensure(
-                manifest.is_object()
-                    && manifest["profile"] == v["execution"]["profile"]
-                    && manifest["effect"] == v["effect"]
-                    && manifest["requires"] == v["requires"]
-                    && (if let Some(map) = manifest.get("implementations") {
-                        map.get(env.short(s(&binding["implementation"]))) == Some(&json!(id))
-                    } else {
-                        env.foreign(s(&manifest["implementation"])) == binding["implementation"]
-                    }),
-                "CAPABILITY",
+                if let Some(map) = manifest.get("implementations") {
+                    map.get(env.short(s(&binding["implementation"]))) == Some(&json!(id))
+                } else {
+                    env.foreign(s(&manifest["implementation"])) == binding["implementation"]
+                },
+                &format!("CAPABILITY {id} implementation"),
             )?;
-            env.check_material(id, v, manifest, &decls)?;
-            env.check_fields(v, manifest)?;
+            let goal = &decls[goal_id];
+            env.check_agreed(id, v, goal, &decls)
+                .and_then(|_| env.check_metered(id, manifest, goal, &decls))
+                .and_then(|_| env.check_material(id, v, manifest, &decls))
+                .and_then(|_| env.check_fields(v, manifest))
+                .map_err(about)?;
         }
     }
-    ensure(!obj(&graphs).is_empty(), "GRAPH_MISSING")?;
+    if obj(&graphs).is_empty() {
+        checks.push(json!({"rule":goal_id,"code":"GRAPH_ABSENT","result":"RUNTIME_CHECK","owner":"host","point":"run"}));
+    }
     for g in graphs.as_object_mut().unwrap().values_mut() {
         graph::validate(g, ex, &decls)?
     }
@@ -1422,7 +1713,8 @@ pub fn compile(r: &V) -> Res {
     let mut features = env.features;
     features.extend(["claims", "graph", "typedEvidence"]);
     checks.append(&mut env.checks);
-    let program = json!({"language":"1.0","ir":"1.0","minimum":"1.0","features":features,"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});
+    checks.extend(lint::review(&written, &decls, ex, module)?);
+    let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});
     let mut bundle = json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks});
     if !obj(&env.fields).is_empty() {
         bundle["fields"] = env.fields;

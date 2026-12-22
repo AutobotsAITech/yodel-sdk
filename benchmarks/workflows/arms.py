@@ -4,7 +4,12 @@ import ast
 from copy import deepcopy
 
 import yodel
-from yodel.snapshot import declaration, trusted_parameters
+from yodel.snapshot import (
+    declaration,
+    declarations,
+    starting_usage,
+    trusted_parameters,
+)
 from yodel.world import instant, reference
 
 from .advanced import schemas
@@ -108,6 +113,16 @@ class Native:
     def evaluate(self, op, snap):
         return yodel.call(op, **trusted_parameters(self.bundle, self.exports, snap))
 
+    def observed(self, rows):
+        """What the host adds to every snapshot: current rows and what was used."""
+        facts = {
+            id.rsplit(".", 1)[1]: dict(
+                issuer=fact["from"], observed=instant(0), rows=rows
+            )
+            for id, fact in declarations(self.bundle, "fact").items()
+        }
+        return dict(facts=facts, usage=starting_usage(self.bundle, self.exports))
+
     def wire(self, name, row):
         fields = self.exports["records"][name]
         return {
@@ -134,10 +149,9 @@ class Native:
                 cutoff=at,
                 deadline=instant(3600),
                 history=dict(complete=True, clear=True, verified=False),
-                observed=at,
                 trusted=True,
                 candidates=[proposal],
-                current=[proposal],
+                **self.observed([proposal]),
                 evidence=[yodel.digest(proposal)],
             )
 
@@ -151,6 +165,7 @@ class Native:
                     record["operation"] = self.evaluate("authorize", snap)["operation"]
                 snap.update(
                     receipt=record,
+                    observed=instant(0),
                     issuer="pilot.core.Service",
                     evidence=[yodel.digest(record)],
                 )
@@ -160,14 +175,16 @@ class Native:
             original = self.evaluate(
                 "authorize", snapshot(approval["change"], approval.get("epoch", 1))
             )
-            snap["approval"] = dict(
-                role="pilot.core.Principal",
-                issued=instant(-approval["age"]),
-                fingerprint=original["fingerprint"],
-                declined=False,
-                revoked=approval["revoked"],
-                used=False,
-            )
+            snap["approvals"] = [
+                dict(
+                    role="pilot.core.Principal",
+                    issued=instant(-approval["age"]),
+                    fingerprint=original["fingerprint"],
+                    declined=False,
+                    revoked=approval["revoked"],
+                    used=False,
+                )
+            ]
         decision = self.evaluate("authorize", snap)["decision"]
         if decision["verdict"] != "ALLOW":
             return "refuse"

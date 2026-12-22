@@ -22,124 +22,10 @@
     "verdict": "ALLOW"
   },
   "message": "Offline review only. ALLOW",
-  "program": "be5a5320688e6c4e0d7cf9ee1dd28228a46e1e62426e74023127be27c28ff3a2",
+  "program": "eb40babfbc2f269365188fdcdaff8aba0e8811e71f269b1ae90b35c025ab9863",
   "snapshot": {
     "action": "accounting.ap.CreateReviewCase",
     "candidates": [
-      {
-        "amount": "12500",
-        "key": {
-          "number": "INV-17",
-          "organization": {
-            "catalog": "synthetic",
-            "id": "O1",
-            "tenant": "T1",
-            "type": "Organization"
-          },
-          "vendor": {
-            "catalog": "synthetic",
-            "id": "V1",
-            "tenant": "T1",
-            "type": "Vendor"
-          }
-        },
-        "kind": "CASE",
-        "number": "INV-17",
-        "operation": "1c1ba6f5d08ca391a935edc473f3f6f8420dbe1dd11794636aa76908de073c02",
-        "payload": {
-          "account": "6000",
-          "amount": "12500",
-          "currency": "USD",
-          "key": {
-            "number": "INV-17",
-            "organization": {
-              "catalog": "synthetic",
-              "id": "O1",
-              "tenant": "T1",
-              "type": "Organization"
-            },
-            "vendor": {
-              "catalog": "synthetic",
-              "id": "V1",
-              "tenant": "T1",
-              "type": "Vendor"
-            }
-          },
-          "kind": "CASE",
-          "period": {
-            "catalog": "synthetic",
-            "id": "P1",
-            "tenant": "T1",
-            "type": "Period"
-          },
-          "po": {
-            "catalog": "synthetic",
-            "id": "PO1",
-            "tenant": "T1",
-            "type": "PO"
-          },
-          "price": "1250",
-          "qty": "10",
-          "reason": "QUANTITY",
-          "receipt": {
-            "catalog": "synthetic",
-            "id": "R1",
-            "tenant": "T1",
-            "type": "GoodsReceipt"
-          }
-        },
-        "period": {
-          "catalog": "synthetic",
-          "id": "P1",
-          "tenant": "T1",
-          "type": "Period"
-        },
-        "po": {
-          "catalog": "synthetic",
-          "id": "PO1",
-          "tenant": "T1",
-          "type": "PO"
-        },
-        "receipt": {
-          "catalog": "synthetic",
-          "id": "R1",
-          "tenant": "T1",
-          "type": "GoodsReceipt"
-        },
-        "request": {
-          "invoice": {
-            "catalog": "synthetic",
-            "id": "I1",
-            "tenant": "T1",
-            "type": "Invoice"
-          },
-          "organization": {
-            "catalog": "synthetic",
-            "id": "O1",
-            "tenant": "T1",
-            "type": "Organization"
-          }
-        },
-        "vendor": {
-          "catalog": "synthetic",
-          "id": "V1",
-          "tenant": "T1",
-          "type": "Vendor"
-        },
-        "versions": {
-          "account": "1",
-          "document": "1",
-          "invoice": "1",
-          "organization": "1",
-          "period": "1",
-          "po": "1",
-          "receipt": "1",
-          "rules": "1",
-          "vendor": "1"
-        }
-      }
-    ],
-    "current": [
       {
         "amount": "12500",
         "key": {
@@ -259,6 +145,157 @@
     "evidence": [
       "d3fade356878ead27d13ea2296114aea3d718e06dcfb64ec1d1ce644a097f0a2"
     ],
+    "facts": {
+      "LedgerState": {
+        "issuer": "accounting.core.LedgerIndex",
+        "observed": "2027-01-04T18:00:00.000Z",
+        "rows": [
+          {
+            "complete": true,
+            "cursor": "0",
+            "final": true,
+            "key": {
+              "number": "INV-17",
+              "organization": {
+                "catalog": "synthetic",
+                "id": "O1",
+                "tenant": "T1",
+                "type": "Organization"
+              },
+              "vendor": {
+                "catalog": "synthetic",
+                "id": "V1",
+                "tenant": "T1",
+                "type": "Vendor"
+              }
+            },
+            "pending": false,
+            "records": [],
+            "request": {
+              "invoice": {
+                "catalog": "synthetic",
+                "id": "I1",
+                "tenant": "T1",
+                "type": "Invoice"
+              },
+              "organization": {
+                "catalog": "synthetic",
+                "id": "O1",
+                "tenant": "T1",
+                "type": "Organization"
+              }
+            }
+          }
+        ]
+      },
+      "Packet": {
+        "issuer": "accounting.core.Catalog",
+        "observed": "2027-01-04T18:00:00.000Z",
+        "rows": [
+          {
+            "account": "6000",
+            "active": true,
+            "amount": "12500",
+            "approved": true,
+            "approvedPrice": "1250",
+            "approvedTotal": "12500",
+            "complete": true,
+            "currency": "USD",
+            "document": {
+              "document": [
+                "INV-17",
+                "V1",
+                "USD",
+                "1250000",
+                "10",
+                "125000",
+                "PO1"
+              ],
+              "pageRefs": [
+                "page1"
+              ]
+            },
+            "key": {
+              "number": "INV-17",
+              "organization": {
+                "catalog": "synthetic",
+                "id": "O1",
+                "tenant": "T1",
+                "type": "Organization"
+              },
+              "vendor": {
+                "catalog": "synthetic",
+                "id": "V1",
+                "tenant": "T1",
+                "type": "Vendor"
+              }
+            },
+            "opened": true,
+            "ordered": "10",
+            "period": {
+              "catalog": "synthetic",
+              "id": "P1",
+              "tenant": "T1",
+              "type": "Period"
+            },
+            "po": {
+              "catalog": "synthetic",
+              "id": "PO1",
+              "tenant": "T1",
+              "type": "PO"
+            },
+            "poVendor": {
+              "catalog": "synthetic",
+              "id": "V1",
+              "tenant": "T1",
+              "type": "Vendor"
+            },
+            "price": "1250",
+            "qty": "10",
+            "receipt": {
+              "catalog": "synthetic",
+              "id": "R1",
+              "tenant": "T1",
+              "type": "GoodsReceipt"
+            },
+            "receiptPO": {
+              "catalog": "synthetic",
+              "id": "PO1",
+              "tenant": "T1",
+              "type": "PO"
+            },
+            "received": "9",
+            "recomputedTotal": "12500",
+            "request": {
+              "invoice": {
+                "catalog": "synthetic",
+                "id": "I1",
+                "tenant": "T1",
+                "type": "Invoice"
+              },
+              "organization": {
+                "catalog": "synthetic",
+                "id": "O1",
+                "tenant": "T1",
+                "type": "Organization"
+              }
+            },
+            "supported": true,
+            "versions": {
+              "account": "1",
+              "document": "1",
+              "invoice": "1",
+              "organization": "1",
+              "period": "1",
+              "po": "1",
+              "receipt": "1",
+              "rules": "1",
+              "vendor": "1"
+            }
+          }
+        ]
+      }
+    },
     "history": {
       "clear": true,
       "frozen": {
@@ -380,7 +417,6 @@
       "verified": false
     },
     "instant": "2027-01-04T18:00:00.000Z",
-    "observed": "2027-01-04T18:00:00.000Z",
     "principal": "guest",
     "request": {
       "invoice": {
@@ -403,6 +439,19 @@
       "type": "Invoice"
     },
     "tenant": "T1",
-    "trusted": true
+    "trusted": true,
+    "usage": {
+      "disclosures": "0",
+      "elapsedSeconds": "0",
+      "inferenceCost": "0",
+      "interruptions": "0",
+      "noProgressSteps": "0",
+      "reads": "0",
+      "replans": "0",
+      "retries": "0",
+      "steps": "0",
+      "tokens": "0",
+      "writes": "0"
+    }
   }
 }

@@ -29,21 +29,9 @@
     "verdict": "NEEDS_APPROVAL"
   },
   "message": "A USD 80 refund on line L1 requires the principal's approval. No refund has been issued.",
-  "program": "762295975d4cbc2c55024e1389a7a070efb34f063fe39cda147d35448198f7cc",
+  "program": "71746095b93ea08b19aa972a0583c9c1f453869736df7c56ba9f976f3c066dc1",
   "snapshot": {
     "candidates": [
-      {
-        "amount": "80",
-        "line": {
-          "catalog": "synthetic",
-          "id": "L1",
-          "tenant": "lab_0",
-          "type": "Line"
-        },
-        "operation": "one"
-      }
-    ],
-    "current": [
       {
         "amount": "80",
         "line": {
@@ -59,13 +47,30 @@
     "deadline": "2027-01-04T19:00:00.000Z",
     "epoch": "1",
     "evidence": [],
+    "facts": {
+      "Current": {
+        "issuer": "refund.core.Catalog",
+        "observed": "2027-01-04T18:00:00.000Z",
+        "rows": [
+          {
+            "amount": "80",
+            "line": {
+              "catalog": "synthetic",
+              "id": "L1",
+              "tenant": "lab_0",
+              "type": "Line"
+            },
+            "operation": "one"
+          }
+        ]
+      }
+    },
     "history": {
       "clear": true,
       "complete": true,
       "verified": false
     },
     "instant": "2027-01-04T18:00:00.000Z",
-    "observed": "2027-01-04T18:00:00.000Z",
     "principal": "guest",
     "request": {
       "subject": {
@@ -82,6 +87,13 @@
       "type": "Line"
     },
     "tenant": "lab_0",
-    "trusted": true
+    "trusted": true,
+    "usage": {
+      "elapsedSeconds": "0",
+      "interruptions": "0",
+      "reads": "0",
+      "steps": "0",
+      "writes": "0"
+    }
   }
 }

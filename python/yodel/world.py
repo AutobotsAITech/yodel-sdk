@@ -5,7 +5,8 @@ from decimal import Decimal
 from typing import Any
 from .registry import fixture
 from .proof import credits
-from . import Data, ROOT, decode, directory, digest
+from . import Data, ROOT, compile, decode, directory, digest
+from .snapshot import starting_usage
 
 START = datetime.fromisoformat("2027-01-04T18:00:00.000Z")
 
@@ -30,6 +31,11 @@ def reference(kind: str, key: str, tenant: str) -> Data:
 
 def registry() -> Data:
     return decode(fixture(ROOT / "playground", "cases.json"))
+
+
+def observe(ex: Data, issuer: str, at: str, rows: list[Data]) -> Data:
+    """One fact as the host saw it."""
+    return dict(issuer=f"{ex['module']}.{issuer}", observed=at, rows=rows)
 
 
 def snapshot(name: str, script: Data, ex: Data, tenant: str = "sandbox") -> Data:
@@ -66,10 +72,10 @@ def snapshot(name: str, script: Data, ex: Data, tenant: str = "sandbox") -> Data
         cutoff=instant(0),
         deadline=instant(world["deadline"]),
         history=dict(complete=True, clear=True, verified=False),
-        observed=instant(0),
         trusted=True,
         candidates=candidates,
-        current=candidates,
+        facts=dict(Current=observe(ex, "Catalog", instant(0), candidates)),
+        usage=starting_usage(compile(name), ex),
         evidence=[digest(c) for c in candidates],
     )
 

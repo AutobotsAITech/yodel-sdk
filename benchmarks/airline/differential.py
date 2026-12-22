@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from bench.arms.native import Core
-from bench.arms.yodel_arm import instant
+from bench.arms.yodel_arm import current, instant
 
 BOUND = ("id", "version", "party", "kind", "fee", "credit", "destination", "arrival", "route")
 CUSTOMER = "airline.core.Customer"
@@ -111,7 +111,6 @@ def snapshot(case, t, approval=None):
         subject=subject,
         tenant="sky",
         instant=stamp,
-        observed=stamp,
         cutoff=stamp,
         principal="K",
         epoch=str(case.version),
@@ -119,11 +118,12 @@ def snapshot(case, t, approval=None):
         trusted=True,
         evidence=[],
         candidates=cands,
-        current=cands,
+        facts=dict(Current=current(stamp, cands)),
+        usage=dict(elapsedSeconds="0", interruptions="0", writes="0"),
         history=case.history,
     )
     if approval:
-        snap["approval"] = approval
+        snap["approvals"] = [approval]
     return snap
 
 

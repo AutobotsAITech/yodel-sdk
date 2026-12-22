@@ -34,12 +34,14 @@ class Checkout:
         self.index += 1
 
     def check(self, quote_id: str) -> tuple[str, dict | None]:
-        # Keep the recorded receipt and its evidence out of authorization.
+        # Keep the recorded receipt and its evidence out of authorization, along
+        # with the usage that this same checkout added afterwards.
         proposal = self.run["snapshots"][self.index].copy()
         if "receipt" in proposal:
             proposal.pop("receipt")
             proposal.pop("issuer", None)
             proposal["evidence"] = []
+            proposal["usage"] = dict(proposal["usage"], writes="0", spend="0")
 
         result = yodel.evaluate("shopping", proposal)
         verdict = result["decision"]["verdict"]

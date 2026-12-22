@@ -1,13 +1,10 @@
 import airline.core
 
-policy PassengerProtection scope objective {
+policy PassengerProtection {
     invariant history.active
     invariant history.entitled
     budget {
-        elapsedSeconds: 604800 activeSeconds: 600 steps: 64 reads: 40
-        interruptions: 3 writes: 1 disclosures: 0 contacts: 2
-        clarifications: 1 replans: 2 tokens: 4096 inferenceCost: $2
-        lookups: 8 refreshes: 3 candidateChecks: 8 updates: 24
+        elapsedSeconds: 604800 interruptions: 3 writes: 1
     }
 }
 

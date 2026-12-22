@@ -1,6 +1,6 @@
 import market.pilot
 
-policy RequesterProtection scope objective {
+policy RequesterProtection {
     prohibit BookListing
     prohibit NegotiatePrice
     prohibit CommitFinancialTerms

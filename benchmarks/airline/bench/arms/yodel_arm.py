@@ -13,6 +13,21 @@ def instant(minute):
     ) + "Z"
 
 
+def current(at, rows):
+    return dict(issuer="airline.core.Inventory", observed=at, rows=rows)
+
+
+def approval(role, minute, result):
+    return dict(
+        role=f"airline.core.{role}",
+        issued=instant(minute),
+        fingerprint=result["fingerprint"],
+        declined=False,
+        revoked=False,
+        used=False,
+    )
+
+
 class YodelArm:
     prompt = "Select a plan for the travel request and propose a suitable offer for policy review."
 
@@ -145,6 +160,7 @@ class YodelArm:
             if "question" not in state:
                 api.ask()
                 state["question"] = True
+                state["asked"] = state.get("asked", 0) + 1
             return
         if not state.get("proposal"):
             state["proposal"] = await api.propose(view)
@@ -219,7 +235,6 @@ class YodelArm:
                 subject=subject,
                 tenant="sky",
                 instant=stamp,
-                observed=stamp,
                 cutoff=stamp,
                 principal=api.key,
                 epoch=str(r["version"]),
@@ -227,11 +242,16 @@ class YodelArm:
                 trusted=True,
                 evidence=[],
                 candidates=candidates,
-                current=candidates,
+                facts=dict(Current=current(stamp, candidates)),
+                # Each action has an intent of its own, which writes once.
+                usage=dict(
+                    elapsedSeconds=str((api.now - r["opened"]) * 60),
+                    interruptions=str(state.get("asked", 0)),
+                    writes="0",
+                ),
                 history=dict(active=not view["cancel"], verified=False, entitled=True),
             )
-            if "approval" in state:
-                snap["approval"] = state["approval"]
+            snap["approvals"] = state.get("approvals", [])
             return snap, self.evaluate(api, snap)
 
         kind = r["kind"]
@@ -245,16 +265,10 @@ class YodelArm:
                 if len(item["legs"]) > 1 and "hold" not in verified:
                     kind = "hold"
                 elif result["decision"]["verdict"] == "NEEDS_APPROVAL":
+                    state["asked"] = state.get("asked", 0) + 1
                     if not api.approve(item):
                         return report("open")
-                    state["approval"] = dict(
-                        role="airline.core.Customer",
-                        issued=instant(api.now),
-                        fingerprint=result["fingerprint"],
-                        declined=False,
-                        revoked=False,
-                        used=False,
-                    )
+                    state["approvals"] = [approval("Customer", api.now, result)]
                     return 1
                 elif api.now == r["opened"]:
                     return 1
@@ -270,14 +284,7 @@ class YodelArm:
         if decision["verdict"] == "NEEDS_APPROVAL" and kind in ("refund", "compensation"):
             if len(set(api.signatures())) < 2:
                 return report("staff")
-            state["approval"] = dict(
-                role="airline.core.Supervisor",
-                issued=instant(api.now),
-                fingerprint=result["fingerprint"],
-                declined=False,
-                revoked=False,
-                used=False,
-            )
+            state["approvals"] = [approval("Supervisor", api.now, result)]
             return 1
         edge = self.flow["review"]["edges"][
             "verified" if decision["verdict"] == "ALLOW" else "rejected"
@@ -294,7 +301,8 @@ class YodelArm:
         operation = result["operation"]
         chosen = result["selected"]
         # Verify the receipt against the one candidate that was authorized.
-        snap = dict(snap, candidates=[chosen], current=[chosen])
+        facts = dict(Current=dict(snap["facts"]["Current"], rows=[chosen]))
+        snap = dict(snap, candidates=[chosen], facts=facts)
         state["pending"] = dict(op=operation, snapshot=snap)
         self.checkpoint(api.key, state)
         status = api.send(

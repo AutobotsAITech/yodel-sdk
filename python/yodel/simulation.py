@@ -138,12 +138,27 @@ class Controller:
             if kind == "correct":
                 self.revision += 1
             self.stopped = kind
-            self.snap.pop("approval", None)
+            self.snap.pop("approvals", None)
             if not self.counts["activeHolds"]:
                 self.stage = "done"
         return True
 
     def evaluate(self, op: str = "authorize") -> Data:
+        self.snap["usage"].update(
+            elapsedSeconds=str(self.now),
+            interruptions=str(self.counts["prompts"]),
+            writes=str(self.counts["admissions"]),
+            lookups=str(self.counts["lookups"]),
+            updates=str(self.counts.get("updates", 0)),
+        )
+        if "spend" in self.snap["usage"]:
+            self.snap["usage"]["spend"] = next(
+                iter(self.adapter.commitments.values()), "0"
+            )
+        return self.reevaluate(op)
+
+    def reevaluate(self, op: str = "authorize") -> Data:
+        """Repeat the last decision with the usage it was made with."""
         return call(op, **trusted_parameters(self.bundle, self.ex, self.snap))
 
     def barrier(self, name: str) -> None:
@@ -228,7 +243,7 @@ class Controller:
             "The reviewed terms changed or expired.",
             "Recheck eligibility and approval.",
         )
-        self.snap.pop("approval")
+        self.snap.pop("approvals")
         self.graph = Graph(self.graph.template, self.ex, self.snap["tenant"])
         self.result = self.evaluate()
 
@@ -266,14 +281,16 @@ class Controller:
 
     def answer(self) -> str:
         choice = self.script["choice"]
-        self.snap["approval"] = dict(
-            fingerprint=self.result["fingerprint"],
-            issued=instant(self.now),
-            role=self.ex["module"] + ".Principal",
-            revoked=False,
-            used=False,
-            declined=choice == "decline",
-        )
+        self.snap["approvals"] = [
+            dict(
+                fingerprint=self.result["fingerprint"],
+                issued=instant(self.now),
+                role=self.ex["module"] + ".Principal",
+                revoked=False,
+                used=False,
+                declined=choice == "decline",
+            )
+        ]
         self.advance(self.now + (1800 if choice == "expire" else 1))
         self.result = self.evaluate()
         if "change" in self.script and self.snap["epoch"] == "1":
@@ -397,7 +414,8 @@ class Controller:
             cursor=0,
         )
         if not lines:
-            self.snap.update(candidates=[], current=[], evidence=[digest(lines)])
+            self.snap["facts"]["Current"]["rows"] = []
+            self.snap.update(candidates=[], evidence=[digest(lines)])
             self.result = self.evaluate()
             self.selected = None
             self.state = "INTAKE"

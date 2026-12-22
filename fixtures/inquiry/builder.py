@@ -23,7 +23,6 @@ package = Package(
             invariants=("noDuplicateContact(history, subject)",),
             prohibit=("BookListing", "NegotiatePrice", "CommitFinancialTerms"),
             approvals=(("Principal", "ContactVendor"),),
-            scope="objective",
         ),
         Goal(
             name="FindAndContact",

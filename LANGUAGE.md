@@ -1,13 +1,199 @@
 # Policy language guide
 
-This guide covers named expressions, decision tables, approval binding and field
-descriptions. The [shopping module](packages/shopping/module.yodel) shows the
-rest of the language. Keep integrations and application algorithms in Python.
+A `.yodel` file says what an assistant may do, when it has to ask and what proves
+it succeeded. Start from a [small policy that works](examples/purchase/README.md)
+with `yodel init orders --template purchase`. Keep integrations and application
+algorithms in Python.
 
-Everything here is optional. A module that uses none of it compiles to the same
-program and digest as before. A program that needs a newer evaluator lists
-`expressions`, `decisions` or `approvalBinding` in its `features`, and an
-evaluator refuses a feature it doesn't know.
+* [The parts of a policy](#the-parts-of-a-policy)
+* [What the host supplies](#what-the-host-supplies)
+* [Read a decision](#read-a-decision)
+* [Errors and warnings](#errors-and-warnings)
+* [Versions](#versions)
+* [Name conditions and values](#name-conditions-and-values)
+* [Decision tables](#decision-tables)
+* [Choose what an approval covers](#choose-what-an-approval-covers)
+* [Describe fields](#describe-fields)
+
+## The parts of a policy
+
+```text
+language 2.0
+import purchase.core
+
+policy Limits {
+    invariant history.clear
+    budget { writes: 1 spend: $300 }
+}
+
+goal BuyItem for t: Request {
+    subject t.subject
+    apply Limits
+    allow PlaceOrder as p {
+        require p.item == t.item
+        require p.total <= $300
+        prefer p.delivery <= 3d
+    }
+    confirm history.verified
+}
+
+action PlaceOrder for p: Offer observes e: Order {
+    authority Buy
+    require fresh(Current(p.intent), 15m)
+    approval Buyer when p.total > $100 { bind all expires 30m uses 1 }
+    acquire Once(p.intent)
+    confirm Placed(p, e)
+}
+
+fact Current for intent: EntityRef<Purchase> returns Offer from Catalog
+claim Once(intent: EntityRef<Purchase>) { suppress 24h }
+
+evidence Placed for p: Offer observes e: Order {
+    issuer Shop
+    require e.item == p.item
+    confirm e.accepted and e.charged == p.total
+}
+```
+
+| Block | What it decides |
+| --- | --- |
+| `policy` | Limits shared by everything the goal allows |
+| `goal` | The actions allowed, their requirements and what counts as done |
+| `action` | Who may act, what has to be approved and which evidence proves it |
+| `fact` | A record the host looks up, who vouches for it and how to find the row |
+| `claim` | How long the same work can't be repeated |
+| `evidence` | What a receipt from one issuer has to show |
+| `strategy` | The workflow graph a goal runs on. Leave it out if you only need decisions |
+
+| Clause | Goes in | Meaning |
+| --- | --- | --- |
+| `require X` | `allow`, `action`, `evidence` | Refuse unless `X` is true |
+| `require X when Y` | The same places | Check `X` only if `Y` is true. Also works with `invariant` and `confirm` |
+| `invariant X` | `policy`, `goal` | Refuse every action unless `X` is true |
+| `prefer X` | `allow` | Rank proposals that satisfy `X` first |
+| `track p.x` | `allow` | Watch this reference for changes |
+| `prohibit Name` | `policy`, `goal` | Never allow this action |
+| `budget { ... }` | `policy`, `goal`, `allow` | Stop when usage plus this action would pass a limit |
+| `approval Role when X { ... }` | `action` | Ask this role. Several roles must all say yes |
+| `acquire Claim(...)` | `action` | Hold a claim before acting |
+| `confirm X` | `goal`, `action`, `evidence` | What proves success |
+
+Clauses can come in any order. Money needs a dollar sign, as in `$300`, and a
+duration needs a unit, as in `15m`, `4h` or `2d`.
+
+### What you can leave out
+
+An action takes `effect`, `requires` and `execution` from its connector's
+manifest. If exactly one manifest fits, leave out `connector` and `binding` too.
+Anything you do write has to agree with the manifest.
+
+### Budgets
+
+Counters such as `writes`, `reads`, `steps` and `interruptions` add the action's
+cost from the manifest. `spend` and `liability` add an amount from the proposal,
+so the manifest names the field, as in `"amounts": {"spend": "total"}`. The lowest
+limit wins if several apply.
+
+### Facts
+
+`fresh(Current(p.intent), 15m)` needs a row from the fact's issuer that is younger
+than 15 minutes. If the fact returns the proposal's own type, the proposal has to
+equal that row, so a changed price stops the order. Each fact has its own age, so
+one policy can accept a packet from five minutes ago and a ledger from one.
+
+### Evidence
+
+`confirm Placed(p, e)` must hold in full. To combine blocks, write
+`confirm Placed(p, e) and Charged(p, e)`. Every block named is checked. They read
+the same receipt, so they share an issuer.
+
+### One goal per module
+
+A module has one goal, and `GOAL_MULTIPLE` rejects a second. If two goals could
+allow the same action, the laxer one would decide. Put another goal in its own
+folder and load it as its own policy. Each keeps its own digest, approvals and
+usage. A module also imports one package of types. Share a package by listing it
+under `dependencies` in `exports.json`.
+
+## What the host supplies
+
+The host passes a snapshot with each proposal. `policy.snapshot(...)` builds one.
+A field the evaluator doesn't know is an error, so a misspelling can't switch a
+check off.
+
+| Field | Contents |
+| --- | --- |
+| `request`, `subject`, `tenant`, `principal` | What was asked, about what, and for whom |
+| `candidates` | The proposals to choose from |
+| `action` | The full name of the action, required if the module declares several |
+| `facts` | For each fact, its `issuer`, when it was `observed` and its `rows` |
+| `usage` | How much of each budget is spent, as strings |
+| `approvals` | Every answer so far: `role`, `issued`, `fingerprint`, `declined`, `revoked`, `used` |
+| `history` | What the host knows about earlier attempts |
+| `instant`, `cutoff`, `deadline`, `epoch` | Now, the latest evidence to consider, when to stop and the request's revision |
+| `trusted` | The host, not the model, looked these values up |
+| `evidence` | Digests of what was considered |
+
+Nothing is assumed. A fact you leave out is unknown and a budget without usage
+blocks the action. Call `policy.usage()` when an objective starts, then add to it.
+
+A yes covers only the terms it was given for. A no from the same role stands even
+after the terms change, until the host removes it.
+
+## Read a decision
+
+| Verdict | Meaning | What to do |
+| --- | --- | --- |
+| `ALLOW` | Every rule holds | Act once, then verify the receipt |
+| `NEEDS_APPROVAL` | Only a person's answer is missing | Show them the selected proposal |
+| `NEEDS_EVIDENCE` | A fact or usage is missing or too old | Look it up again |
+| `NEEDS_CLARIFICATION` | The request is ambiguous | Ask the user |
+| `BUDGET_EXHAUSTED` | A limit would be passed | Stop |
+| `DENY` | A rule refuses, or a person said no | Don't act |
+| `BLOCKED` | The rules couldn't be evaluated safely | Don't act, and investigate |
+
+`reasons` pairs each rule with a code. The rule is named after its place in the
+file. `orders.BuyItem.allow.1.require.2` is the second requirement of the first
+`allow` in `BuyItem`.
+
+## Errors and warnings
+
+The compiler reports each mistake with its place and, where it can, a fix.
+
+```text
+module.yodel:16:19: FIELD itm of Offer in orders.BuyItem.allow.1.require.2
+    require p.itm == t.item
+              ^
+  Offer has no field itm. Did you mean item?
+```
+
+In Python, `CompileError.diagnostics` has the same details as data, with `line`,
+`column` and `hint`.
+
+Warnings mark rules that compile but may not say what you meant. They appear
+under `checks`, and `yodel check --strict` fails on them.
+
+| Warning | Meaning |
+| --- | --- |
+| `NEVER_ALLOWED` | No proposal can meet these requirements together |
+| `APPROVAL_NEVER_ASKED` | The requirements already refuse everything that needs this approval |
+| `NOT_FRESH` | A write never checks the age of what it relies on |
+| `UNUSED` | Nothing uses this declaration |
+
+[Decision tables](#decision-tables) have checks of their own.
+
+## Versions
+
+Start a file with `language 2.0` to say what it was written for. A compiler that
+reads another version refuses the file. The line is optional and doesn't change
+the digest.
+
+The evaluator refuses a compiled program from another version, and any clause it
+doesn't know. Compile again after an upgrade. A new digest voids approvals unless
+they use `bind contract`.
+
+`exports.json` has its own version, such as `1.0` or `2.3.1`. Only `module`,
+`version` and `records` are required. After you change the file, run `yodel lock`.
 
 ## Name conditions and values
 
@@ -43,7 +229,8 @@ allow Checkout as p {
 ```
 
 The compiler expands names in place. Moving a condition into a function leaves
-the digest unchanged, so `yodel diff` reports nothing to review.
+the digest unchanged, so `yodel diff` reports nothing to review. After an edit to
+a function, `diff` lists every rule that uses it.
 
 ### Read a field from a fact
 
@@ -53,8 +240,7 @@ untrusted row is `UNKNOWN`, and two different rows are `CONFLICTED`. Neither
 can satisfy a requirement.
 
 Reading a field doesn't check the row's age. Keep
-`require fresh(Current(p.intent), 60m)`, which also requires the candidate to
-equal a current row.
+`require fresh(Current(p.intent), 60m)` as well.
 
 ### Match every case
 
@@ -69,6 +255,9 @@ A `match` on an enum or `Bool` must cover each value once. Any other type needs
 `otherwise`. An `otherwise` that can never run is an error, so a new enum member
 can't slip into it unnoticed. Where the type is known, write `New` for
 `Status.New`.
+
+The subject can be a comparison, as in
+`match t.revision >= 7 { true => $450, false => $300 }`.
 
 ### Operations
 
@@ -228,9 +417,11 @@ Python, use `yodel.describe`.
 
 ## Write it from Python
 
-`yodel.builder` has `Constant`, `Function`, `Decision`, `Contract`, `Record` and
-`Field`. `Approval` covers the whole candidate unless you pass `material` or
-`contract`. Each block takes `let`.
+`yodel.builder` has a class for each block. `Action` needs only what the manifest
+can't supply. `approval` takes one `Approval` or several. There are also
+`Constant`, `Function`, `Decision`, `Contract`, `Record` and `Field`. `Approval`
+covers the whole candidate unless you pass `material` or `contract`. Each block
+takes `let`.
 
 ```python
 from yodel.builder import Approval, Function

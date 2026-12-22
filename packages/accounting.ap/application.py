@@ -6,7 +6,7 @@ from functools import lru_cache
 from psycopg.types.json import Jsonb
 import yodel as y
 from yodel.snapshot import trusted_parameters
-from yodel.world import instant
+from yodel.world import instant, usd
 from host import store
 from host.gateway import Gateway
 from host.inference import invoke
@@ -457,32 +457,42 @@ class Job:
             self.edge("blocked", "BLOCKED")
             return
         packet, index = self.read()
-        if (
-            packet["data"] != self.p
-            or packet["attestation"] != product(self.p)
-            or not 0 <= now - packet["observed"] < 300
-            or not 0 <= now - packet["indexObserved"] < 60
-        ):
+        if packet["data"] != self.p or packet["attestation"] != product(self.p):
             self.edge("blocked", "STALE")
             return
         if self.existing(index) != "VACANT":
             self.edge("conflict", "CONFLICT")
             return
         if self.plan["approvalRequired"]:
-            self.snap["approval"] = dict(
-                role="accounting.core.Accountant",
-                fingerprint=self.plan["fingerprint"],
-                issued=instant(s["approvedAt"]),
-                revoked=False,
-                declined=False,
-                used=False,
-            )
-        self.snap.update(
-            instant=instant(now),
-            cutoff=instant(now),
-            observed=instant(packet["indexObserved"]),
+            self.snap["approvals"] = [
+                dict(
+                    role="accounting.core.Accountant",
+                    fingerprint=self.plan["fingerprint"],
+                    issued=instant(s["approvedAt"]),
+                    revoked=False,
+                    declined=False,
+                    used=False,
+                )
+            ]
+        # The policy sets how old each source may be.
+        facts = self.snap["facts"]
+        facts["Packet"]["observed"] = instant(packet["observed"])
+        facts["LedgerState"]["observed"] = instant(packet["indexObserved"])
+        self.snap["usage"].update(
+            {
+                k: str(s[k])
+                for k in ("reads", "writes", "disclosures", "steps", "tokens")
+            },
+            elapsedSeconds=str(now),
+            interruptions=str(s["prompts"]),
+            inferenceCost=usd(s["cents"]),
         )
-        require(evaluate(self.snap)["decision"]["verdict"] == "ALLOW", "REFRESH")
+        self.snap.update(instant=instant(now), cutoff=instant(now))
+        decision = evaluate(self.snap)["decision"]
+        if {code for _, code in decision["reasons"]} & {"STALE", "UNKNOWN"}:
+            self.edge("blocked", "STALE")
+            return
+        require(decision["verdict"] == "ALLOW", "REFRESH")
         result = self.g.enforce(
             self.actor,
             dict(id=self.key + ".hold", operation=self.op, expected=s["sequence"]),

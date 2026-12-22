@@ -23,7 +23,7 @@ def build(ex):
 
 class Compiler(unittest.TestCase):
     def test_compiled_bundles_match_ir_schema_and_reject_extra_fields(self):
-        schema = y.decode(y.read(y.ROOT / "schemas", "ir-1.0.json"))
+        schema = y.decode(y.read(y.ROOT / "schemas", "ir-2.0.json"))
         jsonschema.Draft202012Validator.check_schema(schema)
         validator = jsonschema.Draft202012Validator(schema)
         for name in NAMES:
@@ -43,7 +43,7 @@ class Compiler(unittest.TestCase):
         self.assertEqual(inquiry["semantic"], v["program"])
         self.assertEqual(
             inquiry["semanticDigest"],
-            "f4ae614092b833ee7d9725386627eec937c5f87f5362c4352624b88e03f2da75",
+            "4592386e97f09b9238d992cd0a813111684bd4aff299d6e314407b99e5868d99",
         )
         self.assertEqual(
             inquiry["lockDigest"],
@@ -74,7 +74,7 @@ class Compiler(unittest.TestCase):
         v = y.compile("dinner")
         for key, bad in [
             ("features", ["surprise"]),
-            ("minimum", "2.0"),
+            ("minimum", "9.0"),
             ("extra", True),
         ]:
             wire = copy.deepcopy(v)

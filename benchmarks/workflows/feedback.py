@@ -5,7 +5,6 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import random
-import re
 import time
 
 from . import concurrent, hard, stages
@@ -35,15 +34,7 @@ def diagnostic(task, arm, source):
         else:
             Native(source, workflow_catalog(task))
     except (SyntaxError, ValueError, RecursionError) as error:
-        message = str(error)
-        where = re.search(r"module.yodel:(\d+)\.\.", message)
-        if where:
-            pos = int(where[1])
-            lines = source.splitlines()
-            index = source.encode()[:pos].count(b"\n")
-            if index < len(lines):
-                message += f"\nLine {index + 1}: {lines[index]}"
-        return "Build failed. " + message
+        return f"Build failed. {error}"
     return "Build succeeded."
 
 

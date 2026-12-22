@@ -312,6 +312,46 @@ impl Table<'_> {
     }
 }
 
+/// Can every rule hold at once? `None` when there are too many cases to say.
+pub fn satisfiable(rules: &[&V], ex: &V) -> Result<Option<bool>, String> {
+    let mut table = Table {
+        ex,
+        points: BTreeMap::new(),
+        index: BTreeMap::new(),
+        domains: vec![],
+    };
+    rules.iter().for_each(|r| table.gather(r));
+    let tests = rules
+        .iter()
+        .map(|r| table.formula(r))
+        .collect::<Result<Vec<_>, _>>()?;
+    let sizes: Vec<_> = table.domains.iter().map(|d| d.regions.len()).collect();
+    let size = sizes.iter().try_fold(1usize, |a, n| a.checked_mul(*n));
+    let Some(size) = size.filter(|n| *n <= STATES) else {
+        return Ok(None);
+    };
+    Ok(Some((0..size).any(|mut n| {
+        let state: Vec<_> = sizes
+            .iter()
+            .map(|d| {
+                let region = n % d;
+                n /= d;
+                region
+            })
+            .collect();
+        tests.iter().all(|t| t.eval(&state))
+    })))
+}
+
+/// What replacing one condition with another lets through. `null` means unknown.
+pub fn compare(r: &V) -> Res {
+    let differs = |a: &V, b: &V| {
+        let not = json!(["Bool", "not", b]);
+        satisfiable(&[a, &not], &r["exports"])
+    };
+    Ok(json!({"gains":differs(&r["new"], &r["old"])?,"losses":differs(&r["old"], &r["new"])?}))
+}
+
 /// Can evaluation end without a Boolean, for example on overflow or `none`?
 fn partial(e: &V) -> bool {
     match s(&e[1]) {

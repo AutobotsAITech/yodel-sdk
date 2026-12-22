@@ -28,7 +28,6 @@ package = Package(
             invariants=("history.clear", "history.complete"),
             prohibit=(),
             approvals=(),
-            scope="objective",
         ),
         Goal(
             name="ReserveDinner",
@@ -62,7 +61,7 @@ package = Package(
         Declaration(
             kind="claim",
             name="Once",
-            body="(intent: EntityRef<Intent>) { suppress 14400s }",
+            body="(intent: EntityRef<Intent>) { suppress 4h }",
         ),
         Declaration(
             kind="fact",
@@ -88,7 +87,6 @@ package = Package(
             name="ReserveTable",
             input="p: TableOffer",
             observes="e: Reservation",
-            effects=("disclose", "external", "irreversible", "write"),
             authority="Submit",
             require=("fresh(Current(p.intent), 4h)",),
             approval=Approval(
@@ -97,20 +95,7 @@ package = Package(
                 when="p.fee > $25",
             ),
             acquire="Once(p.intent)",
-            capabilities=(
-                "AtomicGuard",
-                "AuthoritativeProof",
-                "IntentCoverage",
-                "OperationLookup",
-            ),
             confirm=("Proof(p, e)",),
-            profile="SingleAttempt",
-        ),
-        Declaration(kind="connector", name="Provider", body="{ manifest Contract }"),
-        Declaration(
-            kind="binding",
-            name="ReserveTable",
-            body="{ connector Provider implementation Synthetic }",
         ),
     ),
 )

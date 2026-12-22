@@ -1,5 +1,6 @@
+language 2.0
 import refund.core
-policy Protection scope objective {
+policy Protection {
     invariant history.clear
     invariant history.complete
     budget { elapsedSeconds: 3600 steps: 16 reads: 8 writes: 1 interruptions: 1 }
@@ -23,15 +24,11 @@ evidence Proof for p: Credit observes e: Posting {
     require e.amount == p.amount
     confirm e.posted
 }
+// Effect, execution, capabilities and connector come from the manifest.
 action IssueRefund for p: Credit observes e: Posting {
-    effect { disclose external irreversible write }
     authority Submit
     require fresh(Current(p.line), 60s)
     approval Principal { bind all expires 30m uses 1 }
     acquire Once(p.line)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
     confirm Proof(p, e)
 }
-connector Provider { manifest Contract }
-binding IssueRefund { connector Provider implementation SyntheticRefund }

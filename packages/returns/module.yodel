@@ -1,6 +1,7 @@
+language 2.0
 import returns.core
 
-policy Protection scope objective {
+policy Protection {
     invariant history.clear
     invariant history.complete
     budget {
@@ -31,7 +32,7 @@ goal ReturnShoes for t: OrderLine {
 strategy Direct for ReturnShoes { graph Workflow }
 
 claim Once (intent: EntityRef<Intent>) {
-    suppress 1209600s
+    suppress 14d
 }
 
 fact Current for intent: EntityRef<Intent> returns ReturnOption from Catalog
@@ -45,8 +46,8 @@ evidence Proof for p: ReturnOption observes e: PostedRefund {
     confirm e.posted and e.original and e.net == $80 and e.payment == p.payment and e.line == p.line
 }
 
+// Effect, execution, capabilities and connector come from the manifest.
 action OpenReturn for p: ReturnOption observes e: PostedRefund {
-    effect { disclose external irreversible write }
     authority Submit
     require fresh(Current(p.intent), 48h)
     approval Principal when p.fee > $0 {
@@ -54,11 +55,5 @@ action OpenReturn for p: ReturnOption observes e: PostedRefund {
         expires 30m uses 1
     }
     acquire Once(p.intent)
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
     confirm Proof(p, e)
 }
-
-connector Provider { manifest Contract }
-
-binding OpenReturn { connector Provider implementation Synthetic }

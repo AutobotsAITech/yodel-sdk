@@ -16,6 +16,7 @@ from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 from yodel import compile, decode, Data, ROOT, closure, directory, digest, evaluate
 from yodel.snapshot import declaration
+from yodel.snapshot import limits as policy_limits
 from yodel.world import snapshot
 from .controller import Deployment
 from .provider import provider, Endpoints
@@ -266,9 +267,8 @@ def template(
             if amount:
                 for k in ["fee"] if kind == "dinner" else ["price", "total"]:
                     variant[k] = snap["candidates"][0][k]
-            snap.update(
-                candidates=[variant], current=[variant], evidence=[digest(variant)]
-            )
+            snap["facts"]["Current"]["rows"] = [variant]
+            snap.update(candidates=[variant], evidence=[digest(variant)])
         result = evaluate(kind, snap)
         require(
             result["decision"]["verdict"] in {"ALLOW", "NEEDS_APPROVAL"}, "INELIGIBLE"
@@ -312,12 +312,15 @@ def template(
         writes="1",
         contacts="1",
         disclosures="1",
-        reads="40" if engine else "10",
-        steps="64" if engine else "30",
+        reads="10",
+        steps="30",
     )
     if kind == "shopping":
         costs["spend"] = item["total"]
-        limits["spend"] = "300"
+    if engine:
+        # The policy sets these. The host only enforces them across workers.
+        declared = policy_limits(compile(kind), closure(directory(kind))[0])
+        limits = {m: declared[m] for m in costs}
     if kind in {"returns", "dinner"}:
         costs["liability"] = item["fee"]
         limits["liability"] = item["fee"]
