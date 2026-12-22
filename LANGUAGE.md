@@ -109,15 +109,16 @@ separate observations. `policy.fact(name, rows, at=...)` builds one.
 | `issuer`, `observed`, `rows` | Who answered, when, and what they said. Required |
 | `subject` | The one key this look was about. No rows then means it has none |
 | `recorded` | When the host learned it, if later. It must be by the snapshot's `cutoff` |
-| `validUntil` | When the issuer's answer lapses. It applies even without `fresh` |
+| `validUntil` | When the issuer's answer lapses. It applies even without `fresh`. If looks tie, the earliest holds |
 | `version` | The issuer's version. The highest wins, then the latest look |
 | `evidence` | A digest or reference to what the issuer sent. It is reported, not checked |
 
 Two different answers with the same version conflict, as do two unversioned ones
 from the same instant. The host still checks signatures, and leaves out anything it
-can't vouch for.
+can't vouch for. The order of the list never matters.
 
-`policy.evaluate` returns `facts`, the state of each fact the decision read:
+`policy.evaluate` returns `facts`, the state of each fact the decision read. If
+every candidate was refused, each fact has the worst state any of them found:
 
 | `status` | `action` | |
 | --- | --- | --- |

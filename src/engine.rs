@@ -1,7 +1,8 @@
 use crate::*;
 use bigdecimal::BigDecimal;
 use serde::{Deserialize, Serialize};
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
+use std::collections::btree_map::Entry;
 use std::str::FromStr;
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
@@ -196,6 +197,15 @@ struct Sight {
     limit: Option<i64>,
 }
 impl Sight {
+    /// Combine what two candidates found. The worse row problem and the shorter
+    /// limit stand, so the order of the candidates makes no difference.
+    fn merge(&mut self, other: Self) {
+        self.row = self.row.max(other.row);
+        self.limit(other.limit);
+    }
+    fn limit(&mut self, limit: Option<i64>) {
+        self.limit = [self.limit, limit].into_iter().flatten().min()
+    }
     /// How to put it right goes with what is wrong. Looking again helps only if
     /// the trouble is age or absence.
     fn report(&self, name: &str, now: i64) -> V {
@@ -213,14 +223,15 @@ impl Sight {
                     out["age"] = json!(age.to_string())
                 }
                 let expired = arithmetic::millis(&seen["validUntil"]).is_some_and(|t| t <= now);
-                if expired || self.limit.zip(age).is_some_and(|(limit, age)| age >= limit) {
+                // Another look won't settle a conflict, however old this one is.
+                if self.row == Some(Conflicted) {
+                    "CONFLICTED"
+                } else if expired || self.limit.zip(age).is_some_and(|(limit, age)| age >= limit) {
                     "STALE"
+                } else if self.row.is_some() {
+                    "NO_ROW"
                 } else {
-                    match self.row {
-                        Some(Conflicted) => "CONFLICTED",
-                        Some(_) => "NO_ROW",
-                        None => "CURRENT",
-                    }
+                    "CURRENT"
                 }
             }
         };
@@ -238,12 +249,16 @@ impl Sight {
     }
 }
 impl Context<'_> {
-    fn expr(&mut self, e: &V) -> Eval {
+    fn step(&mut self) -> Result<(), Finding> {
         if self.steps == 0 {
             self.aborted = true;
             return Err(Error);
         }
         self.steps -= 1;
+        Ok(())
+    }
+    fn expr(&mut self, e: &V) -> Eval {
+        self.step()?;
         let op = s(&e[1]);
         let name = s(&e[2]);
         match op {
@@ -338,28 +353,10 @@ impl Context<'_> {
                 arithmetic::apply(op, &a?, s(&e[2][0]), &b?, s(&e[3][0])).ok_or(Error)
             }
             "call" => {
-                let args: Vec<_> = arr(&e[3]).iter().map(|x| self.expr(x)).collect();
                 if name == "builtin.fresh" {
-                    // The compiler requires a fact here, so its own age counts.
-                    let fact = s(&e[3][0][2]);
-                    let limit = args[1].clone()?;
-                    let limit = s(&limit).parse::<i64>().map_err(|_| Error)?;
-                    // The key was evaluated with the fact, so it costs nothing more.
-                    let steps = self.steps;
-                    let key = self.expr(&e[3][0][3][0]);
-                    self.steps = steps;
-                    let key = key?;
-                    let seen = self.observation(fact, &key);
-                    if let Some(sight) = self.sights.get_mut(&(fact.to_owned(), key.to_string())) {
-                        sight.limit = Some(sight.limit.map_or(limit, |l| l.min(limit)))
-                    }
-                    args[0].clone()?;
-                    let age = millis(&self.snap["instant"])? - millis(&seen?["observed"])?;
-                    if age >= limit {
-                        return Err(Stale);
-                    }
-                    return Ok(json!(true));
+                    return self.fresh(&e[3][0], &e[3][1]);
                 }
+                let args: Vec<_> = arr(&e[3]).iter().map(|x| self.expr(x)).collect();
                 if name == "builtin.known" {
                     return Ok(json!(args[0].is_ok()));
                 }
@@ -432,7 +429,13 @@ impl Context<'_> {
                         .cloned()
                         .ok_or(Unknown),
                     "builtin.verified" => Ok(json!(snap["trusted"] == true)),
-                    _ => primitives::predicate(name, &args, snap)
+                    _ if primitives::reads_offer(name) => {
+                        let offer = self.offer(first)?;
+                        primitives::predicate(name, &args, snap, &offer)
+                            .map(V::Bool)
+                            .ok_or(Unknown)
+                    }
+                    _ => primitives::predicate(name, &args, snap, &V::Null)
                         .map(V::Bool)
                         .ok_or(Unknown),
                 }
@@ -463,9 +466,40 @@ impl Context<'_> {
             }
         }
     }
+    /// Whether a fact has a usable row whose own observation is younger than a limit.
+    /// The compiler requires a fact here. Its key is evaluated only once.
+    fn fresh(&mut self, call: &V, limit: &V) -> Eval {
+        let name = s(&call[2]);
+        let key = self.step().and_then(|_| self.expr(&call[3][0]));
+        let row = key.clone().and_then(|key| self.fact(name, &key));
+        let limit = self.expr(limit)?;
+        let limit = s(&limit).parse::<i64>().map_err(|_| Error)?;
+        let mut observed = V::Null;
+        if let Some(sight) = self.sights.get_mut(&(name.to_owned(), key?.to_string())) {
+            sight.limit(Some(limit));
+            if let Ok(seen) = &sight.found {
+                observed = seen["observed"].clone()
+            }
+        }
+        row?;
+        if millis(&self.snap["instant"])? - millis(&observed)? >= limit {
+            return Err(Stale);
+        }
+        Ok(json!(true))
+    }
+    /// The current offer for the listing an inquiry is about.
+    fn offer(&mut self, inquiry: &V) -> Eval {
+        // One predicate takes the listing, the other the whole inquiry.
+        let listing = inquiry.get("listing").unwrap_or(inquiry);
+        let fact = obj(self.decls)
+            .iter()
+            .find(|(id, d)| d["kind"] == "fact" && id.ends_with(".CurrentOffer"));
+        self.row(fact.ok_or(Unknown)?.0, listing)
+    }
     /// The observation of a fact that covers this subject, with the rows about it.
     /// It counts only if it comes from the issuer the policy names and was known
-    /// by the time of the decision. The highest version wins, then the latest look.
+    /// by the time of the decision. The highest version wins, then the latest look,
+    /// then the earliest expiry.
     fn observation(&mut self, name: &str, key: &V) -> Eval {
         let found = self.look(name, key)?;
         let id = (name.to_owned(), key.to_string());
@@ -516,18 +550,24 @@ impl Context<'_> {
                 if let Some(rows) = o["rows"].as_array_mut() {
                     rows.retain(|r| about(&self.decls[name], r, key))
                 }
-                known.push(((version, at), o));
+                let until = match &o["validUntil"] {
+                    V::Null => i64::MAX,
+                    until => millis(until)?,
+                };
+                known.push(((version, at, Reverse(until)), o));
             }
         }
-        let Some((best, seen)) = known.iter().max_by_key(|(rank, _)| *rank) else {
+        // Text settles what is left, so the order of the list never matters.
+        let best = known
+            .iter()
+            .max_by(|(a, x), (b, y)| a.cmp(b).then_with(|| x.to_string().cmp(&y.to_string())));
+        let Some((best, seen)) = best else {
             return Ok(Err("FUTURE"));
         };
         // One version, or one instant without versions, has one answer.
-        let same = |rank: &(i64, i64)| rank.0 == best.0 && (best.0 >= 0 || rank.1 == best.1);
-        if known
-            .iter()
-            .any(|(rank, o)| same(rank) && o["rows"] != seen["rows"])
-        {
+        if known.iter().any(|(rank, o)| {
+            rank.0 == best.0 && (best.0 >= 0 || rank.1 == best.1) && o["rows"] != seen["rows"]
+        }) {
             return Ok(Err("CONFLICTED"));
         }
         Ok(Ok(seen.clone()))
@@ -562,7 +602,7 @@ impl Context<'_> {
     fn used(&mut self, name: &str, key: &V, row: Eval) -> Eval {
         let id = (name.to_owned(), key.to_string());
         if let (Err(f), Some(sight)) = (&row, self.sights.get_mut(&id)) {
-            sight.row = Some(*f)
+            sight.row = sight.row.max(Some(*f))
         }
         row
     }
@@ -1114,7 +1154,7 @@ fn decide(r: &V) -> Res {
     }
     // Report the facts behind the chosen candidate, or behind every refusal.
     let shared = ctx.sights.clone();
-    let mut refused = BTreeMap::new();
+    let mut refused: BTreeMap<_, Sight> = BTreeMap::new();
     for candidate in arr(&snap["candidates"]) {
         ctx.sights = shared.clone();
         ctx.vars[s(&allow["alias"])] = candidate.clone();
@@ -1129,7 +1169,14 @@ fn decide(r: &V) -> Res {
         }
         if !test.reasons.is_empty() {
             rejected.push(test);
-            refused.append(&mut ctx.sights);
+            for (id, sight) in std::mem::take(&mut ctx.sights) {
+                match refused.entry(id) {
+                    Entry::Vacant(e) => {
+                        e.insert(sight);
+                    }
+                    Entry::Occupied(mut e) => e.get_mut().merge(sight),
+                }
+            }
             continue;
         }
         let prefs: Vec<bool> = arr(&allow["prefer"])
