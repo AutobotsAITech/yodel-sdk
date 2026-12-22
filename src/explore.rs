@@ -38,11 +38,16 @@ pub struct Map<'a, 'm> {
     visits: Vec<Visit<'a>>,
     next: Vec<Vec<usize>>,
     faults: Vec<(usize, &'a str, String)>,
-    /// Some states were left out.
-    pub partial: bool,
+    /// States with a result that was left out because of the limit.
+    cut: BTreeSet<usize>,
 }
 
+/// The state after one result. A host refuses a restart beyond the limit too.
 fn advance<'a>(m: &Model<'a>, t: &Trace<'a>, tag: &str) -> Result<Trace<'a>, Refusal> {
+    let edge = m.nodes.get(t.st.node).and_then(|n| n.edges.get(tag));
+    if edge.is_some_and(|e| e.means == Some(Means::Restart)) && t.restarts >= m.restarts() {
+        return Err(Refusal::Impossible("REPLAN_LIMIT".into()));
+    }
     let st = m.step(&t.st, tag)?;
     // The step succeeded, so the node and its edge exist.
     let node = &m.nodes[t.st.node];
@@ -66,6 +71,10 @@ impl<'a, 'm> Map<'a, 'm> {
             st: model.start(),
             ..Default::default()
         };
+        Map::from(model, start, limit)
+    }
+    /// Everything that can follow one state.
+    fn from(model: &'m Model<'a>, start: Trace<'a>, limit: usize) -> Self {
         let mut map = Map {
             model,
             visits: vec![Visit {
@@ -74,23 +83,20 @@ impl<'a, 'm> Map<'a, 'm> {
             }],
             next: vec![vec![]],
             faults: vec![],
-            partial: false,
+            cut: BTreeSet::new(),
         };
         let mut index = BTreeMap::from([(start, 0usize)]);
         let mut i = 0;
         while i < map.visits.len() {
             let at = map.visits[i].at.clone();
             let edges = model.nodes.get(at.st.node).map(|n| &n.edges);
-            for (tag, e) in edges.into_iter().flatten() {
-                if e.means == Some(Means::Restart) && at.restarts >= model.restarts() {
-                    continue;
-                }
+            for tag in edges.into_iter().flat_map(|e| e.keys()) {
                 match advance(model, &at, tag) {
                     Ok(next) => {
                         let j = if let Some(j) = index.get(&next) {
                             *j
                         } else if map.visits.len() >= limit {
-                            map.partial = true;
+                            map.cut.insert(i);
                             continue;
                         } else {
                             let j = map.visits.len();
@@ -111,6 +117,10 @@ impl<'a, 'm> Map<'a, 'm> {
             i += 1;
         }
         map
+    }
+    /// Some states were left out.
+    pub fn partial(&self) -> bool {
+        !self.cut.is_empty()
     }
     fn ended(&self, i: usize) -> bool {
         !self.model.nodes.contains_key(self.visits[i].at.st.node)
@@ -188,7 +198,8 @@ impl<'a, 'm> Map<'a, 'm> {
         }
         None
     }
-    /// A state from which the run can never end.
+    /// A state from which the run can never end. What follows a cut is unknown, so
+    /// this only finds states whose every continuation was visited.
     fn trapped(&self) -> Option<usize> {
         let mut into = vec![vec![]; self.next.len()];
         for (i, next) in self.next.iter().enumerate() {
@@ -197,6 +208,7 @@ impl<'a, 'm> Map<'a, 'm> {
         let mut free: BTreeSet<_> = (0..self.next.len()).filter(|i| self.ended(*i)).collect();
         // A refused transition is reported on its own.
         free.extend(self.faults.iter().map(|(i, ..)| *i));
+        free.extend(&self.cut);
         let mut queue: Vec<_> = free.iter().copied().collect();
         while let Some(j) = queue.pop() {
             for i in &into[j] {
@@ -222,8 +234,9 @@ fn property(text: &str) -> &'static str {
         _ => "progress",
     }
 }
-fn example(code: &str, path: Vec<String>, assign: V) -> V {
-    let body = json!({"code":code,"property":property(code),"path":path,"assign":assign});
+fn example(graph: &str, code: &str, path: Vec<String>, assign: V) -> V {
+    let body =
+        json!({"graph":graph,"code":code,"property":property(code),"path":path,"assign":assign});
     let mut out = body.clone();
     out["id"] = json!(format!("CE-{}", &digest(&body)[..10]));
     out
@@ -259,9 +272,9 @@ fn repairs(g: &V, ex: &V, decls: &V, fault: &Fault) -> Vec<V> {
     found.into_iter().map(|(_, v)| v).collect()
 }
 /// A refused graph, as data that can be saved and replayed.
-pub fn counterexample(g: &V, ex: &V, decls: &V, fault: Fault) -> V {
+pub fn counterexample(name: &str, g: &V, ex: &V, decls: &V, fault: Fault) -> V {
     let tries = repairs(g, ex, decls, &fault);
-    let mut out = example(&fault.text, fault.path, json!({}));
+    let mut out = example(name, &fault.text, fault.path, json!({}));
     if !tries.is_empty() {
         out["try"] = json!(tries);
     }
@@ -301,6 +314,7 @@ struct Write<'a> {
     action: &'a V,
 }
 struct Report<'a, 'm> {
+    name: &'a str,
     g: &'a V,
     ex: &'a V,
     decls: &'a V,
@@ -315,12 +329,13 @@ fn short(id: &str) -> &str {
 impl<'a> Report<'a, '_> {
     fn row(&mut self, property: &str, verdict: &str, claim: String, more: V) {
         // Every state was needed for a proof. An example stands on its own.
-        let verdict = if verdict == "PROVEN" && self.map.partial {
+        let verdict = if verdict == "PROVEN" && self.map.partial() {
             "BOUNDED"
         } else {
             verdict
         };
-        let mut row = json!({"property":property,"verdict":verdict,"claim":claim});
+        let mut row =
+            json!({"graph":self.name,"property":property,"verdict":verdict,"claim":claim});
         if verdict == "BOUNDED" {
             row["bound"] = json!(format!("{} states", self.map.visits.len()));
         }
@@ -376,7 +391,7 @@ impl<'a> Report<'a, '_> {
                         text: f.text.clone(),
                         path: f.path.clone(),
                     };
-                    let ce = counterexample(self.g, self.ex, self.decls, fault);
+                    let ce = counterexample(self.name, self.g, self.ex, self.decls, fault);
                     let more = json!({"detail":f.text,"example":ce});
                     self.row(name, "COUNTEREXAMPLE", claim.into(), more);
                 }
@@ -391,7 +406,7 @@ impl<'a> Report<'a, '_> {
         for f in faults {
             if f.text.starts_with("REFRESH_BYPASS") {
                 let claim = "Every write follows a refresh".into();
-                let ce = counterexample(self.g, self.ex, self.decls, f);
+                let ce = counterexample(self.name, self.g, self.ex, self.decls, f);
                 self.row("freshness", "COUNTEREXAMPLE", claim, json!({"example":ce}));
                 break;
             }
@@ -400,7 +415,7 @@ impl<'a> Report<'a, '_> {
     fn write(&mut self, w: &Write) -> Result<(), String> {
         let name = short(w.id);
         if self.arrives(w, |_| true).is_none() {
-            if self.map.partial {
+            if self.map.partial() {
                 let claim = format!("No unsafe way to {name} was found");
                 self.row("approval", "BOUNDED", claim, json!({}));
             }
@@ -416,21 +431,31 @@ impl<'a> Report<'a, '_> {
         self.approvals(w)?;
 
         // Freshness. A pause can outlast any lookup made before it.
-        let limits = ages(a);
+        let limits = ages(a, self.ex);
         let claim = format!("Nothing pauses between the last lookup and {name}");
         match self.arrives(w, |t| t.aged) {
             None => self.row("freshness", "PROVEN", claim, json!({})),
             Some(path) if limits.is_empty() => {
-                let ce = example(&format!("STALE_WRITE {}", w.node), path, json!({}));
+                let ce = example(
+                    self.name,
+                    &format!("STALE_WRITE {}", w.node),
+                    path,
+                    json!({}),
+                );
                 self.row(
                     "freshness",
                     "COUNTEREXAMPLE",
                     claim,
-                    json!({"detail":"No fresh() requirement limits the age either","example":ce}),
+                    json!({"detail":"No requirement is sure to refuse an old fact either","example":ce}),
                 );
             }
             Some(path) => {
-                let ce = example(&format!("STALE_WRITE {}", w.node), path, json!({}));
+                let ce = example(
+                    self.name,
+                    &format!("STALE_WRITE {}", w.node),
+                    path,
+                    json!({}),
+                );
                 let more = json!({"guard":"The evaluator refuses facts older than fresh() allows","rule":limits[0],"example":ce});
                 self.row("freshness", "RUNTIME_CHECK", claim, more);
             }
@@ -471,10 +496,12 @@ impl<'a> Report<'a, '_> {
     fn approvals(&mut self, w: &Write) -> Result<(), String> {
         let name = short(w.id);
         let unasked = self.arrives(w, |t| !t.granted);
-        for (i, clause) in arr(&w.action["approval"]).iter().enumerate() {
-            let role = short(s(&clause["role"]));
-            let rule = format!("{}.approval.{}", w.id, i + 1);
-            let when = &clause["when"];
+        let (_, goal) = engine::only(self.decls, "goal")?;
+        let alias = s(&w.action["input"][0]);
+        for t in engine::triggers(w.id, w.action, goal, self.decls) {
+            let role = short(t.terms["role"].as_str().unwrap_or(&t.id));
+            let rule = &t.id;
+            let when = &either(&t.when, alias);
             let limits: Vec<_> = arr(&w.action["require"]).iter().map(|r| &r[1]).collect();
             let found = decision::witness(when, &limits, self.ex)?;
             let claim = if *when == json!(["Bool", "lit", true]) {
@@ -495,11 +522,16 @@ impl<'a> Report<'a, '_> {
                 self.row("approval", "PROVEN", claim, more);
                 continue;
             };
-            let ce = example(&format!("NOT_ASKED {}", w.node), path.clone(), cases.assign);
+            let ce = example(
+                self.name,
+                &format!("NOT_ASKED {}", w.node),
+                path.clone(),
+                cases.assign,
+            );
             let mut more =
                 json!({"guard":"The evaluator answers NEEDS_APPROVAL","rule":rule,"example":ce});
             // Only claim what the evaluator itself confirms.
-            if engine::holds(when, s(&w.action["input"][0]), &cases.proposal, self.ex) {
+            if engine::holds(when, alias, &cases.proposal, self.ex) {
                 more["replayed"] = json!(true)
             }
             self.row("approval", "RUNTIME_CHECK", claim, more);
@@ -511,7 +543,7 @@ impl<'a> Report<'a, '_> {
         let m = self.map.model;
         let need = recovery(m, w.node);
         let limited = m.bound("steps");
-        let cap = graph::cap(self.decls, "steps").min(limited.unwrap_or(u32::MAX));
+        let cap = m.steps(self.decls);
         let claim = format!("{need} steps are left to settle {}", short(w.id));
         match late(m, w.node, cap.saturating_sub(need), cap) {
             Err(()) => {
@@ -524,7 +556,12 @@ impl<'a> Report<'a, '_> {
             }
             Ok(Some(path)) => {
                 let detail = format!("This path has used {} of {cap} steps", path.len());
-                let ce = example(&format!("RECOVERY_RESERVE {}", w.node), path, json!({}));
+                let ce = example(
+                    self.name,
+                    &format!("RECOVERY_RESERVE {}", w.node),
+                    path,
+                    json!({}),
+                );
                 let mut more = json!({"detail":detail,"example":ce});
                 let verdict = if limited.is_some() {
                     more["guard"] = json!("The host refuses to start this write");
@@ -552,21 +589,61 @@ impl<'a> Report<'a, '_> {
             .map(|i| self.map.path(i));
         let mut more = json!({"guard":HOLD});
         if let Some(path) = ended {
-            more["example"] = example(&format!("OPEN_REQUEST {}", w.node), path, json!({}));
+            more["example"] = example(
+                self.name,
+                &format!("OPEN_REQUEST {}", w.node),
+                path,
+                json!({}),
+            );
         }
         self.row("cancellation", "RUNTIME_CHECK", claim, more);
     }
 }
 
-/// The requirements that limit how old a fact may be.
-fn ages(action: &V) -> Vec<&V> {
+/// A condition that holds when any of these do. A policy calls the proposal
+/// `candidate`, so use the action's own name for it throughout.
+fn either(when: &[&V], alias: &str) -> V {
+    fn renamed(e: &V, alias: &str) -> V {
+        if e[1] == "path"
+            && let Some(rest) = s(&e[2]).strip_prefix("candidate")
+            && (rest.is_empty() || rest.starts_with('.'))
+        {
+            return json!([e[0], "path", format!("{alias}{rest}")]);
+        }
+        match e {
+            V::Array(a) => a.iter().map(|x| renamed(x, alias)).collect(),
+            _ => e.clone(),
+        }
+    }
+    let lit = |b: bool| json!(["Bool", "lit", b]);
+    let mut parts: Vec<_> = when.iter().map(|w| renamed(w, alias)).collect();
+    parts.retain(|w| *w != lit(false));
+    if parts.contains(&lit(true)) {
+        return lit(true);
+    }
+    let any = parts.into_iter().reduce(|a, b| json!(["Bool", "or", a, b]));
+    any.unwrap_or(lit(false))
+}
+
+/// The requirements that refuse a fact once it is too old. Mentioning `fresh` is
+/// not enough: the action must have no way to pass while that call is false.
+fn ages<'a>(action: &'a V, ex: &V) -> Vec<&'a V> {
+    let rules = arr(&action["require"]);
+    let all: Vec<_> = rules.iter().map(|r| &r[1]).collect();
     let mut found = vec![];
-    for r in arr(&action["require"]) {
-        let mut fresh = false;
+    for r in rules {
+        let mut enforced = false;
         compiler::visit(&r[1], &mut |e| {
-            fresh |= e[1] == "call" && e[2] == "builtin.fresh"
+            if e[1] == "call" && e[2] == "builtin.fresh" {
+                let stale = json!(["Bool", "not", e]);
+                let refuses = |rules: &[&V]| {
+                    let rules = [rules, &[&stale]].concat();
+                    decision::satisfiable(&rules, ex) == Ok(Some(false))
+                };
+                enforced = enforced || refuses(&[&r[1]]) || refuses(&all);
+            }
         });
-        if fresh {
+        if enforced {
             found.push(&r[0])
         }
     }
@@ -588,10 +665,7 @@ fn late(m: &Model, effect: &str, limit: u32, cap: u32) -> Result<Option<Vec<Stri
             let Some(node) = m.nodes.get(at.st.node).filter(|_| !at.st.admitted) else {
                 continue;
             };
-            for (tag, e) in &node.edges {
-                if e.means == Some(Means::Restart) && at.restarts >= m.restarts() {
-                    continue;
-                }
+            for tag in node.edges.keys() {
                 let Ok(t) = advance(m, at, tag) else {
                     continue;
                 };
@@ -623,22 +697,58 @@ fn late(m: &Model, effect: &str, limit: u32, cap: u32) -> Result<Option<Vec<Stri
 
 const ASSUMES: &str = "Results mean what the graph declares, and the host commits each one through the transition check.";
 
-/// Judge every property of a compiled program's graph.
+/// Judge every property of each graph a compiled program uses.
 pub fn report(r: &V, bundle: &V) -> Res {
     let ex = &r["exports"];
     let decls = &bundle["semantic"]["decls"];
-    let (name, g) = obj(&bundle["semantic"]["graphs"])
-        .iter()
-        .next()
-        .ok_or("GRAPH_ABSENT This policy has no strategy, so there is no graph to verify")?;
-    let model = Model::new(g)?;
-    let limit = r["states"].as_u64().unwrap_or(STATES as u64);
-    let map = Map::new(&model, limit.clamp(1, 1 << 16) as usize);
-    let writes = writes(&model, g, decls);
-    if r["counterexample"].is_object() {
-        return replay(&r["counterexample"], &map, &writes, decls);
+    let graphs = obj(&bundle["semantic"]["graphs"]);
+    ensure(
+        !graphs.is_empty(),
+        "GRAPH_ABSENT This policy has no strategy, so there is no graph to verify",
+    )?;
+    let ce = &r["counterexample"];
+    if ce.is_object() {
+        let name = s(&ce["graph"]);
+        let Some(g) = graphs.get(name) else {
+            let detail =
+                format!("The policy no longer uses {name}. Verify again and save the result.");
+            return Ok(outcome(ce, "obsolete", detail));
+        };
+        let model = Model::new(g)?;
+        return replay(ce, &model, &writes(&model, g, decls), ex, decls);
     }
+    let limit = r["states"].as_u64().unwrap_or(STATES as u64);
+    let limit = limit.clamp(1, 1 << 16) as usize;
+    let mut sizes = vec![];
+    let mut rows = vec![];
+    let mut complete = true;
+    for (name, g) in graphs {
+        let model = Model::new(g)?;
+        let map = Map::new(&model, limit);
+        complete &= !map.partial();
+        sizes.push(json!({"graph":name,"states":map.visits.len(),"complete":!map.partial()}));
+        rows.extend(judge(name, g, ex, decls, map)?);
+    }
+    let rank = |v: &V| {
+        let order = [
+            "COUNTEREXAMPLE",
+            "BOUNDED",
+            "RUNTIME_CHECK",
+            "EXTERNAL",
+            "NOT_CHECKED",
+            "PROVEN",
+        ];
+        order.iter().position(|x| v["verdict"] == *x)
+    };
+    rows.sort_by_key(rank);
+    Ok(
+        json!({"program":bundle["semanticDigest"],"graphs":sizes,"complete":complete,"assumes":ASSUMES,"properties":rows}),
+    )
+}
+fn judge(name: &str, g: &V, ex: &V, decls: &V, map: Map) -> Result<Vec<V>, String> {
+    let writes = writes(map.model, g, decls);
     let mut report = Report {
+        name,
         g,
         ex,
         decls,
@@ -668,21 +778,7 @@ pub fn report(r: &V, bundle: &V) -> Res {
             json!({"detail":detail}),
         );
     }
-    let rank = |v: &V| {
-        let order = [
-            "COUNTEREXAMPLE",
-            "BOUNDED",
-            "RUNTIME_CHECK",
-            "EXTERNAL",
-            "NOT_CHECKED",
-            "PROVEN",
-        ];
-        order.iter().position(|x| v["verdict"] == *x)
-    };
-    report.rows.sort_by_key(rank);
-    Ok(
-        json!({"program":bundle["semanticDigest"],"graph":name,"states":report.map.visits.len(),"complete":!report.map.partial,"assumes":ASSUMES,"properties":report.rows}),
-    )
+    Ok(report.rows)
 }
 fn writes<'a>(m: &Model<'a>, g: &'a V, decls: &'a V) -> Vec<Write<'a>> {
     let mut found = vec![];
@@ -701,16 +797,20 @@ fn writes<'a>(m: &Model<'a>, g: &'a V, decls: &'a V) -> Vec<Write<'a>> {
     found
 }
 
+fn outcome(ce: &V, status: &str, detail: String) -> V {
+    json!({"id":ce["id"],"code":ce["code"],"status":status,"detail":detail})
+}
 /// Follow a saved path through the graph as it is now.
-fn replay(ce: &V, map: &Map, writes: &[Write], decls: &V) -> Res {
-    let m = map.model;
+fn replay(ce: &V, m: &Model, writes: &[Write], ex: &V, decls: &V) -> Res {
     let code = s(&ce["code"]);
     let kind = code.split(' ').next().unwrap();
     let steps: Vec<_> = arr(&ce["path"]).iter().map(s).collect();
-    ensure(!steps.is_empty() && steps.len() <= 128, "COUNTEREXAMPLE")?;
-    let answer = |status: &str, detail: String| {
-        Ok(json!({"id":ce["id"],"code":code,"status":status,"detail":detail}))
-    };
+    // A run can be stuck from the start. Anything else takes a step.
+    ensure(
+        (!steps.is_empty() || kind == "NO_EXIT") && steps.len() <= 128,
+        "COUNTEREXAMPLE",
+    )?;
+    let answer = |status: &str, detail: String| Ok(outcome(ce, status, detail));
     for step in &steps {
         let (node, tag) = step.split_once('.').ok_or("COUNTEREXAMPLE")?;
         if !m.nodes.get(node).is_some_and(|n| n.edges.contains_key(tag)) {
@@ -746,14 +846,12 @@ fn replay(ce: &V, map: &Map, writes: &[Write], decls: &V) -> Res {
     }
     let write = writes.iter().find(|w| w.node == at.st.node);
     let open = match kind {
-        "NO_EXIT" => stuck(map, &at),
+        "NO_EXIT" => stuck(m, &at),
         "GRAPH_EXPANSION" => m.bound("steps").is_none() && seen[..seen.len() - 1].contains(&at),
-        "STALE_WRITE" => at.aged && write.is_some_and(|w| ages(w.action).is_empty()),
+        "STALE_WRITE" => at.aged && write.is_some_and(|w| ages(w.action, ex).is_empty()),
         "RECOVERY_RESERVE" => {
             m.bound("steps").is_none()
-                && write.is_some_and(|w| {
-                    steps.len() as u32 + recovery(m, w.node) > graph::cap(decls, "steps")
-                })
+                && write.is_some_and(|w| steps.len() as u32 + recovery(m, w.node) > m.steps(decls))
         }
         _ => false,
     };
@@ -763,20 +861,10 @@ fn replay(ce: &V, map: &Map, writes: &[Write], decls: &V) -> Res {
         answer("fixed", "The path no longer breaks this property".into())
     }
 }
-/// Is this state among those that can never end?
-fn stuck(map: &Map, at: &Trace) -> bool {
-    let Some(start) = map.visits.iter().position(|v| v.at == *at) else {
-        return false;
-    };
-    let mut queue = vec![start];
-    let mut seen = BTreeSet::new();
-    while let Some(i) = queue.pop() {
-        if map.ended(i) {
-            return false;
-        }
-        if seen.insert(i) {
-            queue.extend(&map.next[i])
-        }
-    }
-    true
+/// Can no run end from here? If there is too much to visit to be sure, say so: a
+/// saved path only counts as fixed once a way out is found.
+fn stuck(m: &Model, at: &Trace) -> bool {
+    let map = Map::from(m, at.clone(), 1 << 16);
+    // A refused transition is reported on its own.
+    map.faults.is_empty() && !(0..map.visits.len()).any(|i| map.ended(i))
 }

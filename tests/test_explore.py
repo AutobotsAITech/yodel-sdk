@@ -31,6 +31,15 @@ def rows(report, property, verdict=None):
     ]
 
 
+def circle(g, ex):
+    """Make clarify lead only to itself."""
+    clarify = g["nodes"]["clarify"]
+    clarify["edges"] = dict.fromkeys(clarify["edges"], "clarify")
+    clarify["results"] = {}
+    g["nodes"]["wait"]["edges"]["answer"] = "stop"
+    g["nodes"]["wait"]["results"].pop("answer")
+
+
 def undated(text):
     """Dinner's policy without a limit on how old an offer may be."""
     old = "    require fresh(Current(p.intent), 4h)\n"
@@ -106,14 +115,7 @@ class Verdicts(unittest.TestCase):
         )
 
     def test_state_with_no_way_out_is_found(self):
-        def loop(g, ex):
-            clarify = g["nodes"]["clarify"]
-            clarify["edges"] = dict.fromkeys(clarify["edges"], "clarify")
-            clarify["results"] = {}
-            g["nodes"]["wait"]["edges"]["answer"] = "stop"
-            g["nodes"]["wait"]["results"].pop("answer")
-
-        (row,) = rows(judged("accounting.ap", loop), "progress")
+        (row,) = rows(judged("accounting.ap", circle), "progress")
         self.assertEqual(row["verdict"], "COUNTEREXAMPLE")
         self.assertEqual(row["example"]["code"], "NO_EXIT clarify")
         self.assertEqual(row["example"]["path"], ["load.ambiguous"])
@@ -129,6 +131,203 @@ class Verdicts(unittest.TestCase):
             shape(judged("accounting.ap")),
             shape(judged("accounting.ap", lambda g, ex: rename(g, names))),
         )
+
+
+def swap(*pairs):
+    """Replace text in a policy, and fail if it isn't there."""
+
+    def change(text):
+        for old, new in pairs:
+            if old not in text:
+                raise ValueError("The policy changed")
+            text = text.replace(old, new)
+        return text
+
+    return change
+
+
+def steps(name, count):
+    old = dict(dinner="steps: 64", accounting="steps: 30")[name]
+    return swap((old, f"steps: {count}"))
+
+
+FRESH = "require fresh(Current(p.intent), 4h)"
+
+
+class Review(unittest.TestCase):
+    """Cases where the report and the host or evaluator used to disagree."""
+
+    def test_every_strategy_graph_is_judged_and_replayed_by_name(self):
+        def second(g, ex):
+            bad = copy.deepcopy(g)
+            bad["nodes"]["search"]["edges"]["selected"] = "submit"
+            ex["graphs"]["ZBad"] = bad
+
+        source = swap(
+            (
+                "strategy Direct for",
+                "strategy Other for ReserveDinner { graph ZBad }\nstrategy Direct for",
+            )
+        )
+        report = judged("dinner", second, source)
+        names = [g["graph"].rsplit(".", 1)[1] for g in report["graphs"]]
+        self.assertEqual(names, ["Workflow", "ZBad"])
+        found = explorer.found(report)
+        self.assertIn("REVIEW_BYPASS submit", {ce["code"] for ce in found})
+        self.assertEqual({ce["graph"].rsplit(".", 1)[1] for ce in found}, {"ZBad"})
+        self.assertIn("ZBad: ", explorer.render(report))
+        for ce in found:
+            again = judged("dinner", second, source, counterexample=ce)
+            self.assertEqual(again["status"], "open")
+            # The remaining graph is sound, but it isn't the one that was saved.
+            gone = judged("dinner", counterexample=ce)
+            self.assertEqual(gone["status"], "obsolete")
+
+    def test_approval_a_policy_asks_for_is_checked_at_run_time(self):
+        def cleared(g, ex):
+            review = g["nodes"]["review"]
+            review["results"]["verified"]["means"] = "cleared"
+            review["edges"]["verified"] = "submit"
+            g["nodes"]["submit"]["requires"].remove("approval")
+            g["nodes"].pop("approval")
+
+        for condition, assign in [
+            ("", {}),
+            (" when candidate.fee > $5", {"p.fee": "5.01"}),
+        ]:
+            source = swap(
+                (
+                    "approval Principal when p.fee > $25",
+                    "approval Principal when false",
+                ),
+                (
+                    "policy Protection {",
+                    "policy Protection {\n    approval Principal before ReserveTable"
+                    + condition,
+                ),
+            )
+            with self.subTest(condition=condition):
+                report = judged("dinner", cleared, source)
+                (row,) = rows(report, "approval", "RUNTIME_CHECK")
+                self.assertEqual(row["example"]["assign"], assign)
+                self.assertTrue(row["replayed"])
+
+    def test_host_enforces_the_lower_of_the_two_step_limits(self):
+        data = y.inputs("accounting.ap")
+        data["source"] = steps("accounting", 8)(data["source"])
+        g = template(y.call("compile", **data)["semantic"])
+        self.assertEqual(g["bounds"]["steps"], "8")
+        # The path with no room left is refused by the graph a host runs.
+        report = judged("accounting.ap", source=steps("accounting", 7))
+        row = next(r for r in rows(report, "budget") if "CreateDraftBill" in r["claim"])
+        self.assertEqual(row["verdict"], "RUNTIME_CHECK")
+        path = [dict(tag=p.split(".")[1]) for p in row["example"]["path"]]
+        self.assertEqual(len(path), 5)
+        request = dict(path=path, patch=["packet", "index"])
+        self.assertTrue(y.call("validatePath", graph=g, **request)["admitted"])
+        g["bounds"]["steps"] = "7"
+        with self.assertRaisesRegex(ValueError, "RECOVERY_RESERVE"):
+            y.call("validatePath", graph=g, **request)
+        # Dinner's graph has no limit of its own, so no host check is credited.
+        found = explorer.found(judged("dinner", source=steps("dinner", 5)))
+        self.assertEqual({c["code"] for c in found}, {"RECOVERY_RESERVE submit"})
+
+    def test_freshness_guard_has_to_decide_the_outcome(self):
+        stale = judged("dinner", source=undated)
+        (ce,) = explorer.found(stale)
+        for rule, enforced in [
+            (FRESH, True),
+            (FRESH + " and p.available", True),
+            (FRESH + " when p.available", True),  # Dinner's action doesn't say.
+            (FRESH + " or true", False),
+            (FRESH + " when false", False),
+            (FRESH + " or p.available", False),
+            (FRESH + " or p.available\n    require not p.available", True),
+        ]:
+            if rule.endswith("when p.available"):
+                rule += "\n    require p.available"
+            source = swap((FRESH, rule))
+            with self.subTest(rule=rule):
+                verdicts = {
+                    r["verdict"]
+                    for r in rows(judged("dinner", source=source), "freshness")
+                }
+                self.assertEqual("COUNTEREXAMPLE" not in verdicts, enforced)
+                again = judged("dinner", source=source, counterexample=ce)
+                self.assertEqual(again["status"], "fixed" if enforced else "open")
+
+    def test_partial_search_reports_no_dead_end(self):
+        for name in SHIPPED:
+            for states in [*range(1, 41), 80, 160]:
+                report = judged(name, states=states)
+                with self.subTest(name=name, states=states):
+                    self.assertFalse(
+                        [
+                            c
+                            for c in explorer.found(report)
+                            if c["property"] == "progress"
+                        ]
+                    )
+                    if not report["complete"]:
+                        (row,) = rows(report, "progress")
+                        self.assertEqual(row["verdict"], "BOUNDED")
+
+    def test_closed_loop_is_found_even_by_a_partial_search(self):
+        report = judged("accounting.ap", circle, states=20)
+        self.assertFalse(report["complete"])
+        (ce,) = [c for c in explorer.found(report) if c["property"] == "progress"]
+        self.assertEqual(ce["code"], "NO_EXIT clarify")
+        again = judged("accounting.ap", circle, counterexample=ce)
+        self.assertEqual(again["status"], "open")
+
+    def test_run_stuck_from_the_start_can_be_replayed(self):
+        def stuck(g, ex):
+            search, review = g["nodes"]["search"], g["nodes"]["review"]
+            search["edges"] = dict.fromkeys(search["edges"], "review")
+            review["edges"] = dict.fromkeys(review["edges"], "review")
+            review["role"] = "compute"
+            for node in (search, review):
+                node.pop("requires", None)
+                node.pop("results", None)
+
+        report = judged("dinner", stuck)
+        (ce,) = [c for c in explorer.found(report) if c["code"].startswith("NO_EXIT")]
+        self.assertEqual(ce["path"], [])
+        self.assertIn("at the start", explorer.render(report))
+        again = judged("dinner", stuck, counterexample=ce)
+        self.assertEqual(again["status"], "open")
+        self.assertEqual(judged("dinner", counterexample=ce)["status"], "fixed")
+
+    def test_replay_stops_at_the_restart_limit(self):
+        def twice(g, ex):
+            g["bounds"]["reviewToSearch"] = "2"
+
+        tight = steps("dinner", 8)
+        found = explorer.found(judged("dinner", twice, tight))
+        (ce,) = [c for c in found if c["code"].startswith("RECOVERY_RESERVE")]
+        again = judged("dinner", twice, tight, counterexample=ce)
+        self.assertEqual(again["status"], "open")
+        self.assertFalse(explorer.found(judged("dinner", source=tight)))
+        fixed = judged("dinner", source=tight, counterexample=ce)
+        self.assertEqual(fixed["status"], "fixed")
+        self.assertIn("REPLAN_LIMIT", fixed["detail"])
+
+    def test_compiler_refuses_a_graph_that_can_never_write(self):
+        def limit(count):
+            data = copy.deepcopy(y.inputs("accounting.ap"))
+            ex = data["exports"]
+            template(ex)["bounds"]["steps"] = str(count)
+            data["lock"][ex["module"]]["semanticDigest"] = y.digest(ex)
+            return data
+
+        with self.assertRaisesRegex(ValueError, "INFEASIBLE 7 steps"):
+            y.call("compile", **limit(7))
+        y.call("compile", **limit(8))
+        # The policy's limit counts the same way.
+        data = y.inputs("accounting.ap")
+        data["source"] = steps("accounting", 7)(data["source"])
+        with self.assertRaisesRegex(ValueError, "INFEASIBLE 7 steps"):
+            y.call("compile", **data)
 
 
 class Exploration(unittest.TestCase):

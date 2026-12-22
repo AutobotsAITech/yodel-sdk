@@ -1523,7 +1523,7 @@ pub fn compile(r: &V) -> Res {
 }
 /// Judge a program's graph, including one that `compile` refuses.
 pub fn verify(r: &V) -> Res {
-    let prepare = |g: &mut V, ex: &V, decls: &V| {
+    let prepare = |_: &str, g: &mut V, ex: &V, decls: &V| {
         graph::prepare(g, ex, decls).map_err(|text| Problem {
             text,
             ..Default::default()
@@ -1554,7 +1554,10 @@ impl From<Problem> for Problems {
         Problems(vec![p])
     }
 }
-fn build(r: &V, check: impl Fn(&mut V, &V, &V) -> Result<(), Problem>) -> Result<V, Problems> {
+fn build(
+    r: &V,
+    check: impl Fn(&str, &mut V, &V, &V) -> Result<(), Problem>,
+) -> Result<V, Problems> {
     let module = s(&r["module"]);
     let ex = &r["exports"];
     let pkg = s(&ex["module"]);
@@ -1718,8 +1721,8 @@ fn build(r: &V, check: impl Fn(&mut V, &V, &V) -> Result<(), Problem>) -> Result
     if obj(&graphs).is_empty() {
         checks.push(json!({"rule":goal_id,"code":"GRAPH_ABSENT","result":"RUNTIME_CHECK","owner":"host","point":"run"}));
     }
-    for g in graphs.as_object_mut().unwrap().values_mut() {
-        check(g, ex, &decls)?
+    for (name, g) in graphs.as_object_mut().unwrap() {
+        check(name, g, ex, &decls)?
     }
     let deps:Vec<_>=env.deps.into_iter().filter(|(_,ids)|!ids.is_empty()).map(|((source,mode),consumers)|json!({"source":source,"mode":mode,"consumers":consumers})).collect();
     ensure(depth(&decls) <= 100, "NESTING")?;

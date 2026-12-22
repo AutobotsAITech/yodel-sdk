@@ -9,11 +9,11 @@ from .policy import sources
 from .project import create
 
 FOLDER = "counterexamples"
-KEYS = {"id", "code", "property", "path", "assign"}
+KEYS = {"id", "graph", "code", "property", "path", "assign"}
 
 
 def verify(path: str | Path, *, states: int = 8192) -> Data:
-    """What is proven about a policy's graph, and what isn't.
+    """What is proven about each graph a policy uses, and what isn't.
 
     This also works on a graph the compiler refuses. Each entry in `properties` has
     a `verdict`, and an `example` if a path shows it.
@@ -76,13 +76,20 @@ def test(root: Path, ids: list[str] | None = None) -> Data:
 
 
 def render(report: Data) -> str:
-    size = f"{report['states']} states"
-    lines = [
-        f"{report['graph']}: {size}, "
-        + ("all visited" if report["complete"] else "stopped at the limit")
-    ]
+    lines: list[str] = []
+    for g in report["graphs"]:
+        size = "all visited" if g["complete"] else "stopped at the limit"
+        lines += [""] if lines else []
+        lines.append(f"{g['graph']}: {g['states']} states, {size}")
+        rows = [p for p in report["properties"] if p["graph"] == g["graph"]]
+        lines += judged(rows)
+    return "\n".join([*lines, "", "Assumes: " + report["assumes"]])
+
+
+def judged(rows: list[Data]) -> list[str]:
+    lines = []
     verdict = None
-    for p in report["properties"]:
+    for p in rows:
         if p["verdict"] != verdict:
             verdict = p["verdict"]
             lines += ["", verdict]
@@ -99,11 +106,14 @@ def render(report: Data) -> str:
             lines.append("    Depends on: " + ", ".join(p["depends"]))
         if example := p.get("example"):
             values = [f"{k} = {v}" for k, v in example["assign"].items()]
-            lines.append(f"    {example['id']}: " + " → ".join(example["path"]))
+            lines.append(
+                f"    {example['id']}: "
+                + (" → ".join(example["path"]) or "at the start")
+            )
             if values:
                 lines.append("    With " + ", ".join(values))
             for t in example.get("try", []):
                 lines.append(
                     f"    Sending {t['edge']} to {t['to']} passes every check."
                 )
-    return "\n".join([*lines, "", "Assumes: " + report["assumes"]])
+    return lines

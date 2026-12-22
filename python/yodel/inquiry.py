@@ -50,7 +50,7 @@ def run(stage: str = "approved", region: str = "Phoenix") -> Data:
     bundle = compile("inquiry")
     ex, _ = closure(directory("inquiry"))
     snap = snapshot(region)
-    graph = Graph(ex["graphs"]["InquiryGraph"], ex, snap["tenant"])
+    graph = Graph(next(iter(bundle["semantic"]["graphs"].values())), ex, snap["tenant"])
 
     def evaluate(op: str = "authorize") -> Data:
         return call(op, **trusted_parameters(bundle, ex, snap))

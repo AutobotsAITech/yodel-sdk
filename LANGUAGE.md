@@ -235,7 +235,8 @@ check, so a step that sets too little is refused then too.
 ### Verify a graph
 
 `yodel verify` follows every path of the graph and says what holds, what doesn't and
-who has to make sure of the rest. It also works on a graph the compiler refuses.
+who has to make sure of the rest. It covers the graph of every strategy, and also works
+on a graph the compiler refuses.
 
 ```sh
 yodel verify accounting.ap
@@ -253,6 +254,14 @@ yodel verify accounting.ap
 A proof assumes that each result means what the graph says, and that the host commits
 each one through the transition check.
 
+Compiling lowers a graph's `steps` bound to the policy's `steps` budget if that is
+less. Give the transition check the compiled graph, not the one in `exports.json`, so
+that it enforces both. It refuses a write that leaves too few steps to settle it, and
+the compiler refuses a graph in which that is true of every write.
+
+A `fresh` requirement counts only if the action can't pass without it. `fresh(x, 4h) or
+p.urgent` doesn't.
+
 A `RUNTIME_CHECK` is not a bug. For example, nothing in a graph says when a review may
 answer `ready`, so the report shows the smallest problem that could cause:
 
@@ -260,7 +269,7 @@ answer `ready`, so the report shows the smallest problem that could cause:
 approval: CreateDraftBill has Accountant's approval when p.amount > 10000
   Guard: The evaluator answers NEEDS_APPROVAL
   Rule: accounting.ap.CreateDraftBill.approval.1
-  CE-7ee69a2388: load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft
+  CE-12660e8759: load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft
   With p.amount = 10000.01
 ```
 

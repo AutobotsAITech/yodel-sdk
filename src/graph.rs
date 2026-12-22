@@ -461,11 +461,17 @@ impl<'a> Model<'a> {
             let text = "GRAPH_EXPANSION nothing limits this loop".into();
             return Err(Fault { text, path });
         }
-        ensure(!map.partial, "GRAPH_EXPANSION too many states")?;
+        ensure(!map.partial(), "GRAPH_EXPANSION too many states")?;
         for name in self.nodes.keys() {
             ensure(map.reaches(name), &format!("UNREACHABLE {name}"))?
         }
         Ok(())
+    }
+
+    /// How many steps a run has. `prepare` has lowered the graph's own limit to
+    /// the policy's, so a host that checks the compiled graph enforces both.
+    pub fn steps(&self, decls: &V) -> u32 {
+        self.bound("steps").unwrap_or(cap(decls, "steps").min(128))
     }
 
     /// Some write can be proven within the policy's budgets.
@@ -484,9 +490,15 @@ impl<'a> Model<'a> {
                 (name.as_str(), cost)
             })
             .collect();
-        let steps = cap(decls, "steps").min(self.bound("steps").unwrap_or(128));
-        let prompts = cap(decls, "interruptions");
-        if cap(decls, "writes") < 1 || !self.reaches(&costs, prompts, cap(decls, "reads"), steps) {
+        let steps = self.steps(decls);
+        let (prompts, reads) = (cap(decls, "interruptions"), cap(decls, "reads"));
+        let writes = cap(decls, "writes") > 0;
+        if !writes || !self.reaches(&costs, prompts, reads, steps) {
+            if writes && self.reaches(&costs, prompts, reads, 128) {
+                return Err(format!(
+                    "INFEASIBLE {steps} steps are too few to send a write and settle it"
+                ));
+            }
             let least = (0..=64)
                 .find(|p| self.reaches(&costs, *p, u32::MAX, 128))
                 .unwrap_or(u32::MAX);
@@ -495,8 +507,15 @@ impl<'a> Model<'a> {
         Ok(())
     }
 
-    /// Can a write be proven within these limits?
+    /// Can a write be proven within these limits? It has to start with enough steps
+    /// left to settle an unknown outcome, even if this route wouldn't need them.
     fn reaches(&self, costs: &BTreeMap<&str, Cost>, prompts: u32, reads: u32, steps: u32) -> bool {
+        let reserve: BTreeMap<_, _> = self
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role == Role::Effect)
+            .map(|(name, _)| (*name, explore::recovery(self, name)))
+            .collect();
         let mut queue = VecDeque::from([(self.start(), 0u32, 0u32, 0u32)]);
         let mut seen = BTreeSet::new();
         while let Some((st, p, r, depth)) = queue.pop_front() {
@@ -517,6 +536,9 @@ impl<'a> Model<'a> {
                 if p > prompts || r > reads || e.means == Some(Means::Restart) {
                     continue;
                 }
+                if reserve.get(e.to).is_some_and(|n| depth + 1 + n > steps) {
+                    continue;
+                }
                 if e.means == Some(Means::Proven) && st.admitted && e.to == "report" {
                     return true;
                 }
@@ -533,22 +555,24 @@ struct Cost {
     reads: bool,
 }
 
-pub fn cap(decls: &V, key: &str) -> u32 {
+fn declared(decls: &V, key: &str) -> Option<u32> {
     obj(decls)
         .values()
         .filter_map(|d| s(&d["budget"][key][2]).parse().ok())
         .min()
-        .unwrap_or(64)
+}
+fn cap(decls: &V, key: &str) -> u32 {
+    declared(decls, key).unwrap_or(64)
 }
 
 /// Compile a graph. A refusal that depends on a path says which one.
-pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), Problem> {
+pub fn validate(name: &str, g: &mut V, ex: &V, decls: &V) -> Result<(), Problem> {
     accept(g, ex, decls).map_err(|fault| Problem {
         text: fault.text.clone(),
         counterexample: if fault.path.is_empty() {
             V::Null
         } else {
-            explore::counterexample(g, ex, decls, fault)
+            explore::counterexample(name, g, ex, decls, fault)
         },
         ..Default::default()
     })
@@ -560,7 +584,8 @@ pub fn accept(g: &mut V, ex: &V, decls: &V) -> Result<(), Fault> {
     model.affords(g, ex, decls)?;
     Ok(())
 }
-/// The checks that don't depend on a path.
+/// The checks that don't depend on a path. This also lowers the graph's step limit
+/// to the policy's, because `path` sees only the graph.
 pub fn prepare(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
     ensure(obj(g).len() == 3, "GRAPH_FIELDS")?;
     let fields = ["harness", "agent", "tools", "input", "output", "edges"];
@@ -670,6 +695,11 @@ pub fn prepare(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
             model.restarts() <= 32 && g["bounds"]["deadlineSource"] == "objective",
             "GRAPH_BOUND",
         )?;
+    }
+    if let (Some(own), Some(policy)) = (model.bound("steps"), declared(decls, "steps"))
+        && policy < own
+    {
+        g["bounds"]["steps"] = json!(policy.to_string());
     }
     Ok(())
 }
