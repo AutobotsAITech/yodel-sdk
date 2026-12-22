@@ -4,7 +4,7 @@ from decimal import Decimal
 from datetime import datetime, timedelta
 from typing import Any, Iterator
 from . import Data, call
-from .primitives import TYPES
+from .primitives import TYPES, expand
 
 
 def fields(bundle: Data) -> Data:
@@ -91,7 +91,7 @@ def model_context(bundle: Data, exports: Data, record: str) -> Data:
     """JSON Schema for one record, without the fields a model may not see."""
 
     def typed(ty: str) -> Data:
-        ty = exports["aliases"].get(ty, ty)
+        ty = expand(ty, exports)
         if ty.startswith("Optional<"):
             return dict(anyOf=[typed(ty[9:-1]), dict(type="null")])
         if ty.startswith("List<"):
