@@ -64,7 +64,8 @@ class Journal:
         provides = n.get("results", {}).get(tag, {}).get("provides", [])
         if lost := [f for f in provides if patch.get(f) is None]:
             raise ValueError(f"PROVIDES {node}.{tag} {', '.join(lost)} was not set")
-        read = self.inputs(node)
+        # An early exit may come before everything the node needs is there.
+        read = self.inputs(node) if provides else {}
         self.forget(
             f for f, e in self.fields.items() if e["node"] == node and f not in provides
         )
@@ -185,8 +186,9 @@ def explain(plan: Data) -> str:
         return "\n".join([*lines, "The request is settled, so nothing runs again."])
     done = {"STALE": "Redo", "WAITING": "Check"}
     kept = []
+    new = {c["field"] for c in plan["changes"]}
     for field, r in plan["results"].items():
-        if field in plan["consent"]:
+        if field in plan["consent"] or field in new:
             continue
         if r["status"] == "VALID":
             kept.append(field)

@@ -1,5 +1,9 @@
 {
   "entry": "load",
+  "facts": {
+    "packet": "Packet",
+    "index": "LedgerState"
+  },
   "nodes": {
     "load": {
       "harness": "LoadHarness",

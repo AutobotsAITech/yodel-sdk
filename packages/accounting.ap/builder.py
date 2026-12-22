@@ -283,6 +283,8 @@ def build():
         graph.route(k, **n["edges"])
         for tag, result in n.get("results", {}).items():
             graph.result(k, tag, **result)
+    for field, fact in descriptor["facts"].items():
+        graph.fact(field, fact)
     for k, v in descriptor["bounds"].items():
         graph.bound(k, v)
     pkg.graph(graph, state="APState")

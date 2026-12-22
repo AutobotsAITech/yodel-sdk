@@ -81,7 +81,11 @@
   ],
   "python/yodel/facts.py": [
     null,
-    "ba4b486320ac1992b84a197e1257f0b45a33a4cd3b4cf5b8bdfeb5e96ac6e7b6"
+    "30aa544f75bcccae567089bd0efbcc5b9b3d9a5f36e334e893ebac56ba6fc3d9"
+  ],
+  "python/yodel/flow.py": [
+    null,
+    "fbe9607ab3628d06eceaf5d5773b4924d97443098fbf9c4b8d2aae0992c86b40"
   ],
   "python/yodel/inquiry.py": [
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
@@ -89,7 +93,7 @@
   ],
   "python/yodel/journal.py": [
     null,
-    "964bc539c8c490e31289b647cdeb6f5065c8bda519c1eb7e9ea54fa04ca67a4d"
+    "4870a3679d56d6cca872576b76f030b343c86b4fc84ff721131e4811c8faab91"
   ],
   "python/yodel/policy.py": [
     null,
@@ -109,11 +113,11 @@
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "d03c42da3bcc71473112404a178fc277ec650a8d7f6b55d94d2c89ea1e8491eb"
+    "97167829f154dfb9b8797c17bd95ddae1652348a593fc36e38035668582cbc7a"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
-    "fb70eac0410782aabbd373fe8dc95bc65fb4f875ea8708143f64e6b8a0659f33"
+    "8703b57660b769be4a88f6411e97c9868e727e838b7c98f4e6dcd3a1fd2d367d"
   ],
   "python/yodel/snapshot.py": [
     "3d678de372dd829957e493ebf8d8e39b7aa80587d2fa77f5c7cebaf2bebdd913",
@@ -153,7 +157,7 @@
   ],
   "src/diagnose.rs": [
     null,
-    "90f617dd25c1a329c63cea491e0765a0dc6a2a333bacd22af794a2a007365051"
+    "31e0903790ab4bc9e4ea1c9f5887ae9691f5431a2d774cd08d284ce01f2379ca"
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
@@ -165,7 +169,7 @@
   ],
   "src/graph.rs": [
     "22512ac657b6f215d2aede3440559c84810de3a843ad38edbd7340f8aa64def3",
-    "54e167a64fea07c09a30c80c37b21dbd3217ee60b123115be9b815e51630ae07"
+    "632a51facc412dfa79ade3c626bb075d3ce953fe68db41daed677329f37ff98c"
   ],
   "src/lint.rs": [
     null,

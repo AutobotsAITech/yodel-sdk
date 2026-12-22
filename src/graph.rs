@@ -580,6 +580,16 @@ impl<'a> Model<'a> {
                 }
             }
         }
+        // A refresh that names no facts has nothing to compare before a write.
+        for (name, n) in self.nodes.iter().filter(|(_, n)| n.role == Role::Refresh) {
+            for (tag, e) in &n.edges {
+                ensure(
+                    self.role(e.to) != Some(Role::Effect)
+                        || e.provides.iter().any(|f| self.facts.contains_key(f)),
+                    &format!("UNTRACKED {name}.{tag} leads to a write without providing a fact"),
+                )?
+            }
+        }
         // Follow each field back. Meeting it again would leave nothing to start from.
         for n in self.nodes.values() {
             for field in n.edges.values().flat_map(|e| &e.provides) {

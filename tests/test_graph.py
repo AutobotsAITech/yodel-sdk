@@ -48,12 +48,18 @@ def accounting():
     return template(y.inputs("accounting.ap")["exports"])
 
 
+def taken(g, node, tag, **more):
+    """One step as a host commits it. A refresh says that nothing changed."""
+    same = dict(changed=[]) if g["nodes"][node]["role"] == "refresh" else {}
+    return dict(more, tag=tag) | same
+
+
 def walk(g, tags):
     """Drive a graph one committed result at a time, as a host does."""
     node, path, generation = g["entry"], [], 0
     for tag in tags.split():
         result = g["nodes"][node].get("results", {}).get(tag, {})
-        path.append(dict(tag=tag, generation=generation, cursor=len(path) + 1))
+        path.append(taken(g, node, tag, generation=generation, cursor=len(path) + 1))
         state = y.call(
             "validatePath", graph=g, path=path, patch=result.get("provides", [])
         )
@@ -292,8 +298,12 @@ class Wakes(unittest.TestCase):
     def drive(self, g, tags):
         for tag in tags.split():
             result = g.template["nodes"][g.node].get("results", {}).get(tag, {})
+            refresh = g.template["nodes"][g.node]["role"] == "refresh"
             g.transition(
-                tag, g.sequence, **dict.fromkeys(result.get("provides", []), "x")
+                tag,
+                g.sequence,
+                changed=[] if refresh else None,
+                **dict.fromkeys(result.get("provides", []), "x"),
             )
 
     def test_wake_resumes_the_run_and_later_steps_replay_it(self):
