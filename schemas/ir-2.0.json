@@ -1110,9 +1110,71 @@
                   "type": "string",
                   "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
                 }
+              },
+              "role": {
+                "enum": [
+                  "compute",
+                  "review",
+                  "approval",
+                  "refresh",
+                  "effect",
+                  "verification",
+                  "reconciliation",
+                  "clarification",
+                  "wait"
+                ]
+              },
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                },
+                "uniqueItems": true
+              },
+              "results": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "means": {
+                      "enum": [
+                        "cleared",
+                        "due",
+                        "granted",
+                        "sent",
+                        "unknown",
+                        "closed",
+                        "proven",
+                        "existing",
+                        "restart",
+                        "wake",
+                        "probe"
+                      ]
+                    },
+                    "provides": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                      },
+                      "uniqueItems": true
+                    },
+                    "invalidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                      },
+                      "uniqueItems": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
+              "role",
               "harness",
               "agent",
               "tools",
@@ -1154,6 +1216,7 @@
           "items": {
             "enum": [
               "graph",
+              "graphContracts",
               "typedEvidence",
               "claims",
               "approvalBinding",

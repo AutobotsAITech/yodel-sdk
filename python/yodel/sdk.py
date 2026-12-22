@@ -174,16 +174,20 @@ class Graph:
         self,
         name: str,
         *,
+        role: str,
         harness: str,
         input: str,
         output: str,
         tools: tuple[str, ...] = (),
         agent: str | None = None,
+        requires: tuple[str, ...] = (),
     ) -> None:
+        """Add a step. Its role, not its name, decides which checks apply."""
         nodes = self.data["nodes"]
         if name in nodes:
             raise ValueError("DUPLICATE_NODE")
         nodes[identifier(name)] = dict(
+            role=role,
             harness=harness,
             input=input,
             output=output,
@@ -191,12 +195,31 @@ class Graph:
             agent=agent,
             edges={},
         )
+        if requires:
+            nodes[name]["requires"] = list(requires)
 
     def route(self, name: str, **edges: str) -> None:
         node = self.data["nodes"][name]
         if node["edges"]:
             raise ValueError("DUPLICATE_ROUTE")
         node["edges"] = edges
+
+    def result(
+        self,
+        name: str,
+        tag: str,
+        *,
+        means: str | None = None,
+        provides: tuple[str, ...] = (),
+        invalidates: tuple[str, ...] = (),
+    ) -> None:
+        """Say what a routed result means and which fields it always sets."""
+        node = self.data["nodes"][name]
+        results = node.setdefault("results", {})
+        if tag not in node["edges"] or tag in results:
+            raise ValueError("RESULT")
+        lists = dict(provides=list(provides), invalidates=list(invalidates))
+        results[tag] = {k: v for k, v in dict(lists, means=means).items() if v}
 
     def bound(self, key: str, n: int) -> None:
         if type(n) is not int or not 0 < n < 2**63 or key in self.data["bounds"]:

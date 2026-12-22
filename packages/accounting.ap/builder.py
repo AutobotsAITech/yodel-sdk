@@ -276,10 +276,13 @@ def build():
             k,
             **{
                 field: n[field]
-                for field in ["harness", "agent", "tools", "input", "output"]
+                for field in ["role", "harness", "agent", "tools", "input", "output"]
             },
+            requires=tuple(n.get("requires", ())),
         )
         graph.route(k, **n["edges"])
+        for tag, result in n.get("results", {}).items():
+            graph.result(k, tag, **result)
     for k, v in descriptor["bounds"].items():
         graph.bound(k, v)
     pkg.graph(graph, state="APState")

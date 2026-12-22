@@ -29,21 +29,32 @@ class Graph:
         n = self.template["nodes"][self.node]
         allowed = self.ex["harnesses"][n["harness"]]["writes"]
         if (
-            (
-                tag == "revise"
-                and self.path.count(self.node + ".revise")
-                >= int(self.template["bounds"].get("reviewToSearch", "0"))
-            )
-            or expected != self.sequence
+            expected != self.sequence
             or tag not in n["edges"]
             or set(patch) - set(allowed)
         ):
             raise ValueError("HANDOFF")
+        given = {k: v for k, v in patch.items() if v is not None}
+        path = [dict(tag=step.rsplit(".", 1)[1]) for step in self.path]
+        try:
+            call(
+                "validatePath",
+                graph=self.template,
+                path=[*path, dict(tag=tag)],
+                patch=sorted(given),
+            )
+        except ValueError as e:
+            raise ValueError(f"HANDOFF {e}") from None
         output = self.ex["records"][n["output"]]
         fields = self.ex["records"][output["patch"]]
         for k, v in patch.items():
             check_value(v, fields[k], self.ex, self.tenant)
-        self.fields.update({k: v for k, v in patch.items() if v is not None})
+        result = n.get("results", {}).get(tag, {})
+        if result.get("means") == "restart":
+            self.fields = {}
+        for k in result.get("invalidates", []):
+            self.fields.pop(k, None)
+        self.fields.update(given)
         self.path.append(self.node + "." + tag)
         self.node = n["edges"][tag]
         self.sequence += 1

@@ -182,6 +182,56 @@ under `checks`, and `yodel check --strict` fails on them.
 
 [Decision tables](#decision-tables) have checks of their own.
 
+## Workflow graphs
+
+A `strategy` names a graph from `exports.json`. Each node is a step, and each result
+of a step has an edge to the next one. Names are yours to choose. The checks use
+only what a node declares:
+
+```json
+"ExtractInvoice": {
+  "role": "compute",
+  "requires": ["packet"],
+  "edges": {"extracted": "Match", "ambiguous": "Clarify"},
+  "results": {"extracted": {"provides": ["extraction"]}}
+}
+```
+
+The other fields (`harness`, `agent`, `tools`, `input`, `output`) are left out here.
+
+| Role | What it does | Its results can mean |
+| --- | --- | --- |
+| `compute` | Reads, extracts or matches | `existing`, `restart` |
+| `review` | Checks a proposal | `cleared`, `due`, `restart` |
+| `approval` | Asks a person | `granted`, `restart` |
+| `refresh` | Looks the facts up again just before a write | `existing`, `restart` |
+| `effect` | Writes. Every result has to say what it means | `sent`, `unknown`, `closed` |
+| `verification` | Looks for proof | `proven`, `closed` |
+| `reconciliation` | Works out what happened to a request | `closed` |
+| `clarification` | Asks the user | `restart` |
+| `wait` | Pauses until an event | `wake`, `probe`, `restart` |
+
+`due` means reviewed but still needs an approval, and `cleared` means it doesn't.
+`closed` means no request is outstanding. `existing` means an earlier request
+already had this effect. `probe` is a wake that brings a newer observation. A
+result with no `means` only moves to the next step.
+
+The compiler follows every path and refuses a graph in which one
+
+* writes without a review, without an approval that is due, or after what was
+  reviewed has changed
+* writes without a `refresh` step directly before it, if the graph has one
+* ends or writes again when a request may have been sent
+* reaches a node before something has set what it `requires`
+
+A role has to be true. A node is an `effect` exactly when one of its tools writes,
+and an agent can't approve, write or verify.
+
+`requires` and `provides` name `Optional` fields of the workflow state. A result
+that `provides` a field has to set it every time. `invalidates` clears fields, and
+a `restart` clears them all. Before it commits a result, the host calls the same
+check, so a step that sets too little is refused then too.
+
 ## Versions
 
 Start a file with `language 2.0` to say what it was written for. A compiler that

@@ -4,7 +4,7 @@
     "variants": {
       "below": {
         "path": "vectors/AP01.json",
-        "digest": "aa2d8bcb82d92ac41bcec0293a45a5befabf11f5dbf946884c186676715fbdc8"
+        "digest": "955d6cf8c2502995b48b57f2fe3d69e6dd2c60cd58bd73ac98bb9a6471a4a9b9"
       }
     }
   },
@@ -13,7 +13,7 @@
     "variants": {
       "at": {
         "path": "vectors/AP02.json",
-        "digest": "2412ec81881f769a77c543dabfeb3cbbb4be01c42551681a82fc730ee2a815d3"
+        "digest": "3a224b72224922e29229bacebd40a8f8ac83c1268712d5fe1779b8b7a1ef2111"
       }
     }
   },
@@ -22,7 +22,7 @@
     "variants": {
       "restart": {
         "path": "vectors/AP03.json",
-        "digest": "924f8d60c76ef661f264bb49329b3fc101163a8ee7a1e1e815e9a95f129ac7ff"
+        "digest": "ac7726a678b8abb2ef016f518d47d952d43cdbbdd1ba90a853b7b3d4bfcfa5c1"
       }
     }
   },
@@ -31,7 +31,7 @@
     "variants": {
       "localAmount": {
         "path": "vectors/AP05.json",
-        "digest": "fd48711623643722c76d4125f19d4ff11950be63011d595f0f4c55d0c9dcab37"
+        "digest": "cf7342524b1db001fd3682cb0c2a49cd144b9520267de2c85381dfe1bbc27ccd"
       }
     }
   },
@@ -40,7 +40,7 @@
     "variants": {
       "quantity": {
         "path": "vectors/AP06.json",
-        "digest": "dae3a87ff33c886d88923a3331dee016845bfe316d56d3c64fb00081990400a1"
+        "digest": "503508807e5c0a329a330a614154f76808cebc63c0dfc360b2d662e70274a8dc"
       }
     }
   },
@@ -49,7 +49,7 @@
     "variants": {
       "lost": {
         "path": "vectors/AP12.json",
-        "digest": "60265c5f94fbf15bcf4bbc8b2b637ca8f54e85420d69c3e854abd3de1fd792f7"
+        "digest": "7a020f8a968b82f61e7c7d652ca2c44cca354cc6994cd2466ff706cd51019d2f"
       }
     }
   },
@@ -58,7 +58,7 @@
     "variants": {
       "approval": {
         "path": "X05.json",
-        "digest": "9bd4253da13cc33fd31f5d637bb67956606327a3985f60c55836badfe304085c"
+        "digest": "f204a16fca6f056257f35bb0913d7ad18ad6f0b607711227e948b2cfe7382d06"
       }
     }
   }

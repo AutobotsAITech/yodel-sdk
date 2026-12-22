@@ -208,6 +208,14 @@
             "invalid": "stop",
             "blocked": "stop",
             "expired": "stop"
+          },
+          "role": "compute",
+          "results": {
+            "selected": {
+              "provides": [
+                "selection"
+              ]
+            }
           }
         },
         "review": {
@@ -222,6 +230,21 @@
             "invalid": "stop",
             "blocked": "stop",
             "expired": "stop"
+          },
+          "role": "review",
+          "requires": [
+            "selection"
+          ],
+          "results": {
+            "verified": {
+              "means": "due",
+              "provides": [
+                "review"
+              ]
+            },
+            "revise": {
+              "means": "restart"
+            }
           }
         },
         "approval": {
@@ -237,6 +260,19 @@
             "invalid": "stop",
             "blocked": "stop",
             "expired": "stop"
+          },
+          "role": "approval",
+          "requires": [
+            "selection",
+            "review"
+          ],
+          "results": {
+            "approved": {
+              "means": "granted",
+              "provides": [
+                "approval"
+              ]
+            }
           }
         },
         "submit": {
@@ -254,6 +290,32 @@
             "invalid": "stop",
             "blocked": "stop",
             "expired": "stop"
+          },
+          "role": "effect",
+          "requires": [
+            "selection",
+            "review",
+            "approval"
+          ],
+          "results": {
+            "sent": {
+              "means": "sent"
+            },
+            "uncertain": {
+              "means": "unknown"
+            },
+            "no_effect": {
+              "means": "closed"
+            },
+            "blocked": {
+              "means": "closed"
+            },
+            "expired": {
+              "means": "closed"
+            },
+            "invalid": {
+              "means": "closed"
+            }
           }
         },
         "verify": {
@@ -271,6 +333,18 @@
             "invalid": "stop",
             "blocked": "stop",
             "expired": "stop"
+          },
+          "role": "verification",
+          "requires": [
+            "selection"
+          ],
+          "results": {
+            "confirmed": {
+              "means": "proven",
+              "provides": [
+                "observations"
+              ]
+            }
           }
         }
       },

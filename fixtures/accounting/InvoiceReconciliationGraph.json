@@ -17,6 +17,15 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "compute",
+      "results": {
+        "ok": {
+          "provides": [
+            "packet",
+            "index"
+          ]
+        }
       }
     },
     "extract": {
@@ -31,6 +40,17 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "compute",
+      "requires": [
+        "packet"
+      ],
+      "results": {
+        "extracted": {
+          "provides": [
+            "extraction"
+          ]
+        }
       }
     },
     "match": {
@@ -48,6 +68,27 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "compute",
+      "requires": [
+        "packet",
+        "index",
+        "extraction"
+      ],
+      "results": {
+        "vacantMatch": {
+          "provides": [
+            "disposition"
+          ]
+        },
+        "mismatch": {
+          "provides": [
+            "disposition"
+          ]
+        },
+        "existing": {
+          "means": "existing"
+        }
       }
     },
     "investigate": {
@@ -62,6 +103,17 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "compute",
+      "requires": [
+        "disposition"
+      ],
+      "results": {
+        "supported": {
+          "provides": [
+            "investigation"
+          ]
+        }
       }
     },
     "clarify": {
@@ -77,6 +129,12 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "clarification",
+      "results": {
+        "resolved": {
+          "means": "restart"
+        }
       }
     },
     "review": {
@@ -92,6 +150,29 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "review",
+      "requires": [
+        "packet",
+        "index",
+        "disposition"
+      ],
+      "results": {
+        "ready": {
+          "means": "cleared",
+          "provides": [
+            "review"
+          ]
+        },
+        "high": {
+          "means": "due",
+          "provides": [
+            "review"
+          ]
+        },
+        "changed": {
+          "means": "restart"
+        }
       }
     },
     "approve": {
@@ -108,6 +189,22 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "approval",
+      "requires": [
+        "disposition",
+        "review"
+      ],
+      "results": {
+        "approved": {
+          "means": "granted",
+          "provides": [
+            "approval"
+          ]
+        },
+        "changed": {
+          "means": "restart"
+        }
       }
     },
     "refresh": {
@@ -128,6 +225,31 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "refresh",
+      "requires": [
+        "disposition",
+        "review"
+      ],
+      "results": {
+        "draft": {
+          "provides": [
+            "packet",
+            "index"
+          ]
+        },
+        "exception": {
+          "provides": [
+            "packet",
+            "index"
+          ]
+        },
+        "existing": {
+          "means": "existing"
+        },
+        "changed": {
+          "means": "restart"
+        }
       }
     },
     "draft": {
@@ -145,6 +267,39 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "effect",
+      "requires": [
+        "packet",
+        "index",
+        "disposition",
+        "review"
+      ],
+      "results": {
+        "ack": {
+          "means": "sent",
+          "provides": [
+            "observation"
+          ]
+        },
+        "uncertain": {
+          "means": "unknown",
+          "provides": [
+            "observation"
+          ]
+        },
+        "noEffect": {
+          "means": "closed"
+        },
+        "blocked": {
+          "means": "closed"
+        },
+        "expired": {
+          "means": "closed"
+        },
+        "invalid": {
+          "means": "closed"
+        }
       }
     },
     "file": {
@@ -162,6 +317,39 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "effect",
+      "requires": [
+        "packet",
+        "index",
+        "disposition",
+        "review"
+      ],
+      "results": {
+        "ack": {
+          "means": "sent",
+          "provides": [
+            "observation"
+          ]
+        },
+        "uncertain": {
+          "means": "unknown",
+          "provides": [
+            "observation"
+          ]
+        },
+        "noEffect": {
+          "means": "closed"
+        },
+        "blocked": {
+          "means": "closed"
+        },
+        "expired": {
+          "means": "closed"
+        },
+        "invalid": {
+          "means": "closed"
+        }
       }
     },
     "verify": {
@@ -181,6 +369,15 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "verification",
+      "results": {
+        "proven": {
+          "means": "proven",
+          "provides": [
+            "proof"
+          ]
+        }
       }
     },
     "reconcile": {
@@ -199,6 +396,14 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "reconciliation",
+      "results": {
+        "observed": {
+          "provides": [
+            "observation"
+          ]
+        }
       }
     },
     "wait": {
@@ -216,6 +421,24 @@
         "blocked": "stop",
         "expired": "stop",
         "invalid": "stop"
+      },
+      "role": "wait",
+      "results": {
+        "answer": {
+          "means": "wake"
+        },
+        "decision": {
+          "means": "wake"
+        },
+        "index": {
+          "means": "probe"
+        },
+        "probe": {
+          "means": "probe"
+        },
+        "changed": {
+          "means": "restart"
+        }
       }
     }
   },

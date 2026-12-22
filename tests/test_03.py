@@ -124,11 +124,13 @@ class Playground(unittest.TestCase):
         self.assertEqual(cli("reset", "--run", run), data)
         self.assertEqual(cli("replay", "--run", run)["events"][-1]["event"], "Posted")
 
-    def test_graph_rejects_stale_or_undeclared_patch_and_keeps_selection(self):
+    def test_graph_rejects_stale_undeclared_or_missing_patches(self):
         graph = Controller("dinner", {}, 1729).graph
         for kwargs in [dict(expected=1), dict(expected=0, approval=True)]:
             with self.assertRaises(ValueError):
                 graph.transition("selected", **kwargs)
+        # A stale value doesn't stand in for one the result has to set.
         graph.fields["selection"] = "existing"
-        graph.transition("selected", 0, selection=None)
-        self.assertEqual(graph.fields["selection"], "existing")
+        with self.assertRaisesRegex(ValueError, "PROVIDES search.selected selection"):
+            graph.transition("selected", 0, selection=None)
+        self.assertEqual((graph.node, graph.sequence), ("search", 0))

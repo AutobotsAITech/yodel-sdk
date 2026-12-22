@@ -70,6 +70,13 @@ def contract():
         submit=dict(sent="verify", uncertain="reconcile", rejected="stop"),
         verify=dict(confirmed="report", pending="reconcile"),
     )
+    # What each step does and what its results mean, independent of its name.
+    roles = dict(
+        review=("review", dict(verified="due")),
+        approval=("approval", dict(approved="granted")),
+        submit=("effect", dict(sent="sent", uncertain="unknown", rejected="closed")),
+        verify=("verification", dict(confirmed="proven")),
+    )
     nodes, harnesses, enums = {}, {}, {}
     for name, edges in stages.items():
         result = name.title() + "Result"
@@ -79,7 +86,10 @@ def contract():
         harnesses[name] = dict(
             input="State", result=result, tools=tools, writes=[], agent=None
         )
+        role, means = roles[name]
         nodes[name] = dict(
+            role=role,
+            results={tag: dict(means=m) for tag, m in means.items()},
             harness=name,
             tools=tools,
             input="State",

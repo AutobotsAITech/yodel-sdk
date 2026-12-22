@@ -43,11 +43,11 @@ class Compiler(unittest.TestCase):
         self.assertEqual(inquiry["semantic"], v["program"])
         self.assertEqual(
             inquiry["semanticDigest"],
-            "4592386e97f09b9238d992cd0a813111684bd4aff299d6e314407b99e5868d99",
+            "1a963c89fbd8d0ef018a42a16570e148d2693c8275211f5937aec1e53f04f372",
         )
         self.assertEqual(
             inquiry["lockDigest"],
-            "fcf44f23be9db2c09b0618d342ca648efb47bdaed269a0b5763dfc1b2b53e64c",
+            "78b7bde29677e85257d749a0de74af0205a58ad1d2e4af0765e47bc760834935",
         )
 
     def test_L01_python_builders_and_source_compile_to_same_semantics(self):
@@ -164,7 +164,7 @@ class Compiler(unittest.TestCase):
     def test_L04_L05_graph_bypasses_and_prompt_overruns_fail_compilation(self):
         for node, key, target, code in [
             ("search", "selected", "contact", "REVIEW_BYPASS"),
-            ("search", "selected", "approval", "REVIEW_BYPASS"),
+            ("search", "selected", "approval", "REQUIRES approval review"),
             ("contact", "sent", "report", "VERIFY_BYPASS"),
             ("review", "verified", "review", "GRAPH_EXPANSION"),
             ("verify", "pending", None, "RESULT_TAG"),
@@ -192,6 +192,7 @@ class Compiler(unittest.TestCase):
                 "validatePath",
                 graph=graph,
                 path=[dict(tag=t, generation=1, cursor=1) for t in tags.split()],
+                patch=["packet", "index"],
             )
 
         self.assertTrue(path("ok extracted vacantMatch ready draft")["admitted"])
