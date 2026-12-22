@@ -40,7 +40,13 @@ goal BuyThings for t: Request {
     confirm history.verified
 }
 
-strategy Steps for BuyThings { graph Errands }
+strategy Steps for BuyThings {
+    use LookAskAct version 1 {
+        look Carts, Wallet
+        choose with Chooser
+        act PlaceOrder
+    }
+}
 
 fact Carts for errand: EntityRef<Errand> returns Cart from Shops
 fact Wallet for person: EntityRef<Person> returns Money from Household

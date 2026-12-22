@@ -31,7 +31,14 @@ goal UndoPurchase for t: Request {
     confirm history.verified
 }
 
-strategy Steps for UndoPurchase { graph Errands }
+strategy Steps for UndoPurchase {
+    use LookAskAct version 1 {
+        look Terms
+        act CancelBooking, ReturnItem
+        // Money can take weeks to arrive.
+        limit { verificationReads: 20 }
+    }
+}
 
 fact Terms for purchase: EntityRef<Purchase> returns Reversal from Merchants
 

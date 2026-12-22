@@ -313,6 +313,45 @@ class Review:
             rule = f"{id}.undo"
             self.add(rule, effect, self.old.text(rule), self.new.text(rule))
 
+    def workflows(self) -> None:
+        """Changes to a standard workflow, clause by clause.
+
+        The program holds only the graph a workflow stands for, so a change to one
+        isn't in any declaration. `run` reports a strategy that names another graph.
+        """
+        for id, d in self.new.decls.items():
+            if d["kind"] != "strategy" or self.old.decls.get(id) != d:
+                continue
+            old, new = (s.semantic["graphs"][d["graph"]] for s in (self.old, self.new))
+            if old == new or f"{id}.use" not in self.new.spans:
+                continue
+            before = len(self.rows)
+            for rule in sorted(self.old.spans.keys() | self.new.spans.keys()):
+                if not rule.startswith(f"{id}."):
+                    continue
+                clause = rule.removeprefix(f"{id}.")
+                x, y = self.old.text(rule), self.new.text(rule)
+                if x == y:
+                    continue
+                effect = UNCLEAR
+                if clause.startswith("limit."):
+                    limit = clause.removeprefix("limit.")
+                    was, now = (int(g["bounds"][limit]) for g in (old, new))
+                    if was == now:
+                        continue  # One side only wrote out the usual limit.
+                    effect = LOOSER if now > was else TIGHTER
+                elif clause != "use":
+                    a, b = listed(x), listed(y)
+                    if a == b:
+                        continue
+                    # A run can only write with the actions its graph lists.
+                    if a ^ b <= writes(old) | writes(new) and (a < b or b < a):
+                        effect = LOOSER if a < b else TIGHTER
+                self.add(rule, effect, x, y)
+            # A policy's budget lowers these, and has a row of its own.
+            if len(self.rows) == before and unbounded(old) != unbounded(new):
+                self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
+
     def sides(self, a: Any, b: Any) -> list[tuple[Side, Any]]:
         return [(self.old, a), (self.new, b)]
 
@@ -342,6 +381,7 @@ class Review:
                 self.add(id, effect, a.text(id), b.text(id))
             elif a.decls[id] != b.decls[id]:
                 self.declaration(id, a.decls[id], b.decls[id])
+        self.workflows()
         # The rest of the program is worked out from the rules and the exports.
         self.wording()
         derived = {"decls", "dependencies", "features", "graphs", "packages"}
@@ -378,6 +418,20 @@ PLACE = re.compile(r"\.(require|invariant|prefer|confirm|approval)\.\d+$")
 
 def approval(action: str, place: int, a: Data) -> str:
     return f"{action}.{a['name']}" if "name" in a else f"{action}.approval.{place}"
+
+
+def listed(clause: str) -> set[str]:
+    """What a workflow's clause lists, as in `act PlaceOrder, CancelOrder`."""
+    return {n.strip() for n in clause.partition(" ")[2].split(",") if n.strip()}
+
+
+def writes(graph: Data) -> set[str]:
+    nodes = graph["nodes"].values()
+    return {t for n in nodes if n["role"] == "effect" for t in n["tools"]}
+
+
+def unbounded(graph: Data) -> Data:
+    return {k: v for k, v in graph.items() if k != "bounds"}
 
 
 def unnamed(a: Data) -> Data:

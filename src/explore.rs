@@ -705,8 +705,7 @@ fn late(m: &Model, effect: &str, limit: u32, cap: u32) -> Result<Option<Vec<Stri
 const ASSUMES: &str = "Results mean what the graph declares, and the host commits each one through the transition check.";
 
 /// Judge every property of each graph a compiled program uses.
-pub fn report(r: &V, bundle: &V) -> Res {
-    let ex = &r["exports"];
+pub fn report(r: &V, ex: &V, bundle: &V) -> Res {
     let decls = &bundle["semantic"]["decls"];
     let graphs = obj(&bundle["semantic"]["graphs"]);
     ensure(

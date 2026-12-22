@@ -1,0 +1,99 @@
+{
+  "clauses": { "look": "facts", "choose": "agent", "act": "actions" },
+  "state": ["choice", "review", "approval", "receipt", "proof"],
+  "graph": {
+    "entry": "look",
+    "bounds": {
+      "steps": "64",
+      "elapsedSeconds": null,
+      "verificationReads": "5",
+      "approvals": "4",
+      "replans": "4",
+      "clarifications": "1"
+    },
+    "nodes": {
+      "look": {
+        "role": "compute",
+        "tools": ["Look"],
+        "edges": { "found": "choose", "nothing": "stop" },
+        "results": { "found": { "provides": ["@facts"] } }
+      },
+      "choose": {
+        "role": "compute",
+        "requires": ["@facts"],
+        "edges": { "picked": "review", "none": "stop" },
+        "results": { "picked": { "provides": ["choice"] } }
+      },
+      "review": {
+        "role": "review",
+        "requires": ["@facts", "choice"],
+        "edges": { "ready": "refresh", "ask": "approve", "refused": "stop" },
+        "results": {
+          "ready": { "means": "cleared", "provides": ["review"] },
+          "ask": { "means": "due", "provides": ["review"] }
+        }
+      },
+      "approve": {
+        "role": "approval",
+        "requires": ["choice", "review"],
+        "edges": { "yes": "refresh", "no": "stop", "another": "look", "pending": "wait" },
+        "results": {
+          "yes": { "means": "granted", "provides": ["approval"] },
+          "another": { "means": "restart", "invalidates": ["choice"] }
+        }
+      },
+      "refresh": {
+        "role": "refresh",
+        "tools": ["Look"],
+        "requires": ["choice", "review"],
+        "edges": { "same": "act", "changed": "look", "blocked": "stop" },
+        "results": {
+          "same": { "provides": ["@facts"] },
+          "changed": { "means": "restart" }
+        }
+      },
+      "act": {
+        "role": "effect",
+        "tools": ["@actions"],
+        "requires": ["@facts", "choice", "review"],
+        "edges": { "sent": "verify", "lost": "recover", "refused": "stop" },
+        "results": {
+          "sent": { "means": "sent", "provides": ["receipt"] },
+          "lost": { "means": "unknown", "provides": ["receipt"] },
+          "refused": { "means": "closed" }
+        }
+      },
+      "verify": {
+        "role": "verification",
+        "tools": ["Lookup"],
+        "edges": { "proven": "report", "pending": "wait", "unresolved": "reconcile" },
+        "results": { "proven": { "means": "proven", "provides": ["proof"] } }
+      },
+      "recover": {
+        "role": "reconciliation",
+        "tools": ["Lookup"],
+        "edges": {
+          "found": "verify",
+          "never": "stop",
+          "pending": "wait",
+          "unresolved": "reconcile"
+        },
+        "results": { "never": { "means": "closed" } }
+      },
+      "wait": {
+        "role": "wait",
+        "edges": {
+          "answer": "approve",
+          "proof": "verify",
+          "trace": "recover",
+          "expired": "stop"
+        },
+        "results": {
+          "answer": { "means": "wake" },
+          "proof": { "means": "probe" },
+          "trace": { "means": "probe" }
+        }
+      }
+    }
+  }
+}

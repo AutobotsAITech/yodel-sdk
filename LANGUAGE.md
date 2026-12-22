@@ -12,6 +12,7 @@ algorithms in Python.
 * [Versions](#versions)
 * [Name rules and explain them](#name-rules-and-explain-them)
 * [Do several things or none](#do-several-things-or-none)
+* [Standard workflows](#standard-workflows)
 * [Name conditions and values](#name-conditions-and-values)
 * [Decision tables](#decision-tables)
 * [Choose what an approval covers](#choose-what-an-approval-covers)
@@ -66,7 +67,7 @@ evidence Placed for p: Offer observes e: Order {
 | `claim` | How long the same work can't be repeated |
 | `evidence` | What a receipt from one issuer has to show |
 | `plan` | Several actions agreed to with one answer, and what undoes each |
-| `strategy` | The workflow graph a goal runs on. Leave it out if you only need decisions |
+| `strategy` | The [standard workflow](#standard-workflows) or graph a goal runs on. Leave it out if you only need decisions |
 
 | Clause | Goes in | Meaning |
 | --- | --- | --- |
@@ -249,9 +250,66 @@ under `checks`, and `yodel check --strict` fails on them.
 
 [Decision tables](#decision-tables) have checks of their own.
 
+## Standard workflows
+
+Most agents take the same steps, so a policy can name a workflow and say only what
+goes in it:
+
+```text
+strategy Steps for BuyThings {
+    use LookAskAct version 1 {
+        look Carts, Wallet
+        choose with Chooser
+        act PlaceOrder
+        limit { replans: 2 }
+    }
+}
+```
+
+| Workflow | Its steps | It takes |
+| --- | --- | --- |
+| `LookAskAct version 1` | Look facts up, choose, review, ask if an approval is due, look again, act and prove. It traces a lost reply before it does anything else | `look` lists facts, `act` lists actions and `choose with` names an agent. Without `choose`, the host chooses |
+| `SearchReviewSubmit version 1` | Search, review, always ask, submit and prove. It doesn't look facts up again before it submits | `submit` lists actions |
+
+`LookAskAct` reads with `Look` and `Lookup`, and `SearchReviewSubmit` with `Search` and
+`Lookup`. Export those under `readActions` and allow them in the goal. The fact `Carts`
+is kept in the state field `carts`.
+
+`limit` replaces one of the workflow's own limits. `LookAskAct` has these:
+
+| Limit | Usually |
+| --- | --- |
+| `steps` | 64, or the policy's budget if that is less |
+| `elapsedSeconds` | The policy's budget, which has to set it |
+| `verificationReads` | 5 |
+| `approvals`, `replans` | 4 |
+| `clarifications` | 1 |
+
+`SearchReviewSubmit` has `reviewToSearch`, usually 1, and `verificationReads`, usually 3.
+
+The compiler writes out the graph, its state, and the harness and records of each step.
+Nothing about them belongs in `exports.json`. The graph then gets every check below, and
+`yodel verify` follows its paths. `yodel check --full` prints it under `graphs`. A host
+runs it with `Flow` like any other graph.
+
+A published version never changes. A better workflow gets a new number, so upgrading
+YODEL doesn't move your runs or approvals to other steps. `yodel diff` shows a change to
+each clause.
+
+A module can use one standard workflow. If none fits, export a graph of your own.
+
+### Move from a graph of your own
+
+Remove the graph, its harnesses, its state and its result records from `exports.json`,
+then run `yodel lock`. An agent stays under `harnesses`, by its own name, with `agent`,
+`input` and `spec`. `Package.staff` writes that. The package and program digests change,
+so earlier approvals no longer count and `Flow` refuses saved runs with
+`MIGRATION_REQUIRED`. Let open runs finish first.
+
 ## Workflow graphs
 
-A `strategy` names a graph from `exports.json`. Each node is a step, and each result
+A `strategy` can also name a graph from `exports.json`, as in
+`strategy Steps for BuyThings { graph Errands }`. Each node is a step, and each result
 of a step has an edge to the next one. Names are yours to choose. The checks use
 only what a node declares:
 
@@ -751,7 +809,8 @@ Python, use `yodel.describe`.
 
 `yodel.builder` has a class for each block. `Action` needs only what the manifest
 can't supply. `approval` takes one `Approval` or several. There are also
-`Constant`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan` and `Step`.
+`Constant`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan`, `Step` and
+`Workflow`, which writes a strategy that uses a standard workflow.
 `rule(test, name, because)` writes a named rule. `Approval` covers the whole candidate
 unless you pass `material` or `contract`. Each block takes `let`.
 

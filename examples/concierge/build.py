@@ -1,8 +1,8 @@
-"""Write each policy's exports from one description of the types and the workflow.
+"""Write each policy's exports from one description of the types.
 
 A module imports one package and a package can't take types from another, so this
-is what keeps the wallet, the workflow and its records the same in all four. Run it
-after changing a type or the graph. Rules in `module.yodel` don't need it.
+is what keeps the wallet the same in all four. Run it after changing a type. Rules
+and steps are in `module.yodel` and don't need it.
 """
 
 import json
@@ -13,21 +13,12 @@ from yodel.project import relock
 
 ROOT = Path(__file__).resolve().parent
 PROOF = "AtomicGuard AuthoritativeProof IntentCoverage OperationLookup".split()
-DAY = 86400
 
-# Facts a run looks up: the state field, the fact and the type it holds.
 POLICIES = dict(
     trip=dict(
         goal="BookTrip",
         entities=["Trip", "Person"],
         role="Traveler",
-        facts=dict(
-            fares=("Fares", "Fare"),
-            rooms=("Rooms", "Room"),
-            profile=("Profile", "Passport"),
-            wallet=("Wallet", "Money"),
-            terms=("Terms", "Reversal"),
-        ),
         issuers=dict(
             Airline="Fare",
             Hotels="Room",
@@ -43,11 +34,8 @@ POLICIES = dict(
             CancelFlight=dict(sent=["booking"], liability="fee"),
             CancelStay=dict(sent=["booking"], liability="fee"),
         ),
-        choice="Text",
         agent=True,
         order=["total", "id"],
-        seconds=2 * DAY,
-        reads=5,
         enums=dict(Response=["Ignore", "Tell", "Rebook"]),
         records=dict(
             Request=dict(
@@ -124,14 +112,10 @@ POLICIES = dict(
         goal="BuyThings",
         entities=["Errand", "Person"],
         role="Buyer",
-        facts=dict(carts=("Carts", "Cart"), wallet=("Wallet", "Money")),
         issuers=dict(Shops="Cart", Household="Money", Orders="Order"),
         writes=dict(PlaceOrder=dict(sent=["seller", "lines"], spend="total")),
-        choice="Text",
         agent=True,
         order=["total", "id"],
-        seconds=2 * DAY,
-        reads=5,
         enums={},
         records=dict(
             Request=dict(
@@ -168,17 +152,13 @@ POLICIES = dict(
         goal="ArrangeTime",
         entities=["Event", "Person"],
         role="Owner",
-        facts=dict(agenda=("Agenda", "Day")),
         issuers=dict(Calendar="Day", Events="Entry"),
         writes=dict(
             AddEvent=dict(sent=["title", "starts", "ends", "guests"]),
             MoveEvent=dict(sent=["title", "starts", "ends", "guests"]),
         ),
-        choice="Slot",
         agent=False,
         order=["starts", "id"],
-        seconds=2 * DAY,
-        reads=5,
         reversible=True,
         enums={},
         records=dict(
@@ -217,17 +197,13 @@ POLICIES = dict(
         goal="UndoPurchase",
         entities=["Purchase", "Person"],
         role="Owner",
-        facts=dict(terms=("Terms", "Reversal")),
         issuers=dict(Merchants="Reversal", Payments="Credit"),
         writes=dict(
             CancelBooking=dict(sent=["purchase"]),
             ReturnItem=dict(sent=["purchase"]),
         ),
-        choice="Text",
         agent=False,
         order=["fee", "id"],
-        seconds=30 * DAY,
-        reads=20,
         enums={},
         records=dict(
             Request=dict(
@@ -256,98 +232,6 @@ POLICIES = dict(
 MONEY = dict(owner="EntityRef<Person>", remaining="USD")
 
 
-def workflow(p: y.Data) -> y.Graph:
-    """Look, choose, review, ask, look again, act and prove. Every policy uses it."""
-    facts, writes = tuple(p["facts"]), tuple(p["writes"])
-    g = y.Graph("Errands", "look")
-
-    def step(name, role, edges, *, tools=(), requires=(), agent=None):
-        g.node(
-            name,
-            role=role,
-            harness=name,
-            input="Shortlist" if agent else "State",
-            output=name.capitalize() + "Result",
-            tools=tools,
-            requires=requires,
-            agent=agent,
-        )
-        g.route(name, **edges)
-
-    # A result without a meaning ends the run or moves to the next step.
-    step("look", "compute", dict(found="choose", nothing="stop"), tools=("Look",))
-    g.result("look", "found", provides=facts)
-
-    chooser = "Chooser" if p["agent"] else None
-    edges = dict(picked="review", none="stop")
-    step("choose", "compute", edges, requires=facts, agent=chooser)
-    g.result("choose", "picked", provides=("choice",))
-
-    seen = (*facts, "choice")
-    edges = dict(ready="refresh", ask="approve", refused="stop")
-    step("review", "review", edges, requires=seen)
-    g.result("review", "ready", means="cleared", provides=("review",))
-    g.result("review", "ask", means="due", provides=("review",))
-
-    edges = dict(yes="refresh", no="stop", another="look", pending="wait")
-    step("approve", "approval", edges, requires=("choice", "review"))
-    g.result("approve", "yes", means="granted", provides=("approval",))
-    # The same offers would give the same choice, so drop it.
-    g.result("approve", "another", means="restart", invalidates=("choice",))
-
-    edges = dict(same="act", changed="look", blocked="stop")
-    step("refresh", "refresh", edges, tools=("Look",), requires=("choice", "review"))
-    g.result("refresh", "same", provides=facts)
-    g.result("refresh", "changed", means="restart")
-
-    edges = dict(sent="verify", lost="recover", refused="stop")
-    step("act", "effect", edges, tools=writes, requires=(*seen, "review"))
-    g.result("act", "sent", means="sent", provides=("receipt",))
-    g.result("act", "lost", means="unknown", provides=("receipt",))
-    g.result("act", "refused", means="closed")
-
-    edges = dict(proven="report", pending="wait", unresolved="reconcile")
-    step("verify", "verification", edges, tools=("Lookup",))
-    g.result("verify", "proven", means="proven", provides=("proof",))
-
-    edges = dict(found="verify", never="stop", pending="wait", unresolved="reconcile")
-    step("recover", "reconciliation", edges, tools=("Lookup",))
-    g.result("recover", "never", means="closed")
-
-    edges = dict(answer="approve", proof="verify", trace="recover", expired="stop")
-    step("wait", "wait", edges)
-    g.result("wait", "answer", means="wake")
-    g.result("wait", "proof", means="probe")
-    g.result("wait", "trace", means="probe")
-
-    for field, (fact, _) in p["facts"].items():
-        g.fact(field, fact)
-    bounds = dict(
-        steps=64,
-        elapsedSeconds=p["seconds"],
-        verificationReads=p["reads"],
-        approvals=4,
-        replans=4,
-        clarifications=1,
-    )
-    for key, n in bounds.items():
-        g.bound(key, n)
-    return g
-
-
-PATCHES = dict(
-    look="facts",
-    choose=("choice",),
-    review=("review",),
-    approve=("approval",),
-    refresh="facts",
-    act=("receipt",),
-    verify=("proof",),
-    recover=(),
-    wait=(),
-)
-
-
 def build(name: str) -> y.Data:
     p = POLICIES[name]
     pkg = y.Package(name, root=ROOT)
@@ -359,20 +243,9 @@ def build(name: str) -> y.Data:
         ex["enums"][pkg.register(enum)] = members
     for record, fields in p["records"].items():
         pkg.define(record, fields)
-    if "wallet" in p["facts"]:
+    if "Money" in p["issuers"].values():
         pkg.define("Money", MONEY)
     pkg.define("History", dict(clear="Bool", verified="Bool"))
-    pkg.define(
-        "State",
-        {f: f"Optional<List<{ty}>>" for f, (_, ty) in p["facts"].items()}
-        | dict(
-            choice=f"Optional<{p['choice']}>",
-            review="Optional<Text>",
-            approval="Optional<Text>",
-            receipt="Optional<Text>",
-            proof="Optional<Text>",
-        ),
-    )
     for issuer, ty in p["issuers"].items():
         pkg.fact(issuer, ty)
 
@@ -380,7 +253,7 @@ def build(name: str) -> y.Data:
     for read in ("Look", "Lookup"):
         ex["readActions"][pkg.register(read)] = dict(
             input=subject,
-            observes="State",
+            observes="State",  # The workflow makes this type.
             effect=["internal", "read"],
             profile="ReadOnly",
             maxAttempts="1",
@@ -410,7 +283,8 @@ def build(name: str) -> y.Data:
     if p["agent"]:
         # All the chooser sees: what was asked and the offers the rules accept.
         pkg.define("Shortlist", dict(wish="Text", offers="List<Text>"))
-        pkg.agent(
+        pkg.define("Pick", dict(id="Text"))
+        pkg.staff(
             y.AgentSpec(
                 id="Chooser",
                 version="1.0.0",
@@ -424,21 +298,6 @@ def build(name: str) -> y.Data:
                 limits=y.Limits(turns=1, tokens=2000, seconds=30),
             )
         )
-        pkg.define("Pick", dict(id="Text"))
-    graph = workflow(p)
-    for node, n in graph.data["nodes"].items():
-        fields = PATCHES[node]
-        pkg.harness(
-            y.Harness(
-                node,
-                ("Check" + node.capitalize(),),
-                tuple(p["facts"]) if fields == "facts" else fields,
-                tuple(sorted(n["edges"])),
-                agent=n["agent"],
-                handler=None if n["agent"] else node,
-            )
-        )
-    pkg.graph(graph)
     return y.decode(y.canonical(ex))
 
 

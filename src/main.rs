@@ -15,6 +15,7 @@ mod plan;
 mod primitives;
 mod syntax;
 mod types;
+mod workflow;
 
 type Res = Result<V, String>;
 fn ensure(test: bool, msg: &str) -> Result<(), String> {

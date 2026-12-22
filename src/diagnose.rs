@@ -25,7 +25,7 @@ fn nearest<'a>(name: &str, options: impl Iterator<Item = &'a str>) -> Option<&'a
         .min_by_key(close)
         .filter(|o| close(o) * 3 <= name.len().max(3))
 }
-const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because step undo within";
+const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because step undo within graph version";
 
 /// Explain a message, given the source text of the rule it is about.
 fn explain(text: &str, r: &V, names: &V) -> Option<String> {
@@ -138,6 +138,23 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "SECOND_ADMISSION" => "A request may already have been sent, so only waiting, verification and reconciliation can follow.".into(),
         "UNBOUNDED_RETURN" => "Mark a return to the entry with `\"means\": \"restart\"` and bound it with replans or reviewToSearch.".into(),
         "WAIT_ORIGIN" => "Each step that waits needs a wake that returns to it, and to nothing else.".into(),
+        "WORKFLOW_UNKNOWN" => format!("There is {}.", workflow::known()),
+        "WORKFLOW_MULTIPLE" => "A module can use one standard workflow. Put the other goal in a module of its own.".into(),
+        "WORKFLOW_CLAUSE" => format!("{} takes {} and limit.", words.get(2)?, words[3..].join(" ")),
+        "WORKFLOW_MISSING" => format!("Add `{second}` and what it works on."),
+        "WORKFLOW_FORM" => match last {
+            "agent" => format!("Name one agent, as in `{second} with Chooser`."),
+            _ => format!("An agent can't run this step. List the {last}, as in `{second} First, Second`."),
+        },
+        "WORKFLOW_TWICE" => format!("{second} is listed twice."),
+        "WORKFLOW_AGENT" => format!("No agent called {second} is exported for a standard workflow. Add it with `Package.staff`."),
+        "WORKFLOW_FIELD" => format!("This workflow keeps the fact in `{second}`, which it already uses. Give the fact another name."),
+        "WORKFLOW_ACTION" => format!("The goal doesn't allow {second}. Add `allow {second}` to it."),
+        "WORKFLOW_TOOL" => format!("This workflow reads with {second}. Export it under readActions and add `allow {second}` to the goal."),
+        "WORKFLOW_LIMIT" => "This workflow has no such limit. Put a limit on what the goal may use in a policy's budget.".into(),
+        "WORKFLOW_BUDGET" => format!("Say how long a run may take, with `{second}` in the budget of a policy or the goal."),
+        "WORKFLOW_EXPORTS" => format!("In exports.json, {second} has to be an object."),
+        "WORKFLOW_NAME" => format!("The workflow makes {second} itself. Remove it from exports.json, or rename it if it is something else."),
         "DECLARATION" => format!("{} can't start a declaration.", if second.is_empty() { "This" } else { second }),
         _ => return None,
     })

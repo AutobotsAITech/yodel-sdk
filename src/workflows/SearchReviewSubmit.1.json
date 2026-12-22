@@ -1,0 +1,89 @@
+{
+  "clauses": { "submit": "actions" },
+  "state": ["selection", "review", "approval", "observations"],
+  "graph": {
+    "entry": "search",
+    "bounds": {
+      "reviewToSearch": "1",
+      "deadlineSource": "objective",
+      "verificationReads": "3"
+    },
+    "nodes": {
+      "search": {
+        "role": "compute",
+        "tools": ["Search"],
+        "edges": {
+          "selected": "review",
+          "empty": "stop",
+          "invalid": "stop",
+          "blocked": "stop",
+          "expired": "stop"
+        },
+        "results": { "selected": { "provides": ["selection"] } }
+      },
+      "review": {
+        "role": "review",
+        "requires": ["selection"],
+        "edges": {
+          "verified": "approval",
+          "revise": "search",
+          "invalid": "stop",
+          "blocked": "stop",
+          "expired": "stop"
+        },
+        "results": {
+          "verified": { "means": "due", "provides": ["review"] },
+          "revise": { "means": "restart" }
+        }
+      },
+      "approval": {
+        "role": "approval",
+        "requires": ["selection", "review"],
+        "edges": {
+          "approved": "submit",
+          "declined": "stop",
+          "pending": "wait",
+          "invalid": "stop",
+          "blocked": "stop",
+          "expired": "stop"
+        },
+        "results": { "approved": { "means": "granted", "provides": ["approval"] } }
+      },
+      "submit": {
+        "role": "effect",
+        "tools": ["@actions"],
+        "requires": ["selection", "review", "approval"],
+        "edges": {
+          "sent": "verify",
+          "uncertain": "verify",
+          "no_effect": "report",
+          "invalid": "stop",
+          "blocked": "stop",
+          "expired": "stop"
+        },
+        "results": {
+          "sent": { "means": "sent" },
+          "uncertain": { "means": "unknown" },
+          "no_effect": { "means": "closed" },
+          "invalid": { "means": "closed" },
+          "blocked": { "means": "closed" },
+          "expired": { "means": "closed" }
+        }
+      },
+      "verify": {
+        "role": "verification",
+        "tools": ["Lookup"],
+        "requires": ["selection"],
+        "edges": {
+          "confirmed": "report",
+          "pending": "wait",
+          "unresolved": "reconcile",
+          "invalid": "reconcile",
+          "blocked": "reconcile",
+          "expired": "reconcile"
+        },
+        "results": { "confirmed": { "means": "proven", "provides": ["observations"] } }
+      }
+    }
+  }
+}

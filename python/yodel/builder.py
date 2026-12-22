@@ -49,6 +49,39 @@ class Declaration:
 
 
 @dataclass(frozen=True)
+class Workflow:
+    """A strategy that uses a standard workflow.
+
+    `clauses` says what goes in each step, as in `dict(look=("Fares",))`. Name an
+    agent instead of a list, as in `dict(choose="Chooser")`, for a step it runs.
+    """
+
+    name: str
+    goal: str
+    use: str
+    version: int
+    clauses: dict[str, str | tuple[str, ...]]
+    limits: dict[str, int] = field(default_factory=dict)
+
+    def render(self) -> str:
+        parts = []
+        for clause, names in self.clauses.items():
+            with_ = "with " if isinstance(names, str) else ""
+            listed = (names,) if isinstance(names, str) else names
+            parts.append(
+                f"{identifier(clause)} {with_}{', '.join(map(identifier, listed))}"
+            )
+        if self.limits:
+            limits = " ".join(f"{identifier(k)}: {n}" for k, n in self.limits.items())
+            parts.append(f"limit {{ {limits} }}")
+        return (
+            f"strategy {identifier(self.name)} for {self.goal} "
+            f"{{ use {identifier(self.use)} version {self.version} "
+            f"{{ {' '.join(parts)} }} }}"
+        )
+
+
+@dataclass(frozen=True)
 class Constant:
     name: str
     value: str

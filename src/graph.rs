@@ -713,7 +713,8 @@ struct Cost {
     reads: bool,
 }
 
-fn declared(decls: &V, key: &str) -> Option<u32> {
+/// The lowest limit a policy or goal sets on this meter.
+pub fn declared(decls: &V, key: &str) -> Option<u32> {
     obj(decls)
         .values()
         .filter_map(|d| s(&d["budget"][key][2]).parse().ok())

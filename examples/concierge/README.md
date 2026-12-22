@@ -47,8 +47,9 @@ says, a person has to find out and call `Concierge.settle`.
 
 1. The model turns the conversation into requests, or asks one question. The host
    checks every field and refuses dates in the past. [plan.txt](plan.txt) is the prompt.
-2. Each task follows [one workflow](build.py): look, choose, review, ask, look again,
-   act and prove. `yodel verify examples/concierge/trip` checks every path of it.
+2. Each task follows a [standard workflow](../../LANGUAGE.md#standard-workflows): look,
+   choose, review, ask, look again, act and prove. `yodel verify
+   examples/concierge/trip` checks every path of it.
 3. The model sees only offers that already pass the rules. It can pick among those
    and nothing else. It can't approve anything. Only a bare yes to a question that
    shows the terms does that. Orders the policies allow without asking still go
@@ -61,7 +62,7 @@ says, a person has to find out and call `Concierge.settle`.
 | --- | --- |
 | `*/module.yodel` | The rules. `because` is what the customer reads when a rule refuses |
 | `*/cases.json` | Situations and what should happen. Run `yodel test examples/concierge/trip` |
-| `build.py` | Types and the workflow. Run it after changing either |
+| `build.py` | The types. Run it after changing one |
 | `run.py` | Carries one task through the workflow |
 | `journey.py` | Books a whole trip or none of it, from the plan in the trip policy |
 | `concierge.py` | Turns requests into tasks and runs them in order |

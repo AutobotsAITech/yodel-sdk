@@ -40,7 +40,12 @@ goal ArrangeTime for t: Request {
     confirm history.verified
 }
 
-strategy Steps for ArrangeTime { graph Errands }
+strategy Steps for ArrangeTime {
+    use LookAskAct version 1 {
+        look Agenda
+        act AddEvent, MoveEvent
+    }
+}
 
 fact Agenda for person: EntityRef<Person> returns Day from Calendar
 

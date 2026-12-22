@@ -1,0 +1,263 @@
+{
+ "bounds": {
+  "approvals": "4",
+  "clarifications": "1",
+  "elapsedSeconds": "172800",
+  "replans": "4",
+  "steps": "64",
+  "verificationReads": "5"
+ },
+ "entry": "look",
+ "facts": {
+  "carts": "Carts",
+  "wallet": "Wallet"
+ },
+ "nodes": {
+  "act": {
+   "agent": null,
+   "edges": {
+    "lost": "recover",
+    "refused": "stop",
+    "sent": "verify"
+   },
+   "harness": "act",
+   "input": "State",
+   "output": "ActResult",
+   "requires": [
+    "carts",
+    "wallet",
+    "choice",
+    "review"
+   ],
+   "results": {
+    "lost": {
+     "means": "unknown",
+     "provides": [
+      "receipt"
+     ]
+    },
+    "refused": {
+     "means": "closed"
+    },
+    "sent": {
+     "means": "sent",
+     "provides": [
+      "receipt"
+     ]
+    }
+   },
+   "role": "effect",
+   "tools": [
+    "PlaceOrder"
+   ]
+  },
+  "approve": {
+   "agent": null,
+   "edges": {
+    "another": "look",
+    "no": "stop",
+    "pending": "wait",
+    "yes": "refresh"
+   },
+   "harness": "approve",
+   "input": "State",
+   "output": "ApproveResult",
+   "requires": [
+    "choice",
+    "review"
+   ],
+   "results": {
+    "another": {
+     "invalidates": [
+      "choice"
+     ],
+     "means": "restart"
+    },
+    "yes": {
+     "means": "granted",
+     "provides": [
+      "approval"
+     ]
+    }
+   },
+   "role": "approval",
+   "tools": []
+  },
+  "choose": {
+   "agent": "Chooser",
+   "edges": {
+    "none": "stop",
+    "picked": "review"
+   },
+   "harness": "choose",
+   "input": "Shortlist",
+   "output": "ChooseResult",
+   "requires": [
+    "carts",
+    "wallet"
+   ],
+   "results": {
+    "picked": {
+     "provides": [
+      "choice"
+     ]
+    }
+   },
+   "role": "compute",
+   "tools": []
+  },
+  "look": {
+   "agent": null,
+   "edges": {
+    "found": "choose",
+    "nothing": "stop"
+   },
+   "harness": "look",
+   "input": "State",
+   "output": "LookResult",
+   "results": {
+    "found": {
+     "provides": [
+      "carts",
+      "wallet"
+     ]
+    }
+   },
+   "role": "compute",
+   "tools": [
+    "Look"
+   ]
+  },
+  "recover": {
+   "agent": null,
+   "edges": {
+    "found": "verify",
+    "never": "stop",
+    "pending": "wait",
+    "unresolved": "reconcile"
+   },
+   "harness": "recover",
+   "input": "State",
+   "output": "RecoverResult",
+   "results": {
+    "never": {
+     "means": "closed"
+    }
+   },
+   "role": "reconciliation",
+   "tools": [
+    "Lookup"
+   ]
+  },
+  "refresh": {
+   "agent": null,
+   "edges": {
+    "blocked": "stop",
+    "changed": "look",
+    "same": "act"
+   },
+   "harness": "refresh",
+   "input": "State",
+   "output": "RefreshResult",
+   "requires": [
+    "choice",
+    "review"
+   ],
+   "results": {
+    "changed": {
+     "means": "restart"
+    },
+    "same": {
+     "provides": [
+      "carts",
+      "wallet"
+     ]
+    }
+   },
+   "role": "refresh",
+   "tools": [
+    "Look"
+   ]
+  },
+  "review": {
+   "agent": null,
+   "edges": {
+    "ask": "approve",
+    "ready": "refresh",
+    "refused": "stop"
+   },
+   "harness": "review",
+   "input": "State",
+   "output": "ReviewResult",
+   "requires": [
+    "carts",
+    "wallet",
+    "choice"
+   ],
+   "results": {
+    "ask": {
+     "means": "due",
+     "provides": [
+      "review"
+     ]
+    },
+    "ready": {
+     "means": "cleared",
+     "provides": [
+      "review"
+     ]
+    }
+   },
+   "role": "review",
+   "tools": []
+  },
+  "verify": {
+   "agent": null,
+   "edges": {
+    "pending": "wait",
+    "proven": "report",
+    "unresolved": "reconcile"
+   },
+   "harness": "verify",
+   "input": "State",
+   "output": "VerifyResult",
+   "results": {
+    "proven": {
+     "means": "proven",
+     "provides": [
+      "proof"
+     ]
+    }
+   },
+   "role": "verification",
+   "tools": [
+    "Lookup"
+   ]
+  },
+  "wait": {
+   "agent": null,
+   "edges": {
+    "answer": "approve",
+    "expired": "stop",
+    "proof": "verify",
+    "trace": "recover"
+   },
+   "harness": "wait",
+   "input": "State",
+   "output": "WaitResult",
+   "results": {
+    "answer": {
+     "means": "wake"
+    },
+    "proof": {
+     "means": "probe"
+    },
+    "trace": {
+     "means": "probe"
+    }
+   },
+   "role": "wait",
+   "tools": []
+  }
+ }
+}

@@ -50,7 +50,10 @@ run = Fixture("DIN06").run()
 print(run["events"][-1]["message"])
 ```
 
-See the [accounting builder](packages/accounting.ap/builder.py) for a complete
+If a [standard workflow](LANGUAGE.md#standard-workflows) fits, name it in the module and
+call `pkg.staff(agent)` for an agent it uses. You don't need a graph or harnesses.
+
+Otherwise see the [accounting builder](packages/accounting.ap/builder.py) for a complete
 AgentSpec, Limits, Harness and Graph example. Give each graph node a role, and use
 `graph.result(...)` for what its results mean and provide. See
 [workflow graphs](LANGUAGE.md#workflow-graphs). Register every result tag,

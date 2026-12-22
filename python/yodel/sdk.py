@@ -440,6 +440,30 @@ class Package:
         self.agents[self.register(a.id)] = a
         return a.id
 
+    def described(self, a: AgentSpec) -> Data:
+        """An agent as it is exported, with the prompt it was reviewed with."""
+        records = self.exports["records"]
+        if (
+            a.output not in records
+            or a.input not in records
+            or set(a.projection) != set(records[a.input])
+        ):
+            raise ValueError("HANDOFF")
+        prompt = hashlib.sha256(read(self.root, a.prompt)).hexdigest()
+        return dict(asdict(a), promptDigest=prompt)
+
+    def staff(self, a: AgentSpec) -> str:
+        """Export an agent that a standard workflow can name after `with`.
+
+        The compiler fills in the rest of the step, so it needs no harness.
+        """
+        if a.tools:
+            raise ValueError("HANDOFF A standard workflow gives its agent no tools")
+        spec = self.described(a)
+        self.agent(a)
+        self.exports["harnesses"][a.id] = dict(agent=a.id, input=a.input, spec=spec)
+        return a.id
+
     def harness(self, h: Harness) -> str:
         self.harnesses[self.register(h.id)] = h
         return h.id
@@ -453,17 +477,9 @@ class Package:
             spec = None
             if h.agent:
                 a = self.agents[h.agent]
-                if (
-                    a.input != n["input"]
-                    or set(a.projection) != set(ex["records"][a.input])
-                    or sorted(a.tools) != n["tools"]
-                    or a.output not in ex["records"]
-                ):
+                if a.input != n["input"] or sorted(a.tools) != n["tools"]:
                     raise ValueError("HANDOFF")
-                spec = dict(
-                    asdict(a),
-                    promptDigest=hashlib.sha256(read(self.root, a.prompt)).hexdigest(),
-                )
+                spec = self.described(a)
             if not set(h.patches) <= ex["records"][state].keys():
                 raise ValueError("PATCH_RIGHTS")
             result = n["output"]

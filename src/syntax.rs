@@ -731,6 +731,47 @@ impl<'a> Parser<'a> {
         }
         ensure(!v["approval"].is_null(), "PLAN_APPROVAL")
     }
+    /// A standard workflow, and what this policy puts in it.
+    fn workflow(&mut self, id: &str) -> Res {
+        let start = self.i;
+        self.want("use")?;
+        let name = self.name()?;
+        self.want("version")?;
+        let version = self.count(true)?;
+        self.span(&format!("{id}.use"), start);
+        let mut clauses = json!({});
+        let mut limits = json!({});
+        self.want("{")?;
+        ensure(self.peek() != "}", "EMPTY")?;
+        while !self.take("}") {
+            let start = self.i;
+            let clause = self.word()?;
+            if clause == "limit" {
+                self.want("{")?;
+                loop {
+                    let start = self.i;
+                    let limit = self.word()?;
+                    self.want(":")?;
+                    ensure(limits.get(limit).is_none(), "DUPLICATE")?;
+                    limits[limit] = json!(self.count(true)?);
+                    self.span(&format!("{id}.limit.{limit}"), start);
+                    if self.take("}") {
+                        break;
+                    }
+                }
+                continue;
+            }
+            ensure(clauses.get(clause).is_none(), "DUPLICATE")?;
+            let with = self.take("with");
+            let mut names = vec![self.name()?];
+            while self.take(",") {
+                names.push(self.name()?)
+            }
+            clauses[clause] = json!({"with":with,"names":names});
+            self.span(&format!("{id}.{clause}"), start);
+        }
+        Ok(json!({"name":name,"version":version,"clauses":clauses,"limits":limits}))
+    }
     /// Parse a whole file. A broken declaration is reported and skipped, so one
     /// run can report a mistake in each.
     fn module(&mut self, module: &str) -> Result<V, Vec<Problem>> {
@@ -861,8 +902,12 @@ impl<'a> Parser<'a> {
                 self.want("for")?;
                 v["goal"] = json!(self.reference()?);
                 self.want("{")?;
-                self.want("graph")?;
-                v["graph"] = json!(self.reference()?)
+                if self.peek() == "use" {
+                    v["use"] = self.workflow(&id)?
+                } else {
+                    self.want("graph")?;
+                    v["graph"] = json!(self.reference()?)
+                }
             }
             "fact" => {
                 self.want("returns")?;

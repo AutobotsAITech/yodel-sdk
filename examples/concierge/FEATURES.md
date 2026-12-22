@@ -58,15 +58,21 @@ budget Household for p: Person { spend: $2500 per month }
 works out. Two processes could each see enough money and both spend it. The limit needs
 a reservation in the gateway, as claims have.
 
-### 4. Workflows as source
+### 4. Workflows as source (standard ones built)
 
-Generated graphs and their records are about 70% of each 17 to 20 KB `exports.json`,
-and nobody can review them. All four policies use the same graph. Let a module write
-the steps, and ship this one as a standard workflow:
+Generated graphs and their records were about 70% of each 17 to 22 KB `exports.json`,
+and nobody could review them. A policy now names a
+[standard workflow](../../LANGUAGE.md#standard-workflows) and what goes in it. The four
+policies compile to the graph they had before, and their exports are 3 to 7 KB.
 
 ```text
-strategy Steps for BuyThings { use LookAskAct { look Carts, Wallet  act PlaceOrder } }
+strategy Steps for BuyThings {
+    use LookAskAct version 1 { look Carts, Wallet  choose with Chooser  act PlaceOrder }
+}
 ```
+
+A workflow with other steps, such as accounting's, still needs a graph in JSON. Add a
+way to write steps in a module once a second one doesn't fit.
 
 ### 5. Plans with several writes (built)
 

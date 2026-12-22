@@ -84,7 +84,13 @@ plan WholeTrip for t: Request {
     undo within t.undoLimit
 }
 
-strategy Steps for BookTrip { graph Errands }
+strategy Steps for BookTrip {
+    use LookAskAct version 1 {
+        look Fares, Rooms, Profile, Wallet, Terms
+        choose with Chooser
+        act BookFlight, BookStay, CancelFlight, CancelStay
+    }
+}
 
 fact Fares for trip: EntityRef<Trip> returns Fare from Airline
 fact Rooms for trip: EntityRef<Trip> returns Room from Hotels

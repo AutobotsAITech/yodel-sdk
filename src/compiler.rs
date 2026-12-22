@@ -1599,7 +1599,7 @@ fn capability(id: &str, action: &V, manifest: &V) -> Result<(), String> {
 
 pub fn compile(r: &V) -> Res {
     match build(r, graph::validate) {
-        Ok(bundle) => Ok(bundle),
+        Ok((bundle, _)) => Ok(bundle),
         Err(problems) => Ok(diagnose::report(r, &problems.0)),
     }
 }
@@ -1612,7 +1612,7 @@ pub fn verify(r: &V) -> Res {
         })
     };
     match build(r, prepare) {
-        Ok(bundle) => explore::report(r, &bundle),
+        Ok((bundle, full)) => explore::report(r, full.as_ref().unwrap_or(&r["exports"]), &bundle),
         Err(problems) => Ok(diagnose::report(r, &problems.0)),
     }
 }
@@ -1636,23 +1636,27 @@ impl From<Problem> for Problems {
         Problems(vec![p])
     }
 }
+/// The compiled program and, if it uses a standard workflow, the exports with that
+/// workflow added.
 fn build(
     r: &V,
     check: impl Fn(&str, &mut V, &V, &V) -> Result<(), Problem>,
-) -> Result<V, Problems> {
+) -> Result<(V, Option<V>), Problems> {
     let module = s(&r["module"]);
-    let ex = &r["exports"];
-    let pkg = s(&ex["module"]);
+    let own = &r["exports"];
+    let pkg = s(&own["module"]);
     let lock = &r["lock"];
     ensure(
         !module.is_empty()
             && !pkg.is_empty()
-            && lock[pkg]["version"] == ex["version"]
-            && lock[pkg]["semanticDigest"] == digest(ex),
+            && lock[pkg]["version"] == own["version"]
+            && lock[pkg]["semanticDigest"] == digest(own),
         "LOCK_MISMATCH",
     )?;
     let mut ast = syntax::parse(module, s(&r["source"]), s(&r["file"])).map_err(Problems)?;
     ensure(ast["imports"] == json!([pkg]), &format!("IMPORT {pkg}"))?;
+    let full = workflow::install(&mut ast["decls"], own)?;
+    let ex = full.as_ref().unwrap_or(own);
     let written = ast["decls"].clone();
     defaults(&mut ast["decls"], ex, module)?;
     let mut decls = ast["decls"].clone();
@@ -1721,7 +1725,7 @@ fn build(
         let name = id.strip_prefix(&format!("{module}.")).ok_or("MODULE")?;
         if ["functions", "constants", "readActions", "issuers", "graphs"]
             .iter()
-            .any(|k| ex[*k].get(name).is_some())
+            .any(|k| own[*k].get(name).is_some())
         {
             return Err(Problem {
                 text: format!("SHADOW {name}"),
@@ -1816,7 +1820,18 @@ fn build(
         checks.push(json!({"rule":goal_id,"code":"GRAPH_ABSENT","result":"RUNTIME_CHECK","owner":"host","point":"run"}));
     }
     for (name, g) in graphs.as_object_mut().unwrap() {
-        check(name, g, ex, &decls)?
+        if own["graphs"].get(env.short(name)).is_some() {
+            check(name, g, ex, &decls)?;
+            continue;
+        }
+        // A standard workflow is named after its strategy, so errors can point there.
+        let id = env.local(env.short(name));
+        workflow::budget(g, &decls).map_err(|text| Problem {
+            text,
+            rule: format!("{id}.use"),
+            ..Default::default()
+        })?;
+        check(name, g, ex, &decls).map_err(|p| Problem { rule: id, ..p })?
     }
     let deps:Vec<_>=env.deps.into_iter().filter(|(_,ids)|!ids.is_empty()).map(|((source,mode),consumers)|json!({"source":source,"mode":mode,"consumers":consumers})).collect();
     ensure(depth(&decls) <= 100, "NESTING")?;
@@ -1828,7 +1843,7 @@ fn build(
     checks.append(&mut env.checks);
     checks.extend(lint::review(&written, &decls, ex, module)?);
     checks.extend(lint::unexplained(&ast["messages"], &decls));
-    let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});
+    let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(own)},"decls":decls,"graphs":graphs,"dependencies":deps});
     let mut bundle = json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks});
     if !obj(&env.fields).is_empty() {
         bundle["fields"] = env.fields;
@@ -1836,7 +1851,7 @@ fn build(
     if ast["messages"].is_object() {
         bundle["messages"] = ast["messages"].clone();
     }
-    Ok(bundle)
+    Ok((bundle, full))
 }
 
 /// Data-only predicates. Each operand is a typed path rooted at arg0, arg1, ...
