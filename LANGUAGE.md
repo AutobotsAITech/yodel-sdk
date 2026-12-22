@@ -330,12 +330,15 @@ same stops the change there, so steps after it are reused too. Reviews, lookups 
 writes always run.
 
 An approval is reused when the new proposal has the same `fingerprint`, which means
-the same terms. So a changed fact doesn't ask again by itself. The evaluator still
+the same terms. So a changed fact doesn't ask again by itself, and other terms always
+do. Pass the current one to `reuse`, or no approval is reused. The evaluator still
 refuses an approval that has expired, been used or been revoked.
 
 A `refresh` result has to carry `changed`, even if it is empty. If a fact behind the
-review changed, the transition check refuses the write. Once a request may have been
-sent, `plan` answers `RECONCILE` and redoes nothing.
+review changed, the transition check refuses the write. Any other step that sets or
+clears a fact or result behind the review undoes the review. Once a request may have
+been sent, or an earlier one turns out to exist, `plan` redoes nothing. It answers
+`RECONCILE` until the request is proven or closed, and `SETTLED` after that.
 
 `yodel.journal.explain(plan)` says what happened:
 

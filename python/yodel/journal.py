@@ -1,5 +1,6 @@
 """What a run worked out and from what, so a change redoes only what it has to."""
 
+from copy import deepcopy
 from collections.abc import Callable, Iterable
 from . import Data, call, digest
 
@@ -9,6 +10,7 @@ class Journal:
 
     `data` is plain JSON. Save it with the run and pass it back to resume. Results
     of another program or graph are dropped, because they may mean something else.
+    Values are copied in and out, so nobody can change one behind its digest.
     """
 
     def __init__(
@@ -42,7 +44,7 @@ class Journal:
         needs = self.graph["nodes"][node].get("requires", [])
         if lost := [f for f in needs if f not in self.fields]:
             raise ValueError(f"REQUIRES {node} {', '.join(lost)}")
-        return {f: self.fields[f]["value"] for f in needs}
+        return {f: deepcopy(self.fields[f]["value"]) for f in needs}
 
     def record(
         self,
@@ -71,7 +73,7 @@ class Journal:
             entry = dict(
                 node=node,
                 tag=tag,
-                value=patch[field],
+                value=deepcopy(patch[field]),
                 digest=digest(patch[field]),
                 inputs={} if fact else {f: self.fields[f]["digest"] for f in read},
             )
@@ -141,8 +143,9 @@ class Journal:
         """The tag and patch to commit again without running the node, if it can be.
 
         Only a step that works something out, or an approval of the same terms, can
-        be reused. Reviews, lookups and writes always run. The evaluator still has
-        to accept a kept approval, which may have expired or been used.
+        be reused. Reviews, lookups and writes always run. An approval needs the
+        `fingerprint` of the proposal as it is now. The evaluator still has to accept
+        it, because it may have expired or been used.
         """
         n = self.graph["nodes"][node]
         if n["role"] != "approval" and (n["role"] != "compute" or n["tools"]):
@@ -150,11 +153,16 @@ class Journal:
         kept = {f: e for f, e in self.fields.items() if e["node"] == node}
         if not kept:
             return None
+        if n["role"] == "approval" and (
+            fingerprint is None
+            or any(e["fingerprint"] != fingerprint for e in kept.values())
+        ):
+            return None
         results = self.plan(fingerprint=fingerprint)["results"]
         if any(results[f]["status"] != "VALID" for f in kept):
             return None
         tag = next(iter(kept.values()))["tag"]
-        return tag, {f: e["value"] for f, e in kept.items()}
+        return tag, {f: deepcopy(e["value"]) for f, e in kept.items()}
 
 
 def explain(plan: Data) -> str:
