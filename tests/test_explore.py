@@ -214,18 +214,18 @@ class Review(unittest.TestCase):
 
     def test_host_enforces_the_lower_of_the_two_step_limits(self):
         data = y.inputs("accounting.ap")
-        data["source"] = steps("accounting", 8)(data["source"])
+        data["source"] = steps("accounting", 7)(data["source"])
         g = template(y.call("compile", **data)["semantic"])
-        self.assertEqual(g["bounds"]["steps"], "8")
+        self.assertEqual(g["bounds"]["steps"], "7")
         # The path with no room left is refused by the graph a host runs.
-        report = judged("accounting.ap", source=steps("accounting", 7))
+        report = judged("accounting.ap", source=steps("accounting", 6))
         row = next(r for r in rows(report, "budget") if "CreateDraftBill" in r["claim"])
         self.assertEqual(row["verdict"], "RUNTIME_CHECK")
         path = [dict(tag=p.split(".")[1]) for p in row["example"]["path"]]
         self.assertEqual(len(path), 5)
         request = dict(path=path, patch=["packet", "index"])
         self.assertTrue(y.call("validatePath", graph=g, **request)["admitted"])
-        g["bounds"]["steps"] = "7"
+        g["bounds"]["steps"] = "6"
         with self.assertRaisesRegex(ValueError, "RECOVERY_RESERVE"):
             y.call("validatePath", graph=g, **request)
         # Dinner's graph has no limit of its own, so no host check is credited.
@@ -320,13 +320,13 @@ class Review(unittest.TestCase):
             data["lock"][ex["module"]]["semanticDigest"] = y.digest(ex)
             return data
 
-        with self.assertRaisesRegex(ValueError, "INFEASIBLE 7 steps"):
-            y.call("compile", **limit(7))
-        y.call("compile", **limit(8))
+        with self.assertRaisesRegex(ValueError, "INFEASIBLE 6 steps"):
+            y.call("compile", **limit(6))
+        y.call("compile", **limit(7))
         # The policy's limit counts the same way.
         data = y.inputs("accounting.ap")
-        data["source"] = steps("accounting", 7)(data["source"])
-        with self.assertRaisesRegex(ValueError, "INFEASIBLE 7 steps"):
+        data["source"] = steps("accounting", 6)(data["source"])
+        with self.assertRaisesRegex(ValueError, "INFEASIBLE 6 steps"):
             y.call("compile", **data)
 
 
@@ -407,9 +407,9 @@ class Exploration(unittest.TestCase):
             )
 
         # The same write with steps to spare goes through.
-        with self.assertRaisesRegex(ValueError, "RECOVERY_RESERVE draft needs 3"):
+        with self.assertRaisesRegex(ValueError, "RECOVERY_RESERVE draft needs 2"):
             commit(path)
-        g["bounds"]["steps"] = str(len(path) + 3)
+        g["bounds"]["steps"] = str(len(path) + 2)
         self.assertTrue(commit(path)["admitted"])
 
 
@@ -502,7 +502,7 @@ class Counterexamples(unittest.TestCase):
     def test_every_kind_of_counterexample_replays_as_open(self):
         for name, change, source in [
             ("accounting.ap", edge("draft", "uncertain", "stop"), str),
-            ("accounting.ap", edge("reconcile", "observed", "match"), str),
+            ("accounting.ap", edge("recover", "observed", "match"), str),
             ("accounting.ap", edge("review", "ready", "draft"), str),
             ("inquiry", edge("review", "verified", "review"), str),
             ("dinner", lambda g, ex: None, undated),

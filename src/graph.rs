@@ -125,7 +125,10 @@ pub struct State<'a> {
     due: bool,
     /// The last node looked the facts up again.
     fresh: bool,
+    /// A write was entered, so there can't be another.
     pub admitted: bool,
+    /// A request may have been sent, and nothing has proven or closed it.
+    pub outstanding: bool,
     existing: bool,
 }
 impl State<'_> {
@@ -243,9 +246,15 @@ impl<'a> Model<'a> {
                 },
             );
         }
+        let entry = s(&g["entry"]);
+        // No transition leads to the first node, so nothing would guard a write there.
+        ensure(
+            nodes.get(entry).is_none_or(|n| n.role != Role::Effect),
+            &format!("REVIEW_BYPASS {entry} is the entry"),
+        )?;
         let has = |r| nodes.values().any(|n: &Node| n.role == r);
         Ok(Model {
-            entry: s(&g["entry"]),
+            entry,
             bounds: &g["bounds"],
             waits: has(Role::Wait),
             refreshes: has(Role::Refresh),
@@ -335,9 +344,20 @@ impl<'a> Model<'a> {
                 guard(resolves, bypass)?;
                 next.existing = true
             }
-            Some(Means::Sent | Means::Unknown) => guard(resolves, bypass)?,
-            Some(Means::Proven) => guard(live, bypass)?,
+            Some(Means::Sent | Means::Unknown) => {
+                guard(resolves, bypass)?;
+                next.outstanding = true
+            }
+            Some(Means::Proven) => {
+                guard(live, bypass)?;
+                next.outstanding = false
+            }
+            Some(Means::Closed) => next.outstanding = false,
             _ => (),
+        }
+        // No node can discard what was reviewed and keep the review.
+        if !edge.invalidates.is_disjoint(&self.reviewed) {
+            (next.reviewed, next.due) = (false, false);
         }
         next.have.retain(|f| !edge.invalidates.contains(f));
         next.have.extend(&edge.provides);
@@ -346,6 +366,15 @@ impl<'a> Model<'a> {
                 let concluded =
                     edge.means == Some(Means::Proven) || edge.means == Some(Means::Closed) && live;
                 guard(concluded, bypass)?;
+            }
+            if to == "stop" && next.outstanding {
+                // A wait is shared with steps before the write. After it, the
+                // run has to wake and settle the request first.
+                return Err(if role == Role::Wait {
+                    Impossible(bypass())
+                } else {
+                    Violation(bypass())
+                });
             }
             return Ok(next);
         };
@@ -604,11 +633,12 @@ pub fn prepare(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
         !nodes.is_empty()
             && nodes.len() <= 128
             && nodes.contains_key(s(&g["entry"]))
-            && !nodes.keys().any(|k| k.contains('.'))
-            && !nodes.contains_key("stop")
-            && !nodes.contains_key("report"),
+            && !nodes.keys().any(|k| k.contains('.')),
         "GRAPH_ENTRY",
     )?;
+    for name in ["stop", "report", "reconcile"] {
+        ensure(!nodes.contains_key(name), &format!("NODE_RESERVED {name}"))?
+    }
     let allowed: BTreeSet<_> = obj(decls)
         .values()
         .flat_map(|v| arr(&v["allow"]))
@@ -732,6 +762,7 @@ pub fn path(request: &V) -> Res {
                 "STALE_WAKE",
             )?;
         }
+        let reviewed = st.reviewed;
         st = model.step(&st, tag)?;
         if model.role(st.node) == Some(Role::Effect)
             && let Some(limit) = model.bound("steps")
@@ -762,13 +793,21 @@ pub fn path(request: &V) -> Res {
             within(clarifications, "clarifications") && within(approvals, "approvals"),
             "PROMPT_LIMIT",
         )?;
-        if i + 1 == steps.len()
-            && let Some(field) = edge.provides.iter().find(|f| !patch.contains(*f))
-        {
+        if i + 1 < steps.len() {
+            continue;
+        }
+        if let Some(field) = edge.provides.iter().find(|f| !patch.contains(*f)) {
             return Err(format!("PROVIDES {at}.{tag} {field} was not set"));
+        }
+        // The compiler only sees declared changes, so no other may touch a review.
+        let mut undeclared = patch.intersection(&model.reviewed);
+        if (reviewed || st.reviewed)
+            && let Some(field) = undeclared.find(|f| !edge.provides.contains(*f))
+        {
+            return Err(format!("REVIEW_BYPASS {at}.{tag} sets reviewed {field}"));
         }
     }
     Ok(
-        json!({"node":st.node,"admitted":st.admitted,"reviewed":st.reviewed,"generation":generation}),
+        json!({"node":st.node,"admitted":st.admitted,"outstanding":st.outstanding,"reviewed":st.reviewed,"generation":generation}),
     )
 }

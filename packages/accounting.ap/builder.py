@@ -33,7 +33,7 @@ PATCHES = dict(
     draft="observation",
     file="observation",
     verify="proof",
-    reconcile="observation blocker",
+    recover="observation blocker",
     wait="event",
 )
 

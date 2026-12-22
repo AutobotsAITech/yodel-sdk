@@ -221,16 +221,26 @@ The compiler follows every path and refuses a graph in which one
 * writes without a review, without an approval that is due, or after what was
   reviewed has changed
 * writes without a `refresh` step directly before it, if the graph has one
-* ends or writes again when a request may have been sent
+* starts with a write
+* writes again when a request may have been sent
+* ends at `stop` while a request is outstanding
 * reaches a node before something has set what it `requires`
+
+A run ends at `stop`, `report` or `reconcile`, so no node can have those names. A
+request is outstanding from a `sent` or `unknown` result until a `proven` or
+`closed` one. Until then, a run can only end at `reconcile`, which hands the
+request over to be settled later. A `wait` can't end such a run either. It has to
+wake first.
 
 A role has to be true. A node is an `effect` exactly when one of its tools writes,
 and an agent can't approve, write or verify.
 
 `requires` and `provides` name `Optional` fields of the workflow state. A result
 that `provides` a field has to set it every time. `invalidates` clears fields, and
-a `restart` clears them all. Before it commits a result, the host calls the same
-check, so a step that sets too little is refused then too.
+a `restart` clears them all. Clearing a field that a `review` node requires voids
+the review, and so does setting it, except in a `refresh`. Before it commits a result, the host calls the same
+check, so a step that sets too little is refused then too. So is one that sets a
+reviewed field without listing it in `provides`.
 
 ### Verify a graph
 

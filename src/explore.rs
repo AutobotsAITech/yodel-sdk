@@ -20,8 +20,6 @@ struct Trace<'a> {
     granted: bool,
     /// The run asked or waited after its last lookup.
     aged: bool,
-    /// The outcome of its request is known.
-    settled: bool,
     restarts: u32,
 }
 struct Visit<'a> {
@@ -60,7 +58,6 @@ fn advance<'a>(m: &Model<'a>, t: &Trace<'a>, tag: &str) -> Result<Trace<'a>, Ref
         st,
         granted: !replaced && (t.granted || means == Some(Means::Granted)),
         aged: !restart && (pauses || t.aged && !node.looks),
-        settled: t.settled || matches!(means, Some(Means::Proven | Means::Closed)),
         restarts: t.restarts + u32::from(restart),
     })
 }
@@ -576,12 +573,11 @@ impl<'a> Report<'a, '_> {
     /// A run can be cancelled or blocked at any point after it sent something.
     fn interrupted(&mut self, w: &Write) {
         let claim = format!("Stopping after {} keeps its open request", short(w.id));
-        let sent = |t: &Trace| t.st.admitted && !t.settled;
         let visits = &self.map.visits;
-        // Show a run that stops by itself, if there is one.
+        // Show a run that hands the request over by itself, if there is one.
         let ended = (0..visits.len())
             .find(|i| {
-                visits[*i].at.st.node == "stop" && sent(&visits[*i].at) && {
+                self.map.ended(*i) && visits[*i].at.st.outstanding && {
                     let path = self.map.path(*i);
                     path.iter().any(|p| p.starts_with(&format!("{}.", w.node)))
                 }

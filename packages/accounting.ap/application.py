@@ -583,7 +583,7 @@ class Job:
 
     def prove(self, now: int) -> None:
         s = self.state
-        if s["node"] not in {"verify", "reconcile"}:
+        if s["node"] not in {"verify", "recover"}:
             return
         s["reads"] += 1
         s["steps"] += 1
@@ -596,7 +596,7 @@ class Job:
             else:
                 self.edge("blocked", "UNKNOWN")
             return
-        if s["node"] == "reconcile":
+        if s["node"] == "recover":
             self.edge("observed", patch=dict(observation=result["phase"]))
         packet = store.one(
             self.g.db,

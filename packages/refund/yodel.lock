@@ -1,8 +1,1 @@
-{
-  "refund.core": {
-    "version": "1.0",
-    "dependencies": {},
-    "semanticDigest": "3b59ae430db367385d4dd7ab836cab9a341b414428ea2def7db1134aa38ae493",
-    "rawDigest": "8bb940909076af1ca912bc58160811753de06ae7b98b59f8944693945d9618dc"
-  }
-}
+{"refund.core":{"dependencies":{},"rawDigest":"d5b78ecd9c154ba2217e5bc19d9e465b4935a5ae0a2d7be3ba86d1349d6340c4","semanticDigest":"6296c33a9effd4bd017f6fcb74b78d3a8fe0892fa22e1eb13d530aa4f505d2b3","version":"1.0"}}
