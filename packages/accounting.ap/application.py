@@ -3,6 +3,7 @@
 from __future__ import annotations
 from dataclasses import replace
 from functools import lru_cache
+from typing import Any
 from psycopg.types.json import Jsonb
 import yodel as y
 from yodel.snapshot import trusted_parameters
@@ -74,6 +75,8 @@ class Job:
         self.revision = bundle()[0]["semanticDigest"]
         self.restart()
         self.note = ""
+        # The last model reply that passed its checks.
+        self.artifact: Any = None
         self.state: y.Data = dict(
             node="load",
             path=[],
@@ -137,14 +140,25 @@ class Job:
     def close(self) -> None:
         self.g.close()
 
-    def edge(self, tag: str, status: str = "PENDING", **wake: int) -> None:
+    def edge(
+        self,
+        tag: str,
+        status: str = "PENDING",
+        patch: y.Data | None = None,
+        **wake: int,
+    ) -> None:
+        """Commit one result. `patch` holds the state this result establishes."""
         s = self.state
         node = s["node"]
         target = self.graph["nodes"][node]["edges"][tag]
         step = dict(tag=tag, **wake)
-        if node == "wait" or target in {"draft", "file", "report"}:
-            result = y.call("validatePath", graph=self.graph, path=s["path"] + [step])
-            require(result["node"] == target, "HANDOFF")
+        result = y.call(
+            "validatePath",
+            graph=self.graph,
+            path=s["path"] + [step],
+            patch=sorted(k for k, v in (patch or {}).items() if v is not None),
+        )
+        require(result["node"] == target, "HANDOFF")
         require(len(s["path"]) < int(self.graph["bounds"]["steps"]), "STEP_LIMIT")
         if target == "wait":
             s["generation"] += 1
@@ -238,6 +252,7 @@ class Job:
             if str(e) != "MODEL_BUDGET":
                 raise
             return "BLOCKED"
+        self.artifact = result.get("artifact")
         s = self.state
         s["turns"] += 1
         s["steps"] += 1
@@ -291,7 +306,7 @@ class Job:
                     self.edge("invalid", "INVALID")
                     return
                 s.update(reason=reason, prior=self.existing(index))
-                self.edge("ok")
+                self.edge("ok", patch=dict(packet=packet, index=index))
         if s["node"] == "extract":
             result = self.turn("extract")
             if result == "Clarify":
@@ -301,7 +316,7 @@ class Job:
                     "invalid" if result == "INVALID" else "blocked", result.upper()
                 )
             else:
-                self.edge("extracted")
+                self.edge("extracted", patch=dict(extraction=self.artifact))
         if s["node"] == "clarify":
             if s["clarifications"]:
                 self.edge("blocked", "BLOCKED")
@@ -316,13 +331,16 @@ class Job:
             elif seen != "VACANT":
                 self.edge("conflict" if seen == "CONFLICT" else "blocked", seen)
             else:
-                self.edge("vacantMatch" if s["reason"] == "MATCH" else "mismatch")
+                self.edge(
+                    "vacantMatch" if s["reason"] == "MATCH" else "mismatch",
+                    patch=dict(disposition=self.candidate),
+                )
         if s["node"] == "verify" and s.get("prior") == "EXISTING":
             s["reads"] += 1
             s["steps"] += 1
             status = self.existing(self.index())
             if status == "EXISTING":
-                self.edge("proven", status)
+                self.edge("proven", status, dict(proof=self.guard))
             else:
                 self.edge("conflict" if status == "CONFLICT" else "blocked", status)
             return
@@ -333,10 +351,10 @@ class Job:
                     "invalid" if result == "INVALID" else "blocked", result.upper()
                 )
                 return
-            self.edge("supported")
+            self.edge("supported", patch=dict(investigation=self.artifact))
         if s["node"] == "approve":
             if "approvedAt" in s:
-                self.edge("approved")
+                self.edge("approved", patch=dict(approval=s["approvedAt"]))
             elif s.get("declined"):
                 self.edge("declined", "DECLINED")
             else:
@@ -369,11 +387,11 @@ class Job:
             versions=self.p["versions"],
         )
         if result["roles"]:
-            self.edge("high")
+            self.edge("high", patch=dict(review=s["review"]))
             s["prompts"] += 1
             self.edge("pending", "APPROVAL_REQUIRED")
         else:
-            self.edge("ready")
+            self.edge("ready", patch=dict(review=s["review"]))
 
     def answer(self, token: y.Data, generation: int, now: int) -> None:
         actor = authenticate(self.dep.issuer, token, self.dep.tenant, "submit", now)
@@ -444,7 +462,7 @@ class Job:
         s["approvedAt"] = now
         s["sequence"] = result["sequence"]
         self.edge("decision", generation=generation)
-        self.edge("approved")
+        self.edge("approved", patch=dict(approval=now))
 
     def refresh(self, now: int = 2) -> None:
         s = self.state
@@ -503,7 +521,10 @@ class Job:
             return
         s.update(packetAt=packet["observed"], indexAt=packet["indexObserved"])
         s["holds"] = 1
-        self.edge("draft" if self.candidate["kind"] == "DRAFT" else "exception")
+        self.edge(
+            "draft" if self.candidate["kind"] == "DRAFT" else "exception",
+            patch=dict(packet=packet, index=index),
+        )
 
     def send(self, now: int = 3) -> None:
         s = self.state
@@ -529,7 +550,10 @@ class Job:
         elif result["phase"] == "VIOLATION":
             self.edge("blocked", "CONFLICT")
         else:
-            self.edge("uncertain" if result["phase"] == "OUTCOME_UNKNOWN" else "ack")
+            self.edge(
+                "uncertain" if result["phase"] == "OUTCOME_UNKNOWN" else "ack",
+                patch=dict(observation=result["phase"]),
+            )
 
     def cancel(self, token: y.Data, now: int) -> None:
         actor = authenticate(self.dep.issuer, token, self.dep.tenant, "terminate", now)
@@ -559,7 +583,7 @@ class Job:
 
     def prove(self, now: int) -> None:
         s = self.state
-        if s["node"] not in {"verify", "reconcile"}:
+        if s["node"] not in {"verify", "recover"}:
             return
         s["reads"] += 1
         s["steps"] += 1
@@ -572,8 +596,8 @@ class Job:
             else:
                 self.edge("blocked", "UNKNOWN")
             return
-        if s["node"] == "reconcile":
-            self.edge("observed")
+        if s["node"] == "recover":
+            self.edge("observed", patch=dict(observation=result["phase"]))
         packet = store.one(
             self.g.db,
             "SELECT proof FROM evidence JOIN receipts USING(tenant,operation) WHERE operation=%s AND event=outcome->>'evidence'",
@@ -615,7 +639,11 @@ class Job:
             receipt=y.digest(receipt),
             observed=p["kind"] + "_VERIFIED",
         )
-        self.edge("proven", "CANCELLED" if s.get("cancelled") else s["observed"])
+        self.edge(
+            "proven",
+            "CANCELLED" if s.get("cancelled") else s["observed"],
+            dict(proof=s["receipt"]),
+        )
 
     def correct(self, observation: y.Data, now: int) -> None:
         """Retain the verified receipt while recording later contradictory evidence."""

@@ -93,11 +93,11 @@
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "3f5e15c3c3581da386b27ceb239bd2def2793bc9a5e46b63d1e6ffaf1368e311"
+    "f79bab9f80e0993f62b1d2748ff30a3678caebe6679e97ba293a36a311126938"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
-    "8e991b76917ae172411ca1681050ce161317dbe88337288be904e47ae51fcb79"
+    "fb70eac0410782aabbd373fe8dc95bc65fb4f875ea8708143f64e6b8a0659f33"
   ],
   "python/yodel/snapshot.py": [
     "3d678de372dd829957e493ebf8d8e39b7aa80587d2fa77f5c7cebaf2bebdd913",
@@ -113,7 +113,7 @@
   ],
   "schemas/ir-2.0.json": [
     null,
-    "71ac48ff2ea2b068e69f9e6465d2d1eb005e795842f64861e287dd88049cabd6"
+    "d87330b80dabf73c4925859e776b43187a1bdfad36736c4ee36a62657f689123"
   ],
   "src/arithmetic.rs": [
     null,
@@ -121,7 +121,7 @@
   ],
   "src/compiler.rs": [
     "e2bdf25a403bbf5d32edcbd2c976ea690ae68772b75a26b24a518f444381ea76",
-    "91c0081ce5cb008fe5302044e519f92cd6fe7b22b05ca1ed3cca84445b3048c0"
+    "3b68450a2be5eecece739ba1df2797d556554b5410c366fb11588531f086d37e"
   ],
   "src/decision.rs": [
     null,
@@ -129,11 +129,15 @@
   ],
   "src/diagnose.rs": [
     null,
-    "a4855f4d02c4eaac2009c3e1b63f91d09a7ff58faca0f67eb8f7e918f633ec90"
+    "cdc9e80e01ded432196209294cb32b2e9720742d00c323b063485239c6e31b1d"
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
-    "1f0386cc8b740ae38ef4021c909e2a4c1ec1031f7e4cbc15c663416d9ab92630"
+    "af52dddaca764535a4d18839968c0a50e020bfce8b01c5726143de9154a27fa8"
+  ],
+  "src/graph.rs": [
+    "22512ac657b6f215d2aede3440559c84810de3a843ad38edbd7340f8aa64def3",
+    "072b7ac42f938c43521aa91ef1ebc5ea941618533d2880bd3baf53929aa89fdf"
   ],
   "src/lint.rs": [
     null,

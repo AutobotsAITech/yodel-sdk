@@ -1,17 +1,539 @@
+//! Workflow graphs.
+//!
+//! A node's `role` and the meaning of its results decide what is checked. Node
+//! names and result tags are free text. `Model::step` holds the only definition of
+//! a legal transition. The compiler explores with it and the host calls it, through
+//! `path`, before committing.
 use crate::*;
 use std::collections::VecDeque;
 
-#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
-struct State {
-    node: String,
-    reviewed: bool,
-    approved: bool,
-    admitted: bool,
-    prompts: u32,
-    reads: u32,
-    steps: u32,
-    replans: u32,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Role {
+    Compute,
+    Review,
+    Approval,
+    Refresh,
+    Effect,
+    Verification,
+    Reconciliation,
+    Clarification,
+    Wait,
 }
+impl Role {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "compute" => Role::Compute,
+            "review" => Role::Review,
+            "approval" => Role::Approval,
+            "refresh" => Role::Refresh,
+            "effect" => Role::Effect,
+            "verification" => Role::Verification,
+            "reconciliation" => Role::Reconciliation,
+            "clarification" => Role::Clarification,
+            "wait" => Role::Wait,
+            _ => return None,
+        })
+    }
+    /// What a result of this kind of node may mean.
+    fn allows(self, m: Means) -> bool {
+        use Means::*;
+        match self {
+            Role::Compute | Role::Refresh => matches!(m, Existing | Restart),
+            Role::Review => matches!(m, Cleared | Due | Restart),
+            Role::Approval => matches!(m, Granted | Restart),
+            Role::Effect => matches!(m, Sent | Unknown | Closed),
+            Role::Verification => matches!(m, Proven | Closed),
+            Role::Reconciliation => m == Closed,
+            Role::Clarification => m == Restart,
+            Role::Wait => matches!(m, Wake | Probe | Restart),
+        }
+    }
+    /// Work that is still allowed once a request may have been sent.
+    fn settles(self) -> bool {
+        matches!(self, Role::Wait | Role::Verification | Role::Reconciliation)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Means {
+    /// Reviewed, and no approval is needed.
+    Cleared,
+    /// Reviewed, and an approval is needed.
+    Due,
+    Granted,
+    /// The request was sent.
+    Sent,
+    /// The request may have been sent.
+    Unknown,
+    /// No request is outstanding.
+    Closed,
+    Proven,
+    /// An earlier request already had this effect.
+    Existing,
+    /// Discard the state and begin again at the entry.
+    Restart,
+    /// Resume the node that was waiting.
+    Wake,
+    /// Resume it with a newer observation.
+    Probe,
+}
+impl Means {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "cleared" => Means::Cleared,
+            "due" => Means::Due,
+            "granted" => Means::Granted,
+            "sent" => Means::Sent,
+            "unknown" => Means::Unknown,
+            "closed" => Means::Closed,
+            "proven" => Means::Proven,
+            "existing" => Means::Existing,
+            "restart" => Means::Restart,
+            "wake" => Means::Wake,
+            "probe" => Means::Probe,
+            _ => return None,
+        })
+    }
+}
+
+struct Edge<'a> {
+    to: &'a str,
+    means: Option<Means>,
+    provides: BTreeSet<&'a str>,
+    invalidates: BTreeSet<&'a str>,
+}
+struct Node<'a> {
+    role: Role,
+    requires: BTreeSet<&'a str>,
+    edges: BTreeMap<&'a str, Edge<'a>>,
+}
+
+/// What earlier transitions established. Counters are kept elsewhere, so a
+/// graph has finitely many states.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct State<'a> {
+    node: &'a str,
+    /// The node a wait resumes.
+    origin: &'a str,
+    have: BTreeSet<&'a str>,
+    reviewed: bool,
+    /// An approval is needed and hasn't been granted.
+    due: bool,
+    /// The last node looked the facts up again.
+    fresh: bool,
+    /// A write was entered, so there can't be another.
+    admitted: bool,
+    /// A request may have been sent, and nothing has proven or closed it.
+    outstanding: bool,
+    existing: bool,
+}
+impl State<'_> {
+    /// Reviewed, with no approval outstanding and no earlier effect.
+    fn ready(&self) -> bool {
+        self.reviewed && !self.due && !self.existing
+    }
+}
+
+enum Refusal {
+    /// This event can't happen here, so exploration skips it. A host refuses it.
+    Impossible(String),
+    /// The graph allows something it must not.
+    Violation(String),
+}
+use Refusal::{Impossible, Violation};
+impl From<Refusal> for String {
+    fn from(r: Refusal) -> String {
+        match r {
+            Impossible(text) | Violation(text) => text,
+        }
+    }
+}
+fn guard(test: bool, text: impl FnOnce() -> String) -> Result<(), Refusal> {
+    if test { Ok(()) } else { Err(Violation(text())) }
+}
+
+struct Model<'a> {
+    entry: &'a str,
+    nodes: BTreeMap<&'a str, Node<'a>>,
+    bounds: &'a V,
+    waits: bool,
+    refreshes: bool,
+    /// The fields a review relies on.
+    reviewed: BTreeSet<&'a str>,
+}
+fn names(v: &V) -> Result<BTreeSet<&str>, String> {
+    if v.is_null() {
+        return Ok(BTreeSet::new());
+    }
+    let list = v.as_array().ok_or("NODE_FIELDS")?;
+    let set: BTreeSet<_> = list.iter().map(s).collect();
+    ensure(
+        set.len() == list.len() && !set.contains(""),
+        "NODE_FIELDS duplicate or empty name",
+    )?;
+    Ok(set)
+}
+fn only_keys(v: &V, known: &[&str]) -> bool {
+    v.is_object() && obj(v).keys().all(|k| known.contains(&k.as_str()))
+}
+impl<'a> Model<'a> {
+    fn new(g: &'a V) -> Result<Self, String> {
+        let mut nodes = BTreeMap::new();
+        for (name, n) in obj(&g["nodes"]) {
+            ensure(
+                n.get("role").is_some(),
+                &format!("ROLE_MISSING {name} has no role"),
+            )?;
+            let role = Role::parse(s(&n["role"]))
+                .ok_or_else(|| format!("ROLE {name} can't be {}", n["role"]))?;
+            let results = obj(&n["results"]);
+            let mut edges = BTreeMap::new();
+            for (tag, to) in obj(&n["edges"]) {
+                let r = results.get(tag).unwrap_or(&V::Null);
+                ensure(
+                    r.is_null() || only_keys(r, &["means", "provides", "invalidates"]),
+                    &format!("RESULT {name}.{tag}"),
+                )?;
+                let means = match r.get("means") {
+                    None => None,
+                    Some(m) => Some(Means::parse(s(m)).filter(|m| role.allows(*m)).ok_or_else(
+                        || {
+                            format!(
+                                "MEANS {name}.{tag} can't be {m} in a {} node",
+                                s(&n["role"])
+                            )
+                        },
+                    )?),
+                };
+                edges.insert(
+                    tag.as_str(),
+                    Edge {
+                        to: s(to),
+                        means,
+                        provides: names(&r["provides"])?,
+                        invalidates: names(&r["invalidates"])?,
+                    },
+                );
+            }
+            for tag in results.keys() {
+                ensure(
+                    edges.contains_key(tag.as_str()),
+                    &format!("RESULT {name}.{tag} has no edge"),
+                )?
+            }
+            let requires = names(&n["requires"])?;
+            nodes.insert(
+                name.as_str(),
+                Node {
+                    role,
+                    requires,
+                    edges,
+                },
+            );
+        }
+        let entry = s(&g["entry"]);
+        // No transition leads to the first node, so nothing would guard a write there.
+        ensure(
+            nodes.get(entry).is_none_or(|n| n.role != Role::Effect),
+            &format!("REVIEW_BYPASS {entry} is the entry"),
+        )?;
+        let has = |r| nodes.values().any(|n: &Node| n.role == r);
+        Ok(Model {
+            entry,
+            bounds: &g["bounds"],
+            waits: has(Role::Wait),
+            refreshes: has(Role::Refresh),
+            reviewed: nodes
+                .values()
+                .filter(|n| n.role == Role::Review)
+                .flat_map(|n| n.requires.iter().copied())
+                .collect(),
+            nodes,
+        })
+    }
+    fn bound(&self, key: &str) -> Option<u32> {
+        let b = &self.bounds[key];
+        b.as_u64()
+            .and_then(|n| n.try_into().ok())
+            .or_else(|| s(b).parse().ok())
+    }
+    fn restarts(&self) -> u32 {
+        self.bound("replans")
+            .or(self.bound("reviewToSearch"))
+            .unwrap_or(0)
+    }
+    fn start(&self) -> State<'a> {
+        State {
+            node: self.entry,
+            ..Default::default()
+        }
+    }
+    fn role(&self, name: &str) -> Option<Role> {
+        self.nodes.get(name).map(|n| n.role)
+    }
+
+    /// The state after one result, or why it is refused.
+    fn step(&self, st: &State<'a>, tag: &str) -> Result<State<'a>, Refusal> {
+        let edge = self
+            .nodes
+            .get(st.node)
+            .and_then(|n| n.edges.get(tag).map(|e| (n.role, e)));
+        let Some((role, edge)) = edge else {
+            return Err(Violation("EDGE".into()));
+        };
+        let (at, to) = (st.node, edge.to);
+        let live = st.admitted || st.existing;
+        let origin = || Impossible(format!("WAIT_ORIGIN {at}.{tag}"));
+        if role == Role::Wait {
+            match edge.means {
+                Some(Means::Wake | Means::Probe) if to != st.origin => return Err(origin()),
+                Some(Means::Restart) if st.admitted || to != self.entry => return Err(origin()),
+                None if self.nodes.contains_key(to) => return Err(origin()),
+                _ => (),
+            }
+        }
+        let mut next = State {
+            node: to,
+            origin: "",
+            fresh: role == Role::Refresh,
+            ..st.clone()
+        };
+        if edge.means == Some(Means::Restart) {
+            guard(to == self.entry, || format!("UNBOUNDED_RETURN {at}.{tag}"))?;
+            guard(!st.admitted, || format!("SECOND_ADMISSION {at}.{tag}"))?;
+            next = self.start();
+        } else {
+            guard(to != self.entry || role == Role::Wait, || {
+                format!("UNBOUNDED_RETURN {at}.{tag}")
+            })?;
+        }
+        // New values for what was reviewed need a new review. A refresh only
+        // looks the same facts up again.
+        if role != Role::Refresh && !edge.provides.is_disjoint(&self.reviewed) {
+            (next.reviewed, next.due) = (false, false);
+        }
+        let bypass = || format!("VERIFY_BYPASS {at}.{tag}");
+        let resolves = self.role(to).map_or(to == "reconcile", |r| {
+            matches!(r, Role::Verification | Role::Reconciliation)
+        });
+        match edge.means {
+            Some(Means::Cleared) => (next.reviewed, next.due) = (true, false),
+            Some(Means::Due) => (next.reviewed, next.due) = (true, true),
+            Some(Means::Granted) => {
+                guard(st.reviewed && st.due, || {
+                    format!("REVIEW_BYPASS {at}.{tag}")
+                })?;
+                next.due = false
+            }
+            Some(Means::Existing) => {
+                guard(resolves, bypass)?;
+                next.existing = true
+            }
+            Some(Means::Sent | Means::Unknown) => {
+                guard(resolves, bypass)?;
+                next.outstanding = true
+            }
+            Some(Means::Proven) => {
+                guard(live, bypass)?;
+                next.outstanding = false
+            }
+            Some(Means::Closed) => next.outstanding = false,
+            _ => (),
+        }
+        // No node can discard what was reviewed and keep the review.
+        if !edge.invalidates.is_disjoint(&self.reviewed) {
+            (next.reviewed, next.due) = (false, false);
+        }
+        next.have.retain(|f| !edge.invalidates.contains(f));
+        next.have.extend(&edge.provides);
+        let Some(target) = self.nodes.get(to) else {
+            if to == "report" {
+                let concluded =
+                    edge.means == Some(Means::Proven) || edge.means == Some(Means::Closed) && live;
+                guard(concluded, bypass)?;
+            }
+            if to == "stop" && next.outstanding {
+                // A wait is shared with steps before the write. After it, the
+                // run has to wake and settle the request first.
+                return Err(if role == Role::Wait {
+                    Impossible(bypass())
+                } else {
+                    Violation(bypass())
+                });
+            }
+            return Ok(next);
+        };
+        guard(!st.admitted || target.role.settles(), || {
+            format!("SECOND_ADMISSION {to} after {at}.{tag}")
+        })?;
+        if target.role == Role::Effect {
+            guard(next.ready(), || format!("REVIEW_BYPASS {to}"))?;
+            guard(next.fresh || !self.refreshes, || {
+                format!("REFRESH_BYPASS {to} after {at}.{tag}")
+            })?;
+            next.admitted = true;
+        }
+        if target.role == Role::Wait {
+            next.origin = at;
+        }
+        if let Some(field) = target.requires.iter().find(|f| !next.have.contains(*f)) {
+            return Err(Violation(format!("REQUIRES {to} {field} after {at}.{tag}")));
+        }
+        Ok(next)
+    }
+
+    /// Checks that don't depend on how a node was reached.
+    fn check(&self, name: &str, writes: bool, n: &V, state: &V) -> Result<(), String> {
+        let node = &self.nodes[name];
+        let has = |m| node.edges.values().any(|e| e.means == Some(m));
+        ensure(
+            writes == (node.role == Role::Effect),
+            &format!(
+                "ROLE {name} {}",
+                if writes {
+                    "writes, so its role is effect"
+                } else {
+                    "is an effect without a tool that writes"
+                }
+            ),
+        )?;
+        // A model can propose. It can't grant, send or prove.
+        ensure(
+            n["agent"].is_null()
+                || matches!(
+                    node.role,
+                    Role::Compute | Role::Review | Role::Reconciliation | Role::Clarification
+                ),
+            &format!("ROLE {name} can't be run by an agent"),
+        )?;
+        let (complete, missing) = match node.role {
+            Role::Review => (has(Means::Cleared) || has(Means::Due), "cleared or due"),
+            Role::Approval => (has(Means::Granted), "granted"),
+            Role::Effect => (
+                has(Means::Sent)
+                    && has(Means::Unknown)
+                    && node.edges.values().all(|e| e.means.is_some()),
+                "sent, unknown or closed on every result",
+            ),
+            Role::Verification => (has(Means::Proven), "proven"),
+            Role::Refresh => (!arr(&n["tools"]).is_empty(), "a tool that reads"),
+            Role::Wait => (arr(&n["tools"]).is_empty(), "no tools"),
+            _ => (true, ""),
+        };
+        ensure(complete, &format!("ROLE {name} needs {missing}"))?;
+        let optional = |f: &str| state.get(f).is_some_and(|t| s(t).starts_with("Optional<"));
+        for f in &node.requires {
+            ensure(
+                optional(f) && name != self.entry,
+                &format!("REQUIRES {name} {f} must be optional state set by an earlier node"),
+            )?
+        }
+        for (tag, e) in &node.edges {
+            if let Some(f) = e.invalidates.iter().find(|f| !optional(f)) {
+                return Err(format!("INVALIDATES {name}.{tag} {f} isn't optional state"));
+            }
+            ensure(
+                self.nodes.contains_key(e.to)
+                    || matches!(e.to, "stop" | "report" | "reconcile")
+                    || e.to == "wait" && !self.waits,
+                &format!("EDGE {name}.{tag} to {}", e.to),
+            )?;
+            ensure(
+                e.means != Some(Means::Restart) || self.restarts() > 0,
+                &format!("UNBOUNDED_RETURN {name}.{tag}"),
+            )?;
+            // Every wait has a way back, and no wake leads anywhere else.
+            let waits = |n: &str| {
+                self.nodes.get(n).is_some_and(|n| {
+                    n.edges
+                        .values()
+                        .any(|e| self.role(e.to) == Some(Role::Wait))
+                })
+            };
+            let sound = match e.means {
+                _ if self.role(e.to) == Some(Role::Wait) => self.nodes[e.to]
+                    .edges
+                    .values()
+                    .any(|w| matches!(w.means, Some(Means::Wake | Means::Probe)) && w.to == name),
+                Some(Means::Wake | Means::Probe) => waits(e.to),
+                Some(Means::Restart) => node.role != Role::Wait || e.to == self.entry,
+                _ => node.role != Role::Wait || !self.nodes.contains_key(e.to),
+            };
+            ensure(sound, &format!("WAIT_ORIGIN {name}.{tag}"))?;
+        }
+        Ok(())
+    }
+
+    /// Visit every reachable state and refuse the first unsafe transition.
+    fn explore(&self) -> Result<(), String> {
+        // With a step limit, loops end by themselves. Without one, only a
+        // restart may return to a node, so the depth is part of the key.
+        let looped = self.bound("steps").is_some();
+        let mut queue = VecDeque::from([(self.start(), 0u32, 0u32)]);
+        let mut seen = BTreeSet::new();
+        while let Some((st, depth, restarts)) = queue.pop_front() {
+            let key = if looped { (0, 0) } else { (depth, restarts) };
+            if !self.nodes.contains_key(st.node) || !seen.insert((st.clone(), key)) {
+                continue;
+            }
+            ensure(seen.len() < 8192 && depth <= 128, "GRAPH_EXPANSION")?;
+            for (tag, e) in &self.nodes[st.node].edges {
+                let again = e.means == Some(Means::Restart);
+                match self.step(&st, tag) {
+                    Ok(_) if again && restarts >= self.restarts() => (),
+                    Ok(next) => queue.push_back((next, depth + 1, restarts + u32::from(again))),
+                    Err(Impossible(_)) => (),
+                    Err(Violation(text)) => return Err(text),
+                }
+            }
+        }
+        for name in self.nodes.keys() {
+            ensure(
+                seen.iter().any(|(st, _)| st.node == *name),
+                &format!("UNREACHABLE {name}"),
+            )?
+        }
+        Ok(())
+    }
+
+    /// Can a write be proven within these limits?
+    fn reaches(&self, costs: &BTreeMap<&str, Cost>, prompts: u32, reads: u32, steps: u32) -> bool {
+        let mut queue = VecDeque::from([(self.start(), 0u32, 0u32, 0u32)]);
+        let mut seen = BTreeSet::new();
+        while let Some((st, p, r, depth)) = queue.pop_front() {
+            if depth >= steps || !seen.insert((st.clone(), p, r)) {
+                continue;
+            }
+            let node = &self.nodes[st.node];
+            let cost = &costs[st.node];
+            let asks = matches!(node.role, Role::Approval | Role::Clarification);
+            for (tag, e) in &node.edges {
+                let Ok(next) = self.step(&st, tag) else {
+                    continue;
+                };
+                // An explicit wait is where the person is asked.
+                let asked = !(self.waits && asks) || self.role(e.to) == Some(Role::Wait);
+                let p = p.saturating_add(if asked { cost.prompts } else { 0 });
+                let r = r + u32::from(cost.reads && reads < u32::MAX);
+                if p > prompts || r > reads || e.means == Some(Means::Restart) {
+                    continue;
+                }
+                if e.means == Some(Means::Proven) && st.admitted && e.to == "report" {
+                    return true;
+                }
+                if self.nodes.contains_key(e.to) {
+                    queue.push_back((next, p, r, depth + 1))
+                }
+            }
+        }
+        false
+    }
+}
+struct Cost {
+    prompts: u32,
+    reads: bool,
+}
+
 fn cap(decls: &V, key: &str) -> u32 {
     obj(decls)
         .values()
@@ -19,10 +541,16 @@ fn cap(decls: &V, key: &str) -> u32 {
         .min()
         .unwrap_or(64)
 }
+
 pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
     ensure(obj(g).len() == 3, "GRAPH_FIELDS")?;
-    for node in g["nodes"].as_object_mut().ok_or("NODES")?.values_mut() {
-        ensure(obj(node).len() == 6, "NODE_FIELDS")?;
+    let fields = ["harness", "agent", "tools", "input", "output", "edges"];
+    let known = [&fields[..], &["role", "requires", "results"]].concat();
+    for (name, node) in g["nodes"].as_object_mut().ok_or("NODES")? {
+        ensure(
+            only_keys(node, &known) && fields.iter().all(|f| node.get(f).is_some()),
+            &format!("NODE_FIELDS {name}"),
+        )?;
         let tools = node["tools"].as_array_mut().ok_or("TOOLS")?;
         tools.sort_by_cached_key(|x| x.to_string());
         ensure(!tools.windows(2).any(|w| w[0] == w[1]), "DUPLICATE")?;
@@ -32,11 +560,16 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
         !nodes.is_empty() && nodes.len() <= 128 && nodes.contains_key(s(&g["entry"])),
         "GRAPH_ENTRY",
     )?;
+    for name in ["stop", "report", "reconcile"] {
+        ensure(!nodes.contains_key(name), &format!("NODE_RESERVED {name}"))?
+    }
     let allowed: BTreeSet<_> = obj(decls)
         .values()
         .flat_map(|v| arr(&v["allow"]))
         .map(|a| s(&a["action"]).rsplit('.').next().unwrap())
         .collect();
+    let model = Model::new(g)?;
+    let mut costs = BTreeMap::new();
     for (name, n) in nodes {
         let h = &ex["harnesses"][s(&n["harness"])];
         let output = &ex["records"][s(&n["output"])];
@@ -80,347 +613,130 @@ pub fn validate(g: &mut V, ex: &V, decls: &V) -> Result<(), String> {
                 }),
             "PATCH_RIGHTS",
         )?;
-        for dest in edges.values() {
-            ensure(
-                nodes.contains_key(s(dest))
-                    || matches!(s(dest), "wait" | "stop" | "report" | "reconcile"),
-                "EDGE",
-            )?
-        }
-    }
-    if nodes.contains_key("wait") {
-        return bounded(g, decls);
-    }
-    let mut queue = VecDeque::from([State {
-        node: s(&g["entry"]).into(),
-        ..Default::default()
-    }]);
-    let mut seen = BTreeSet::new();
-    let mut min = u32::MAX;
-    let mut feasible = false;
-    let loops = s(&g["bounds"]["reviewToSearch"])
-        .parse::<u32>()
-        .unwrap_or(0);
-    ensure(
-        loops <= 32 && g["bounds"]["deadlineSource"] == "objective",
-        "GRAPH_BOUND",
-    )?;
-    while let Some(st) = queue.pop_front() {
-        if !seen.insert(st.clone()) {
-            continue;
-        }
-        ensure(seen.len() < 8192 && st.steps <= 128, "GRAPH_EXPANSION")?;
-        let n = &nodes[&st.node];
-        let h = &ex["harnesses"][s(&n["harness"])];
-        let writes = arr(&n["tools"]).iter().any(|a| {
-            obj(decls).iter().any(|(id, v)| {
-                id.ends_with(&format!(".{}", s(a)))
-                    && arr(&v["effect"]).iter().any(|x| x == "write")
-            })
-        });
-        if writes {
-            ensure(
-                st.reviewed && st.approved && !st.admitted,
-                &format!("REVIEW_BYPASS {}", st.node),
-            )?
-        }
-        for (tag, to) in obj(&n["edges"]) {
-            let dest = s(to);
-            let mut next = st.clone();
-            next.steps += 1;
-            next.prompts = next
-                .prompts
-                .checked_add(
-                    s(&h["prompts"])
-                        .parse::<u32>()
-                        .unwrap_or(u32::from(matches!(
-                            st.node.as_str(),
-                            "approval" | "clarify"
-                        ))),
-                )
-                .ok_or("PROMPT_LIMIT")?;
-            next.reads += u32::from(
-                arr(&n["tools"])
-                    .iter()
-                    .any(|x| ex["readActions"][s(x)].is_object()),
-            );
-            if st.node == "review" && tag == "verified" {
-                next.reviewed = true
-            }
-            if st.node == "approval" && tag == "approved" {
-                ensure(st.reviewed, "REVIEW_BYPASS")?;
-                next.approved = true
-            }
-            if writes && matches!(tag.as_str(), "sent" | "uncertain" | "ack") {
-                ensure(dest == "verify" || dest == "reconcile", "VERIFY_BYPASS")?;
-                next.admitted = true;
-            }
-            if dest == "report" {
-                ensure(
-                    (st.node == "verify"
-                        && st.admitted
-                        && matches!(
-                            tag.as_str(),
-                            "confirmed" | "no_effect" | "not_delivered" | "violation"
-                        ))
-                        || (writes && tag == "no_effect"),
-                    "VERIFY_BYPASS",
-                )?;
-            }
-            if dest == "report" && tag == "confirmed" {
-                ensure(st.node == "verify" && st.admitted, "VERIFY_BYPASS")?;
-                min = min.min(next.prompts);
-                feasible |= next.prompts <= cap(decls, "interruptions")
-                    && next.steps <= cap(decls, "steps")
-                    && next.reads <= cap(decls, "reads")
-                    && cap(decls, "writes") >= 1;
-            }
-            if !nodes.contains_key(dest) {
-                continue;
-            }
-            if dest == s(&g["entry"]) {
-                ensure(
-                    !st.admitted && st.node == "review" && tag == "revise" && loops > 0,
-                    "UNBOUNDED_RETURN",
-                )?;
-                if st.replans >= loops {
-                    continue;
-                }
-                next.replans += 1;
-                next.reviewed = false;
-                next.approved = false
-            }
-            next.node = dest.into();
-            queue.push_back(next);
-        }
-    }
-    ensure(
-        nodes.keys().all(|k| seen.iter().any(|st| st.node == *k)),
-        "UNREACHABLE",
-    )?;
-    ensure(
-        feasible,
-        &format!(
-            "INFEASIBLE minimum prompts {min} cap {}",
-            cap(decls, "interruptions")
-        ),
-    )?;
-    Ok(())
-}
-
-/// Check a proposed edge sequence against a graph with an explicit wait node.
-/// A wake only resumes the origin, with a strictly newer cursor for a probe.
-/// `changed` restarts at the entry before admission; any other edge out of the
-/// wait must leave the graph (for example `blocked`/`expired`/`invalid` to stop).
-pub fn path(request: &V) -> Res {
-    let g = &request["graph"];
-    let mut node = s(&g["entry"]);
-    let mut origin = "";
-    let mut generation = 0u64;
-    let mut cursor = 0u64;
-    let mut reviewed = false;
-    let mut due = false;
-    let mut admitted = false;
-    let mut prompts = 0;
-    let bound = |key: &str| {
-        let b = &g["bounds"][key];
-        b.as_u64().or_else(|| s(b).parse().ok()).unwrap_or(0)
-    };
-    let mut replans = 0;
-    let mut clarifications = 0;
-    let steps = arr(&request["path"]);
-    ensure(
-        !steps.is_empty() && steps.len() <= bound("steps") as usize,
-        "STEPS",
-    )?;
-    for step in steps {
-        let tag = s(&step["tag"]);
-        let target = s(&g["nodes"][node]["edges"][tag]);
-        ensure(!target.is_empty(), "EDGE")?;
-        if node == "wait" {
-            ensure(
-                step["generation"].as_u64() == Some(generation),
-                "STALE_WAKE",
-            )?;
-            let allowed = match tag {
-                "decision" | "answer" | "index" | "probe" => {
-                    target == origin
-                        && matches!(
-                            (origin, tag),
-                            ("approve", "decision")
-                                | ("clarify", "answer")
-                                | ("verify", "index")
-                                | ("reconcile", "probe")
-                        )
-                }
-                "changed" => !admitted && target == s(&g["entry"]),
-                _ => g["nodes"].get(target).is_none(),
-            };
-            ensure(allowed, "WAIT_ORIGIN")?;
-            if matches!(tag, "index" | "probe") {
-                let next = step["cursor"].as_u64().unwrap_or_default();
-                ensure(next > cursor, "STALE_CURSOR")?;
-                cursor = next;
+        for (tag, e) in &model.nodes[name.as_str()].edges {
+            if let Some(f) = e.provides.iter().find(|f| !patch.contains_key(**f)) {
+                return Err(format!("PROVIDES {name}.{tag} {f} isn't in the patch"));
             }
         }
-        if target == "wait" {
-            if node == "clarify" {
-                clarifications += 1;
-                ensure(clarifications <= bound("clarifications"), "PROMPT_LIMIT")?;
-            }
-            origin = node;
-            generation += 1
-        }
-        if target == s(&g["entry"]) {
-            ensure(!admitted, "SECOND_ADMISSION")?;
-            replans += 1;
-            ensure(replans <= bound("replans"), "REPLAN_LIMIT")?;
-            reviewed = false;
-            due = false
-        }
-        if node == "review" && matches!(tag, "high" | "ready") {
-            reviewed = true;
-            due = tag == "high"
-        }
-        if node == "approve" && tag == "approved" {
-            ensure(reviewed && due, "REVIEW_BYPASS")?;
-            due = false;
-            prompts += 1;
-        }
-        if matches!(target, "draft" | "file") {
-            ensure(
-                reviewed && !due && !admitted && node == "refresh",
-                "REVIEW_BYPASS",
-            )?;
-            admitted = true
-        }
-        node = target;
-    }
-    ensure(prompts <= bound("approvals"), "PROMPT_LIMIT")?;
-    Ok(json!({"node":node,"admitted":admitted,"reviewed":reviewed,"generation":generation}))
-}
-
-/// Explicit wait graphs. Finite abstract states include the wait origin,
-/// review obligation and exposure, so a wake cannot bypass a guard.
-fn bounded(g: &V, decls: &V) -> Result<(), String> {
-    let nodes = obj(&g["nodes"]);
-    let entry = s(&g["entry"]);
-    for k in [
-        "steps",
-        "elapsedSeconds",
-        "verificationReads",
-        "approvals",
-        "replans",
-        "clarifications",
-    ] {
-        let n = s(&g["bounds"][k])
-            .parse::<u32>()
-            .map_err(|_| "GRAPH_BOUND")?;
-        ensure(
-            n > 0
-                && n <= match k {
-                    "steps" => 128,
-                    "elapsedSeconds" => cap(decls, "elapsedSeconds"),
-                    _ => 64,
-                },
-            "GRAPH_BOUND",
-        )?;
-    }
-    let mut queue = VecDeque::from([(entry, "", false, false, false, false, 0u32)]);
-    let mut seen = BTreeSet::new();
-    let mut feasible = false;
-    while let Some((node, origin, reviewed, due, admitted, existing, steps)) = queue.pop_front() {
-        if !seen.insert((node, origin, reviewed, due, admitted, existing)) {
-            continue;
-        }
-        let n = &nodes[node];
         let writes = arr(&n["tools"]).iter().any(|t| {
             obj(decls).iter().any(|(id, d)| {
                 id.ends_with(&format!(".{}", s(t)))
                     && arr(&d["effect"]).iter().any(|x| x == "write")
             })
         });
-        ensure(
-            !writes || (reviewed && !due && !admitted && !existing),
-            "REVIEW_BYPASS",
-        )?;
-        for (tag, target) in obj(&n["edges"]) {
-            let to = s(target);
-            if to == "stop" {
-                continue;
-            }
-            if node == "wait" && tag != "changed" {
-                let expected = match tag.as_str() {
-                    "answer" => "clarify",
-                    "decision" => "approve",
-                    "probe" => "reconcile",
-                    "index" => "verify",
-                    _ => return Err("WAIT_ORIGIN".into()),
-                };
-                ensure(to == expected, "WAIT_ORIGIN")?;
-                if to != origin {
-                    continue;
-                }
-            }
-            if to == entry {
-                ensure(
-                    matches!(tag.as_str(), "changed" | "resolved"),
-                    "UNBOUNDED_RETURN",
-                )?;
-                if admitted && node == "wait" {
-                    continue;
-                }
-                ensure(!admitted, "SECOND_ADMISSION")?;
-                continue;
-            }
-            let mut review = reviewed;
-            let mut need = due;
-            if node == "review" {
-                ensure(
-                    matches!(
-                        (tag.as_str(), to),
-                        ("high", "approve") | ("ready", "refresh")
-                    ),
-                    "REVIEW_BYPASS",
-                )?;
-                review = true;
-                need = tag == "high";
-            }
-            if node == "approve" && tag == "approved" {
-                ensure(review && need, "REVIEW_BYPASS")?;
-                need = false;
-            }
-            if writes {
-                ensure(matches!(to, "verify" | "reconcile"), "VERIFY_BYPASS")?;
-            }
-            if to == "report" {
-                ensure(
-                    node == "verify" && tag == "proven" && (admitted || existing),
-                    "VERIFY_BYPASS",
-                )?;
-                feasible |=
-                    admitted && steps < s(&g["bounds"]["steps"]).parse().unwrap_or_default();
-                continue;
-            }
-            ensure(nodes.contains_key(to), "EDGE")?;
+        model.check(name, writes, n, state)?;
+        let asks = matches!(model.role(name), Some(Role::Approval | Role::Clarification));
+        costs.insert(
+            name.as_str(),
+            Cost {
+                prompts: s(&h["prompts"]).parse().unwrap_or(u32::from(asks)),
+                reads: arr(&n["tools"])
+                    .iter()
+                    .any(|x| ex["readActions"][s(x)].is_object()),
+            },
+        );
+    }
+    if model.waits {
+        for key in [
+            "steps",
+            "elapsedSeconds",
+            "verificationReads",
+            "approvals",
+            "replans",
+            "clarifications",
+        ] {
+            let limit = match key {
+                "steps" => 128,
+                "elapsedSeconds" => cap(decls, key),
+                _ => 64,
+            };
             ensure(
-                !admitted || matches!(to, "wait" | "verify" | "reconcile"),
-                "SECOND_ADMISSION",
+                model.bound(key).is_some_and(|n| n > 0 && n <= limit),
+                "GRAPH_BOUND",
             )?;
-            queue.push_back((
-                to,
-                if to == "wait" { node } else { "" },
-                review,
-                need,
-                admitted || writes,
-                existing || tag == "existing",
-                steps + 1,
-            ))
+        }
+    } else {
+        ensure(
+            model.restarts() <= 32 && g["bounds"]["deadlineSource"] == "objective",
+            "GRAPH_BOUND",
+        )?;
+    }
+    model.explore()?;
+    let steps = cap(decls, "steps").min(model.bound("steps").unwrap_or(128));
+    let prompts = cap(decls, "interruptions");
+    if cap(decls, "writes") < 1 || !model.reaches(&costs, prompts, cap(decls, "reads"), steps) {
+        let least = (0..=64)
+            .find(|p| model.reaches(&costs, *p, u32::MAX, 128))
+            .unwrap_or(u32::MAX);
+        return Err(format!("INFEASIBLE minimum prompts {least} cap {prompts}"));
+    }
+    Ok(())
+}
+
+/// Check the next transition of a run. `path` holds the results so far and the new
+/// one, and `patch` names the fields the new one sets. Earlier steps passed this
+/// check when they were committed.
+///
+/// A wake carries the generation of its wait. A probe also needs a newer cursor.
+pub fn path(request: &V) -> Res {
+    let model = Model::new(&request["graph"])?;
+    let steps = arr(&request["path"]);
+    ensure(
+        !steps.is_empty() && steps.len() <= model.bound("steps").unwrap_or(128) as usize,
+        "STEPS",
+    )?;
+    let patch = names(&request["patch"])?;
+    let mut st = model.start();
+    let (mut generation, mut cursor) = (0u64, 0u64);
+    let (mut restarts, mut approvals, mut clarifications) = (0, 0, 0);
+    let within = |n: u32, key| n <= model.bound(key).unwrap_or(u32::MAX);
+    for (i, step) in steps.iter().enumerate() {
+        let (at, tag) = (st.node, s(&step["tag"]));
+        let role = model.role(at);
+        let edge = model.nodes.get(at).and_then(|n| n.edges.get(tag));
+        let edge = edge.ok_or_else(|| format!("EDGE {at}.{tag}"))?;
+        if role == Some(Role::Wait) {
+            ensure(
+                step["generation"].as_u64() == Some(generation),
+                "STALE_WAKE",
+            )?;
+        }
+        let reviewed = st.reviewed;
+        st = model.step(&st, tag)?;
+        if edge.means == Some(Means::Probe) {
+            let next = step["cursor"].as_u64().unwrap_or_default();
+            ensure(next > cursor, "STALE_CURSOR")?;
+            cursor = next;
+        }
+        if model
+            .role(st.node)
+            .map_or(st.node == "wait", |r| r == Role::Wait)
+        {
+            generation += 1;
+            clarifications += u32::from(role == Some(Role::Clarification));
+        }
+        restarts += u32::from(edge.means == Some(Means::Restart));
+        approvals += u32::from(edge.means == Some(Means::Granted));
+        ensure(restarts <= model.restarts(), "REPLAN_LIMIT")?;
+        ensure(
+            within(clarifications, "clarifications") && within(approvals, "approvals"),
+            "PROMPT_LIMIT",
+        )?;
+        if i + 1 < steps.len() {
+            continue;
+        }
+        if let Some(field) = edge.provides.iter().find(|f| !patch.contains(*f)) {
+            return Err(format!("PROVIDES {at}.{tag} {field} was not set"));
+        }
+        // The compiler only sees declared changes, so no other may touch a review.
+        let mut undeclared = patch.intersection(&model.reviewed);
+        if (reviewed || st.reviewed)
+            && let Some(field) = undeclared.find(|f| !edge.provides.contains(*f))
+        {
+            return Err(format!("REVIEW_BYPASS {at}.{tag} sets reviewed {field}"));
         }
     }
-    ensure(
-        nodes.keys().all(|k| seen.iter().any(|st| st.0 == k)),
-        "UNREACHABLE",
-    )?;
-    ensure(feasible, "INFEASIBLE")
+    Ok(
+        json!({"node":st.node,"admitted":st.admitted,"outstanding":st.outstanding,"reviewed":st.reviewed,"generation":generation}),
+    )
 }

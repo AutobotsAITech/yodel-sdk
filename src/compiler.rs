@@ -1712,6 +1712,9 @@ fn build(r: &V) -> Result<V, Problems> {
     ensure(depth(&decls) <= 100, "NESTING")?;
     let mut features = env.features;
     features.extend(["claims", "graph", "typedEvidence"]);
+    if !obj(&graphs).is_empty() {
+        features.insert("graphContracts");
+    }
     checks.append(&mut env.checks);
     checks.extend(lint::review(&written, &decls, ex, module)?);
     let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(ex)},"decls":decls,"graphs":graphs,"dependencies":deps});

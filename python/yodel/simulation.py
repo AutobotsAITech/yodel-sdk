@@ -17,7 +17,9 @@ class Graph:
         self.node = template["entry"]
         self.sequence = 0
         self.fields: Data = {}
-        self.path: list[str] = []
+        # Committed steps, with the metadata of each wake, for replay.
+        self.path: list[Data] = []
+        self.generation = 0
 
     def tool(self, name: str) -> None:
         node = self.template["nodes"].get(self.node, {})
@@ -25,26 +27,44 @@ class Graph:
         if name not in node.get("tools", []) or name not in harness.get("tools", []):
             raise ValueError("UNDECLARED_TOOL")
 
-    def transition(self, tag: str, expected: int, **patch: Any) -> None:
+    def transition(
+        self, tag: str, expected: int, wake: Data | None = None, **patch: Any
+    ) -> None:
+        """Commit one result. `wake` holds the generation of the wait that ended,
+        and a newer cursor for a probe. It isn't workflow state.
+        """
         n = self.template["nodes"][self.node]
         allowed = self.ex["harnesses"][n["harness"]]["writes"]
         if (
-            (
-                tag == "revise"
-                and self.path.count(self.node + ".revise")
-                >= int(self.template["bounds"].get("reviewToSearch", "0"))
-            )
-            or expected != self.sequence
+            expected != self.sequence
             or tag not in n["edges"]
             or set(patch) - set(allowed)
+            or set(wake or {}) - {"generation", "cursor"}
         ):
             raise ValueError("HANDOFF")
+        given = {k: v for k, v in patch.items() if v is not None}
+        step = dict(wake or {}, tag=tag)
+        try:
+            state = call(
+                "validatePath",
+                graph=self.template,
+                path=[*self.path, step],
+                patch=sorted(given),
+            )
+        except ValueError as e:
+            raise ValueError(f"HANDOFF {e}") from None
         output = self.ex["records"][n["output"]]
         fields = self.ex["records"][output["patch"]]
         for k, v in patch.items():
             check_value(v, fields[k], self.ex, self.tenant)
-        self.fields.update({k: v for k, v in patch.items() if v is not None})
-        self.path.append(self.node + "." + tag)
+        result = n.get("results", {}).get(tag, {})
+        if result.get("means") == "restart":
+            self.fields = {}
+        for k in result.get("invalidates", []):
+            self.fields.pop(k, None)
+        self.fields.update(given)
+        self.path.append(step)
+        self.generation = state["generation"]
         self.node = n["edges"][tag]
         self.sequence += 1
 

@@ -51,7 +51,9 @@ print(run["events"][-1]["message"])
 ```
 
 See the [accounting builder](packages/accounting.ap/builder.py) for a complete
-AgentSpec, Limits, Harness and Graph example. Register every result tag,
+AgentSpec, Limits, Harness and Graph example. Give each graph node a role, and use
+`graph.result(...)` for what its results mean and provide. See
+[workflow graphs](LANGUAGE.md#workflow-graphs). Register every result tag,
 check and permitted patch, then call `sources, lock = pkg.seal()` and
 `yodel.compile(sources, lock)`. Canonical exports belong in `exports.json`,
 the lock in `yodel.lock` and source in `module.yodel`. If you edit

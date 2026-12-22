@@ -616,7 +616,8 @@ const CLAUSES: [(&str, &str); 12] = [
     ("allow", "action alias require prefer track budget"),
     ("approval", "role when bind expires uses mode contract"),
 ];
-const FEATURES: &str = "claims graph typedEvidence expressions approvalBinding decisions";
+const FEATURES: &str =
+    "claims graph graphContracts typedEvidence expressions approvalBinding decisions";
 /// Snapshot fields that affect a decision. A misspelled one is refused, because
 /// ignoring `prohibited` would allow what the host meant to stop.
 const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";

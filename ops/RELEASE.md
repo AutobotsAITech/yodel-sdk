@@ -103,7 +103,7 @@ Keys and passwords in the disposable lab are generated per invocation.
 | Build | Rust 1.93.0, Cargo.lock, uv for bootstrap and clean tests |
 | PostgreSQL | 16.2 via pgserver 0.1.4, psycopg 3.2.9, migrations 001–005 |
 | Temporal | CLI 1.6.2, development server 1.30.2, Python SDK 1.20.0 |
-| Workers | v1 and v2 state mappings, compatibility target language 2.0 at 42e769d |
+| Workers | v1 and v2 state mappings, compatibility target language 2.0 with graph roles at 6c80689 |
 | Telemetry | OpenTelemetry SDK 1.45.2, disabled by default |
 
 The pinned database and development workflow server are for the isolated lab.

@@ -110,6 +110,21 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "LET_UNUSED" => "Use this name or delete it.".into(),
         "SYNTAX_COMPARE" => "Split a chained comparison with and.".into(),
         "OPTIONAL" => "Check `present(x)` and read it with `value(x)`.".into(),
+        "ROLE_MISSING" => "Say what this step does with a role, such as compute, review, approval, effect or verification.".into(),
+        "ROLE" => "A step's role has to match its tools and results. See Workflow graphs in LANGUAGE.md.".into(),
+        "NODE_RESERVED" => format!("{second} is a way to end a run. Give this step another name."),
+        "MEANS" => "This result means something its role can't do. See Workflow graphs in LANGUAGE.md.".into(),
+        "REQUIRES" if words.len() == 5 => format!(
+            "A path reaches {second} without setting {}. Set it on that result with `provides`, or route the result elsewhere.",
+            words[2]
+        ),
+        "PROVIDES" => "A result can only provide fields its harness may write.".into(),
+        "REVIEW_BYPASS" => "Some path gets here without a review, or without an approval the review asked for.".into(),
+        "REFRESH_BYPASS" => "This graph has a refresh step, so every write has to follow one directly.".into(),
+        "VERIFY_BYPASS" => "A request may have been sent. Send this result to a verification or reconciliation step, or end the run at `reconcile` to hand the request over.".into(),
+        "SECOND_ADMISSION" => "A request may already have been sent, so only waiting, verification and reconciliation can follow.".into(),
+        "UNBOUNDED_RETURN" => "Mark a return to the entry with `\"means\": \"restart\"` and bound it with replans or reviewToSearch.".into(),
+        "WAIT_ORIGIN" => "Each step that waits needs a wake that returns to it, and to nothing else.".into(),
         "DECLARATION" => format!("{} can't start a declaration.", if second.is_empty() { "This" } else { second }),
         _ => return None,
     })

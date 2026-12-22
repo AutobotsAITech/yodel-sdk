@@ -478,6 +478,19 @@
             "harness": "wait_for_principal",
             "input": "InquiryState",
             "output": "ApprovalResult",
+            "requires": [
+              "candidate",
+              "review"
+            ],
+            "results": {
+              "approved": {
+                "means": "granted",
+                "provides": [
+                  "approval"
+                ]
+              }
+            },
+            "role": "approval",
             "tools": []
           },
           "clarify": {
@@ -493,6 +506,14 @@
             "harness": "resolve_choice",
             "input": "InquiryState",
             "output": "ChoiceResult",
+            "results": {
+              "resolved": {
+                "provides": [
+                  "candidate"
+                ]
+              }
+            },
+            "role": "clarification",
             "tools": [
               "ReadCatalog",
               "ReadListing"
@@ -511,6 +532,32 @@
             "harness": "send_once",
             "input": "InquiryState",
             "output": "ContactResult",
+            "requires": [
+              "candidate",
+              "review",
+              "approval"
+            ],
+            "results": {
+              "blocked": {
+                "means": "closed"
+              },
+              "expired": {
+                "means": "closed"
+              },
+              "invalid": {
+                "means": "unknown"
+              },
+              "no_effect": {
+                "means": "closed"
+              },
+              "sent": {
+                "means": "sent"
+              },
+              "uncertain": {
+                "means": "unknown"
+              }
+            },
+            "role": "effect",
             "tools": [
               "ContactVendor"
             ]
@@ -528,6 +575,21 @@
             "harness": "verify_candidate",
             "input": "InquiryState",
             "output": "ReviewResult",
+            "requires": [
+              "candidate"
+            ],
+            "results": {
+              "revise": {
+                "means": "restart"
+              },
+              "verified": {
+                "means": "due",
+                "provides": [
+                  "review"
+                ]
+              }
+            },
+            "role": "review",
             "tools": [
               "ReadCatalog",
               "ReadListing"
@@ -546,6 +608,19 @@
             "harness": "bounded_search",
             "input": "InquiryState",
             "output": "SearchResult",
+            "results": {
+              "ambiguous": {
+                "provides": [
+                  "options"
+                ]
+              },
+              "selected": {
+                "provides": [
+                  "candidate"
+                ]
+              }
+            },
+            "role": "compute",
             "tools": [
               "ReadCatalog",
               "ReadListing",
@@ -568,6 +643,27 @@
             "harness": "reconcile_delivery",
             "input": "InquiryState",
             "output": "VerifyResult",
+            "requires": [
+              "candidate"
+            ],
+            "results": {
+              "confirmed": {
+                "means": "proven",
+                "provides": [
+                  "observations"
+                ]
+              },
+              "no_effect": {
+                "means": "closed"
+              },
+              "not_delivered": {
+                "means": "closed"
+              },
+              "violation": {
+                "means": "closed"
+              }
+            },
+            "role": "verification",
             "tools": [
               "LookupDelivery"
             ]
@@ -693,12 +789,12 @@
   "lock": {
     "market.pilot": {
       "dependencies": {},
-      "rawDigest": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba",
-      "semanticDigest": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba",
+      "rawDigest": "e30be2efea8cb7c5bc43f4c8d2273b911eaebaaa10c89d390f36c12470e16a1d",
+      "semanticDigest": "e30be2efea8cb7c5bc43f4c8d2273b911eaebaaa10c89d390f36c12470e16a1d",
       "version": "1.0"
     }
   },
-  "lockDigest": "fcf44f23be9db2c09b0618d342ca648efb47bdaed269a0b5763dfc1b2b53e64c",
+  "lockDigest": "78b7bde29677e85257d749a0de74af0205a58ad1d2e4af0765e47bc760834935",
   "program": {
     "decls": {
       "inquiry.ContactVendor": {
@@ -1493,6 +1589,7 @@
     "features": [
       "claims",
       "graph",
+      "graphContracts",
       "typedEvidence"
     ],
     "graphs": {
@@ -1518,6 +1615,19 @@
             "harness": "wait_for_principal",
             "input": "InquiryState",
             "output": "ApprovalResult",
+            "requires": [
+              "candidate",
+              "review"
+            ],
+            "results": {
+              "approved": {
+                "means": "granted",
+                "provides": [
+                  "approval"
+                ]
+              }
+            },
+            "role": "approval",
             "tools": []
           },
           "clarify": {
@@ -1533,6 +1643,14 @@
             "harness": "resolve_choice",
             "input": "InquiryState",
             "output": "ChoiceResult",
+            "results": {
+              "resolved": {
+                "provides": [
+                  "candidate"
+                ]
+              }
+            },
+            "role": "clarification",
             "tools": [
               "ReadCatalog",
               "ReadListing"
@@ -1551,6 +1669,32 @@
             "harness": "send_once",
             "input": "InquiryState",
             "output": "ContactResult",
+            "requires": [
+              "candidate",
+              "review",
+              "approval"
+            ],
+            "results": {
+              "blocked": {
+                "means": "closed"
+              },
+              "expired": {
+                "means": "closed"
+              },
+              "invalid": {
+                "means": "unknown"
+              },
+              "no_effect": {
+                "means": "closed"
+              },
+              "sent": {
+                "means": "sent"
+              },
+              "uncertain": {
+                "means": "unknown"
+              }
+            },
+            "role": "effect",
             "tools": [
               "ContactVendor"
             ]
@@ -1568,6 +1712,21 @@
             "harness": "verify_candidate",
             "input": "InquiryState",
             "output": "ReviewResult",
+            "requires": [
+              "candidate"
+            ],
+            "results": {
+              "revise": {
+                "means": "restart"
+              },
+              "verified": {
+                "means": "due",
+                "provides": [
+                  "review"
+                ]
+              }
+            },
+            "role": "review",
             "tools": [
               "ReadCatalog",
               "ReadListing"
@@ -1586,6 +1745,19 @@
             "harness": "bounded_search",
             "input": "InquiryState",
             "output": "SearchResult",
+            "results": {
+              "ambiguous": {
+                "provides": [
+                  "options"
+                ]
+              },
+              "selected": {
+                "provides": [
+                  "candidate"
+                ]
+              }
+            },
+            "role": "compute",
             "tools": [
               "ReadCatalog",
               "ReadListing",
@@ -1608,6 +1780,27 @@
             "harness": "reconcile_delivery",
             "input": "InquiryState",
             "output": "VerifyResult",
+            "requires": [
+              "candidate"
+            ],
+            "results": {
+              "confirmed": {
+                "means": "proven",
+                "provides": [
+                  "observations"
+                ]
+              },
+              "no_effect": {
+                "means": "closed"
+              },
+              "not_delivered": {
+                "means": "closed"
+              },
+              "violation": {
+                "means": "closed"
+              }
+            },
+            "role": "verification",
             "tools": [
               "LookupDelivery"
             ]
@@ -1619,10 +1812,10 @@
     "language": "2.0",
     "minimum": "2.0",
     "packages": {
-      "market.pilot": "6a29ae5ba0193fb6e882231e0eddd716c73d6b11306ff0e24fcb80eda116dbba"
+      "market.pilot": "e30be2efea8cb7c5bc43f4c8d2273b911eaebaaa10c89d390f36c12470e16a1d"
     }
   },
-  "semanticDigest": "4592386e97f09b9238d992cd0a813111684bd4aff299d6e314407b99e5868d99",
+  "semanticDigest": "1a963c89fbd8d0ef018a42a16570e148d2693c8275211f5937aec1e53f04f372",
   "codec": [
     {
       "input": "USD $1.2300",

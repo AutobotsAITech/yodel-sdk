@@ -268,8 +268,9 @@ class Continuity(LabCase):
             self.assertNotIn(canary.encode(), canonical(replay(seal(good))))
         ex = inputs("inquiry")["exports"]
         graph = Graph(ex["graphs"]["InquiryGraph"], ex, "tenant_8")
+        candidate = inquiry.snapshot("Phoenix")["candidates"][0]
         for n in range(2):
-            graph.transition("selected", 2 * n)
+            graph.transition("selected", 2 * n, candidate=candidate)
             if n:
                 with self.assertRaisesRegex(ValueError, "HANDOFF"):
                     graph.transition("revise", 3)
