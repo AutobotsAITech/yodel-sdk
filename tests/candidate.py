@@ -19,7 +19,7 @@ DURABLE = "playground-durable"
 PROVIDER = "provider-sandbox"
 # First build whose shipped graphs hand over unresolved requests. Earlier
 # programs have other digests.
-PRIOR = "a4b03551716af522fc81c5292dcf0ae7df267603"
+PRIOR = "a3ec37a073644fabcdf32233b51f8e33d5980d4c"
 REAL = {
     "T1": ["withdraw", "rotate", "no-guard"],
     "T2": ["late", "restart", "expired", "exhausted"],
