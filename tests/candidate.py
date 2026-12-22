@@ -17,8 +17,9 @@ from packaged import schedules
 OFFLINE = "playground-offline"
 DURABLE = "playground-durable"
 PROVIDER = "provider-sandbox"
-# First build with graph roles. Programs with earlier graphs do not compile.
-PRIOR = "e28f545693da56f0a4897535b8e0131007a9ddf1"
+# First build whose shipped graphs hand over unresolved requests. Earlier
+# programs have other digests.
+PRIOR = "6c80689ce92ec71b96b9cc4adbda56b5eb4a6265"
 REAL = {
     "T1": ["withdraw", "rotate", "no-guard"],
     "T2": ["late", "restart", "expired", "exhausted"],
