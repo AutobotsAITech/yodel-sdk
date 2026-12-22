@@ -17,7 +17,9 @@ class Graph:
         self.node = template["entry"]
         self.sequence = 0
         self.fields: Data = {}
-        self.path: list[str] = []
+        # Committed steps, with the metadata of each wake, for replay.
+        self.path: list[Data] = []
+        self.generation = 0
 
     def tool(self, name: str) -> None:
         node = self.template["nodes"].get(self.node, {})
@@ -25,22 +27,28 @@ class Graph:
         if name not in node.get("tools", []) or name not in harness.get("tools", []):
             raise ValueError("UNDECLARED_TOOL")
 
-    def transition(self, tag: str, expected: int, **patch: Any) -> None:
+    def transition(
+        self, tag: str, expected: int, wake: Data | None = None, **patch: Any
+    ) -> None:
+        """Commit one result. `wake` holds the generation of the wait that ended,
+        and a newer cursor for a probe. It isn't workflow state.
+        """
         n = self.template["nodes"][self.node]
         allowed = self.ex["harnesses"][n["harness"]]["writes"]
         if (
             expected != self.sequence
             or tag not in n["edges"]
             or set(patch) - set(allowed)
+            or set(wake or {}) - {"generation", "cursor"}
         ):
             raise ValueError("HANDOFF")
         given = {k: v for k, v in patch.items() if v is not None}
-        path = [dict(tag=step.rsplit(".", 1)[1]) for step in self.path]
+        step = dict(wake or {}, tag=tag)
         try:
-            call(
+            state = call(
                 "validatePath",
                 graph=self.template,
-                path=[*path, dict(tag=tag)],
+                path=[*self.path, step],
                 patch=sorted(given),
             )
         except ValueError as e:
@@ -55,7 +63,8 @@ class Graph:
         for k in result.get("invalidates", []):
             self.fields.pop(k, None)
         self.fields.update(given)
-        self.path.append(self.node + "." + tag)
+        self.path.append(step)
+        self.generation = state["generation"]
         self.node = n["edges"][tag]
         self.sequence += 1
 

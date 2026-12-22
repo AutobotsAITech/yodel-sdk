@@ -262,7 +262,7 @@
       "output": "DraftResult",
       "edges": {
         "ack": "verify",
-        "uncertain": "reconcile",
+        "uncertain": "recover",
         "noEffect": "stop",
         "blocked": "stop",
         "expired": "stop",
@@ -312,7 +312,7 @@
       "output": "FileResult",
       "edges": {
         "ack": "verify",
-        "uncertain": "reconcile",
+        "uncertain": "recover",
         "noEffect": "stop",
         "blocked": "stop",
         "expired": "stop",
@@ -363,12 +363,12 @@
       "edges": {
         "proven": "report",
         "pending": "wait",
-        "uncertain": "reconcile",
-        "conflict": "stop",
+        "uncertain": "recover",
+        "conflict": "reconcile",
         "noEffect": "stop",
-        "blocked": "stop",
-        "expired": "stop",
-        "invalid": "stop"
+        "blocked": "reconcile",
+        "expired": "reconcile",
+        "invalid": "reconcile"
       },
       "role": "verification",
       "results": {
@@ -377,10 +377,13 @@
           "provides": [
             "proof"
           ]
+        },
+        "noEffect": {
+          "means": "closed"
         }
       }
     },
-    "reconcile": {
+    "recover": {
       "harness": "ReconcileHarness",
       "agent": null,
       "tools": [
@@ -392,10 +395,10 @@
         "observed": "verify",
         "pending": "wait",
         "finalNone": "stop",
-        "hold": "stop",
-        "blocked": "stop",
-        "expired": "stop",
-        "invalid": "stop"
+        "hold": "reconcile",
+        "blocked": "reconcile",
+        "expired": "reconcile",
+        "invalid": "reconcile"
       },
       "role": "reconciliation",
       "results": {
@@ -403,6 +406,9 @@
           "provides": [
             "observation"
           ]
+        },
+        "finalNone": {
+          "means": "closed"
         }
       }
     },
@@ -416,7 +422,7 @@
         "answer": "clarify",
         "decision": "approve",
         "index": "verify",
-        "probe": "reconcile",
+        "probe": "recover",
         "changed": "load",
         "blocked": "stop",
         "expired": "stop",

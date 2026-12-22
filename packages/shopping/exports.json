@@ -353,9 +353,9 @@
             "confirmed": "report",
             "pending": "wait",
             "unresolved": "reconcile",
-            "invalid": "stop",
-            "blocked": "stop",
-            "expired": "stop"
+            "invalid": "reconcile",
+            "blocked": "reconcile",
+            "expired": "reconcile"
           },
           "role": "verification",
           "requires": [

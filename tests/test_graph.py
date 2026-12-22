@@ -125,7 +125,10 @@ class Roles(unittest.TestCase):
 
         for change, code in [
             (role("submit", "compute"), "MEANS"),
-            (role("search", "effect"), "ROLE"),
+            (
+                lambda g, ex: g["nodes"]["review"].update(role="effect", results={}),
+                "ROLE",
+            ),
             (role("search", "anything"), "ROLE"),
             (lambda g, ex: g["nodes"]["search"].pop("role"), "ROLE_MISSING"),
             (agent, "ROLE"),
@@ -147,7 +150,7 @@ class Roles(unittest.TestCase):
             ("extract", "ambiguous", "match", "REQUIRES"),
             ("approve", "approved", "draft", "REFRESH_BYPASS"),
             ("draft", "uncertain", "stop", "VERIFY_BYPASS"),
-            ("reconcile", "observed", "match", "SECOND_ADMISSION"),
+            ("recover", "observed", "match", "SECOND_ADMISSION"),
             ("match", "existing", "refresh", "VERIFY_BYPASS"),
             ("wait", "answer", "approve", "WAIT_ORIGIN"),
         ]:
@@ -157,6 +160,174 @@ class Roles(unittest.TestCase):
     def test_compiled_graphs_name_the_feature_older_cores_refuse(self):
         program = compiled("dinner")["semantic"]
         self.assertIn("graphContracts", program["features"])
+
+
+class Requests(unittest.TestCase):
+    """A write needs a review, and a request needs an ending."""
+
+    def test_a_write_cannot_be_the_entry(self):
+        def first(g, ex):
+            nodes = g["nodes"]
+            node = copy.deepcopy(nodes["submit"])
+            node.pop("requires")
+            node["edges"].update(
+                sent="reconcile", uncertain="reconcile", no_effect="search"
+            )
+            nodes["first"] = node
+            nodes["review"]["edges"]["revise"] = "stop"
+            nodes["review"]["results"].pop("revise")
+            g["entry"] = "first"
+
+        with self.assertRaisesRegex(ValueError, "REVIEW_BYPASS first is the entry"):
+            compiled("dinner", first)
+        ex = y.inputs("dinner")["exports"]
+        first(template(ex), ex)
+        with self.assertRaisesRegex(ValueError, "REVIEW_BYPASS first is the entry"):
+            walk(template(ex), "sent")
+
+    def test_an_undeclared_patch_cannot_change_what_was_reviewed(self):
+        def widen(g, ex):
+            """Let the approval step write the offer, without declaring it."""
+            node = g["nodes"]["approval"]
+            ex["harnesses"][node["harness"]]["writes"].append("selection")
+            patch = ex["records"][ex["records"][node["output"]]["patch"]]
+            patch["selection"] = ex["records"][node["input"]]["selection"]
+
+        compiled("dinner", widen)
+        ex = y.inputs("dinner")["exports"]
+        widen(template(ex), ex)
+        offer = simulate("DIN01")["selection"]
+        g = Graph(template(ex), ex, offer["intent"]["tenant"])
+        g.transition("selected", 0, selection=dict(offer, fee="25"))
+        g.transition("verified", 1, review="r1")
+        before = copy.deepcopy(vars(g))
+        with self.assertRaisesRegex(
+            ValueError, "REVIEW_BYPASS approval.approved sets reviewed selection"
+        ):
+            g.transition("approved", 2, approval="a1", selection=dict(offer, fee="100"))
+        self.assertEqual(vars(g), before)
+        g.transition("approved", 2, approval="a1")
+        self.assertEqual(g.node, "submit")
+
+        # Declaring the change voids the review, so the graph is refused.
+        def declared(g, ex):
+            widen(g, ex)
+            g["nodes"]["approval"]["results"]["approved"]["provides"].append(
+                "selection"
+            )
+
+        self.assertEqual(verdict("dinner", declared), "REVIEW_BYPASS")
+
+    def test_discarding_what_was_reviewed_voids_the_review(self):
+        # The refresh sets the packet again, but it isn't the reviewed one.
+        for node, tag in [("approve", "approved"), ("review", "ready")]:
+            with self.subTest(node=node):
+
+                def discard(g, ex):
+                    g["nodes"][node]["results"][tag]["invalidates"] = ["packet"]
+
+                self.assertEqual(verdict("accounting.ap", discard), "REVIEW_BYPASS")
+
+    def test_an_outstanding_request_cannot_end_the_run(self):
+        for name in ["dinner", "shopping", "returns", "refund"]:
+            for tag in ["pending", "unresolved", "blocked", "expired", "invalid"]:
+                with self.subTest(name=name, tag=tag):
+                    change = edge("verify", tag, "stop")
+                    self.assertEqual(verdict(name, change), "VERIFY_BYPASS")
+        for node in ["verify", "recover"]:
+            for tag in ["blocked", "expired", "invalid"]:
+                with self.subTest(node=node, tag=tag):
+                    change = edge(node, tag, "stop")
+                    self.assertEqual(verdict("accounting.ap", change), "VERIFY_BYPASS")
+        g = template(y.inputs("dinner")["exports"])
+        g["nodes"]["verify"]["edges"]["pending"] = "stop"
+        with self.assertRaisesRegex(ValueError, "VERIFY_BYPASS verify.pending"):
+            walk(g, "selected verified approved uncertain pending")
+
+    def test_a_request_ends_with_proof_closure_or_a_handoff(self):
+        sent = "ok extracted vacantMatch ready draft"
+        for tags, node, outstanding in [
+            ("uncertain", "recover", True),
+            ("uncertain blocked", "reconcile", True),
+            ("ack conflict", "reconcile", True),
+            ("ack pending", "wait", True),
+            ("uncertain finalNone", "stop", False),
+            ("ack noEffect", "stop", False),
+            ("noEffect", "stop", False),
+            ("ack proven", "report", False),
+        ]:
+            with self.subTest(tags=tags):
+                state = walk(accounting(), f"{sent} {tags}")
+                self.assertEqual(state["node"], node)
+                self.assertEqual(state["outstanding"], outstanding)
+                self.assertTrue(state["admitted"])
+
+    def test_a_wait_cannot_end_a_run_that_has_a_request_outstanding(self):
+        self.assertEqual(
+            walk(accounting(), "ambiguous pending expired")["node"], "stop"
+        )
+        for tag in ["blocked", "expired", "invalid"]:
+            with self.assertRaisesRegex(ValueError, "VERIFY_BYPASS wait." + tag):
+                walk(
+                    accounting(),
+                    "ok extracted vacantMatch ready draft ack pending " + tag,
+                )
+
+    def test_ways_to_end_a_run_are_not_node_names(self):
+        for name in ["stop", "report", "reconcile"]:
+            with self.assertRaisesRegex(ValueError, "NODE_RESERVED " + name):
+                compiled("accounting.ap", lambda g, ex: rename(g, {"recover": name}))
+
+
+class Wakes(unittest.TestCase):
+    def graph(self):
+        ex = y.inputs("accounting.ap")["exports"]
+        # Placeholder state. These tests are about wakes, not field types.
+        for record in ex["records"].values():
+            for field, kind in record.items():
+                if kind.startswith("Optional<"):
+                    record[field] = "Optional<Text>"
+        return Graph(template(ex), ex, "T1")
+
+    def drive(self, g, tags):
+        for tag in tags.split():
+            result = g.template["nodes"][g.node].get("results", {}).get(tag, {})
+            g.transition(
+                tag, g.sequence, **dict.fromkeys(result.get("provides", []), "x")
+            )
+
+    def test_wake_resumes_the_run_and_later_steps_replay_it(self):
+        g = self.graph()
+        self.drive(g, "ambiguous pending")
+        self.assertEqual((g.node, g.generation), ("wait", 1))
+        for wake in [None, dict(generation=0), dict(generation=2)]:
+            with self.assertRaisesRegex(ValueError, "HANDOFF STALE_WAKE"):
+                g.transition("answer", 2, wake=wake)
+        with self.assertRaisesRegex(ValueError, "HANDOFF"):
+            g.transition("answer", 2, wake=dict(generation=1, tag="decision"))
+        self.assertEqual((g.node, g.sequence), ("wait", 2))
+        g.transition("answer", 2, wake=dict(generation=1))
+        self.assertEqual((g.node, g.fields), ("clarify", {}))
+        self.assertEqual(g.path[-1], dict(tag="answer", generation=1))
+        self.drive(g, "resolved ok")
+        self.assertEqual((g.node, g.sequence), ("extract", 5))
+
+    def test_probe_needs_a_newer_cursor_each_time(self):
+        g = self.graph()
+        self.drive(g, "ok extracted vacantMatch ready draft ack pending")
+        with self.assertRaisesRegex(ValueError, "HANDOFF STALE_CURSOR"):
+            g.transition("index", g.sequence, wake=dict(generation=1))
+        g.transition("index", g.sequence, wake=dict(generation=1, cursor=4))
+        self.drive(g, "pending")
+        for wake, code in [
+            (dict(generation=1, cursor=5), "STALE_WAKE"),
+            (dict(generation=2, cursor=4), "STALE_CURSOR"),
+        ]:
+            with self.assertRaisesRegex(ValueError, "HANDOFF " + code):
+                g.transition("index", g.sequence, wake=wake)
+        g.transition("index", g.sequence, wake=dict(generation=2, cursor=5))
+        self.drive(g, "proven")
+        self.assertEqual(g.node, "report")
 
 
 class Contracts(unittest.TestCase):
@@ -184,7 +355,7 @@ class Contracts(unittest.TestCase):
 
     def test_invalidated_state_has_to_be_set_again(self):
         def forget(g, ex):
-            g["nodes"]["approval"]["results"]["approved"]["invalidates"] = ["selection"]
+            g["nodes"]["approval"]["results"]["approved"]["invalidates"] = ["review"]
 
         self.assertEqual(verdict("dinner", forget), "REQUIRES")
 
