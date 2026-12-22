@@ -7,7 +7,9 @@ use crate::*;
 pub fn predicate(name: &str, args: &[V], snap: &V) -> Option<bool> {
     let first = args.first()?;
     let second = args.get(1).unwrap_or(&V::Null);
-    let offer = &snap["facts"]["CurrentOffer"]["rows"][0];
+    let offer = &engine::observations(snap, "CurrentOffer")
+        .first()
+        .unwrap_or(&V::Null)["rows"][0];
     let selection = &snap["selection"];
     let vendor = &snap["vendor"];
     let (_, local) = name.rsplit_once('.')?;
