@@ -23,7 +23,7 @@ DIST = OUT / "dist"
 TARGET = release_target()
 ARCHIVE = DIST / f"yodel-{y.__version__}-{TARGET}.tar.gz"
 # Keep in step with PRIOR in tests/candidate.py.
-PRIOR = "a3ec37a073644fabcdf32233b51f8e33d5980d4c"
+PRIOR = "e49691e4b1c7bc4b5fc8704686027685d926c551"
 PACKAGES = ("dinner", "shopping", "returns", "inquiry", "accounting.ap", "refund")
 
 
