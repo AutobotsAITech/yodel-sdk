@@ -8,6 +8,7 @@ from yodel.snapshot import declaration, trusted_parameters
 from yodel.world import instant, reference
 
 from .advanced import schemas
+from .dialect import check_bindings, modern
 from . import concurrent, stages
 
 
@@ -82,10 +83,11 @@ class Native:
             "compile",
             module="pilot",
             file="module.yodel",
-            source=source,
+            source=modern(source),
             exports=exports,
             lock=lock,
         )
+        check_bindings(source, exports["records"]["Change"])
         actions = [
             d
             for d in self.bundle["semantic"]["decls"].values()

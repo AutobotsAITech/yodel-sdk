@@ -34,6 +34,9 @@ fn run(r: &V) -> Res {
         "validatePath" => graph::path(r),
         "testParse" => syntax::test(s(&r["source"])),
         "compile" => compiler::compile(r),
+        "builtins" => {
+            Ok(json!({"builtins":compiler::BUILTINS.map(|(n, _, detail)| json!([n, detail]))}))
+        }
         "parse" => syntax::parse(s(&r["module"]), s(&r["source"]), s(&r["file"])),
         _ => engine::run(r),
     }
@@ -137,7 +140,7 @@ mod tests {
     }
     #[test]
     fn comment_markers_inside_strings_stay_literal_text() {
-        let source = r#"policy P scope tenant { require a.b == "/* x */ // y" }"#;
+        let source = r#"policy P scope tenant { invariant a.b == "/* x */ // y" }"#;
         let ast = syntax::parse("unit", source, "test").unwrap();
         assert!(ast["decls"].to_string().contains("/* x */ // y"));
     }

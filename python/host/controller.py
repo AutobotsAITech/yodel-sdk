@@ -34,6 +34,8 @@ class Deployment:
     audit: bytes
     contracts: dict[str, Data]
     installed: dict[str, Data]
+    # Seconds a settled claim keeps suppressing, from the policy's `suppress`.
+    suppress: dict[str, int]
 
 
 @lru_cache(maxsize=128)

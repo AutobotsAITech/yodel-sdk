@@ -704,13 +704,7 @@ class Gateway(Host):
                 if phase == "NO_EFFECT"
                 else max(
                     now + 1,
-                    body["at"]
-                    + {
-                        "dinner": 14400,
-                        "shopping": 7200,
-                        "returns": 1209600,
-                        "journal": 172800,
-                    }.get(item["kind"], 86400),
+                    body["at"] + self.dep.suppress.get(item["kind"], 86400),
                 ),
             )
             self.db.execute(

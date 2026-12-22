@@ -29,8 +29,7 @@ goal Serve for t: Request {
 strategy Resolution for Serve { graph Flow }
 
 claim Unique (intent: EntityRef<Intent>) {
-    scope tenant identity canonical conflicts overlap
-    suppress 86400s onUnknown retain
+    suppress 86400s
 }
 
 fact Current for intent: EntityRef<Intent> returns Offer from Inventory
@@ -47,7 +46,7 @@ action Write for p: Offer observes e: Record {
     authority Execute
     require fresh(Current(p.intent), 10m)
     approval Customer when p.kind != "" {
-        bind p.id bind p.kind bind p.order
+        bind all
         expires 30m uses 1
     }
     acquire Unique(p.intent)

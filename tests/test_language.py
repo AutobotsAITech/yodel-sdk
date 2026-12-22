@@ -16,7 +16,6 @@ from yodel.builder import (
     Decision,
     Field,
     Function,
-    Predicate,
     Record,
 )
 from yodel.sdk import pin
@@ -26,7 +25,7 @@ SHOP = y.inputs("shopping")
 RULES = SHOP["source"][
     SHOP["source"].index("require p.newItem") : SHOP["source"].index("prefer p.brand")
 ]
-BIND = re.search(r"bind p\.id.*?p\.total\n", SHOP["source"], re.S).group()
+BIND = "bind all\n"
 TENANT = "tenant"
 STATE = dict(
     status="Pending",
@@ -46,8 +45,8 @@ decision NextAction for s: ReservationState {
     when s.status == Reserved and impossible(s) => Release
     otherwise => Wait
 }
-predicate quorum(s: ReservationState) { count(v in s.votes, v.yes) >= s.needed }
-predicate impossible(s: ReservationState) { count(v in s.votes, not v.yes) > size(s.votes) - s.needed }
+function quorum(s: ReservationState) { count(v in s.votes, v.yes) >= s.needed }
+function impossible(s: ReservationState) { count(v in s.votes, not v.yes) > size(s.votes) - s.needed }
 """
 
 
@@ -135,8 +134,8 @@ class Expressions(Case):
             ),
             extra="""
 const Limit = $300
-predicate single(n: Int64) { n == 1 }
-predicate affordable(p: DeliveredPrice) { p.total <= Limit }
+function single(n: Int64) { n == 1 }
+function affordable(p: DeliveredPrice) { p.total <= Limit }
 """,
         )
         self.assertEqual(named[0]["semanticDigest"], plain[0]["semanticDigest"])
@@ -147,9 +146,9 @@ predicate affordable(p: DeliveredPrice) { p.total <= Limit }
             d.render()
             for d in [
                 Constant("Limit", "$300"),
-                Predicate("cheap", ("p: DeliveredPrice",), ("p.total <= Limit",)),
+                Function("cheap", ("p: DeliveredPrice",), "p.total <= Limit"),
                 Function(
-                    "goods", ("p: DeliveredPrice",), "USD", "a", (("a", "p.price"),)
+                    "goods", ("p: DeliveredPrice",), "a", "USD", (("a", "p.price"),)
                 ),
                 Contract("Terms", 3, "p: DeliveredPrice", ("p.total", "p.quantity")),
                 Decision(
@@ -163,9 +162,8 @@ predicate affordable(p: DeliveredPrice) { p.total <= Limit }
                 Record(
                     "Vote",
                     dict(
-                        yes=Field("Bool", 'Said "yes"'),
-                        weight=Field("Int64"),
-                        cost=Field("USD"),
+                        yes=Field('Said "yes"'),
+                        weight=Field(type="Int64"),
                     ),
                 ),
             ]
@@ -174,10 +172,12 @@ predicate affordable(p: DeliveredPrice) { p.total <= Limit }
         self.assertEqual(built[0]["fields"]["Vote"]["yes"]["description"], 'Said "yes"')
         self.assertIn(
             "bind material { p.a p.b }",
-            Approval("R", ("p.a", "p.b"), "1m", 1, mode="material").render(),
+            Approval("R", "1m", material=("p.a", "p.b")).render(),
         )
+        self.assertIn("{ bind all expires", Approval("R", "1m").render())
+        self.assertIn("bind contract T", Approval("R", "1m", contract="T").render())
         with self.assertRaisesRegex(ValueError, "BINDING"):
-            Approval("R", ("p.a",), "1m", 1, mode="contract").render()
+            Approval("R", "1m", material=("p.a",), contract="T").render()
 
     def test_invalid_names_and_types_have_specific_diagnostics(self):
         rule = "require p.newItem\n"
@@ -185,13 +185,13 @@ predicate affordable(p: DeliveredPrice) { p.total <= Limit }
             ("LET_UNUSED spare", "let spare = p.total", ""),
             ("SHADOW", "let p = p.total require p", ""),
             ("SHADOW", "let t = p.total require t > $1", ""),
-            ("PREDICATE_CYCLE", "require a(p)", "predicate a(p: DeliveredPrice) { b(p) } predicate b(p: DeliveredPrice) { a(p) }"),
-            ("PREDICATE_CYCLE", "", "predicate a(p: DeliveredPrice) { a(p) }"),
-            ("NAME_UNKNOWN", "", "predicate a(p: DeliveredPrice) { t.subject == p.intent }"),
-            ("NAME_UNKNOWN", "", "predicate a(p: DeliveredPrice) { history.clear }"),
-            ("TYPE", "require a(p.total)", "predicate a(p: DeliveredPrice) { p.newItem }"),
-            ("ARITY", "require a(p, p)", "predicate a(p: DeliveredPrice) { p.newItem }"),
-            ("TYPE", "", "predicate a(p: DeliveredPrice) { p.total }"),
+            ("FUNCTION_CYCLE", "require a(p)", "function a(p: DeliveredPrice) { b(p) } function b(p: DeliveredPrice) { a(p) }"),
+            ("FUNCTION_CYCLE", "", "function a(p: DeliveredPrice) { a(p) }"),
+            ("NAME_UNKNOWN", "", "function a(p: DeliveredPrice) { t.subject == p.intent }"),
+            ("NAME_UNKNOWN", "", "function a(p: DeliveredPrice) { history.clear }"),
+            ("TYPE", "require a(p.total)", "function a(p: DeliveredPrice) { p.newItem }"),
+            ("ARITY", "require a(p, p)", "function a(p: DeliveredPrice) { p.newItem }"),
+            ("TYPE", "", "function a(p: DeliveredPrice) { p.total }"),
             ("CONST", "", "const A = $1 + $2"),
             ("ARITHMETIC USD . Int64", "require p.total + 1 > $2", ""),
             ("ARITHMETIC USD . USD", "require p.total * p.tax > $2", ""),
@@ -213,9 +213,9 @@ predicate affordable(p: DeliveredPrice) { p.total <= Limit }
             "EXPANSION_LIMIT",
             ("require p.newItem\n", chain + " require a29 > 1 require p.newItem\n"),
         )
-        nested = "predicate f0(n: Int64) { n > 0 } "
+        nested = "function f0(n: Int64) { n > 0 } "
         nested += " ".join(
-            f"predicate f{i}(n: Int64) {{ f{i - 1}(n + n) and f{i - 1}(n) }}"
+            f"function f{i}(n: Int64) {{ f{i - 1}(n + n) and f{i - 1}(n) }}"
             for i in range(1, 25)
         )
         self.refuses("EXPANSION_LIMIT|NESTING", extra="\n" + nested)
@@ -223,7 +223,7 @@ predicate affordable(p: DeliveredPrice) { p.total <= Limit }
     def test_inlined_names_never_capture_the_callers(self):
         # Both bodies use x. The argument is the caller's x.
         body = "any(x in s.votes, heavier(s, x.weight))"
-        extra = "\npredicate heavier(s: ReservationState, w: Int64) { any(x in s.votes, x.weight > w) }"
+        extra = "\nfunction heavier(s: ReservationState, w: Int64) { any(x in s.votes, x.weight > w) }"
         built = compiled(
             extra=f"\ndecision D for s: ReservationState {{ when {body} => Yes otherwise => No }}{extra}"
         )
@@ -444,18 +444,51 @@ class Binding(Case):
             with self.subTest(change=change, override=override):
                 self.assertEqual(self.approve(built, change, **override), verdict)
 
-    def test_bind_all_is_the_default_spelled_out(self):
-        everything = " ".join(
-            f"bind p.{f}" for f in SHOP["exports"]["records"]["DeliveredPrice"]
+    def test_bind_all_covers_fields_no_rule_mentions(self):
+        self.assertEqual(self.approve(shop(), dict(version="7")), "NEEDS_APPROVAL")
+
+    def test_dropped_forms_are_rejected_rather_than_reinterpreted(self):
+        for code, *edits in [
+            ("BINDING", (BIND, "bind p.total\n")),
+            ("BINDING", (BIND, "bind p.id bind p.total\n")),
+            ("APPROVAL_USES", ("uses 1", "uses 2")),
+            ("SYNTAX", ("suppress 7200s", "scope tenant identity canonical conflicts overlap suppress 7200s onUnknown retain")),
+            ("SYNTAX", ("invariant history.clear", "require history.clear")),
+        ]:  # fmt: skip
+            with self.subTest(edits=edits):
+                self.refuses(code, *edits)
+        self.refuses(
+            "DECLARATION", extra="\npredicate a(p: DeliveredPrice) { p.newItem }"
         )
+
+    def test_the_host_reads_suppression_windows_from_the_policies(self):
+        from host.sandbox import suppression
+
         self.assertEqual(
-            shop((BIND, "bind all\n"))[0]["semanticDigest"],
-            shop((BIND, everything + "\n"))[0]["semanticDigest"],
+            suppression(),
+            dict(dinner=14400, shopping=7200, returns=1209600, journal=172800),
         )
-        self.assertEqual(
-            self.approve(shop((BIND, "bind all\n")), dict(version="7")),
-            "NEEDS_APPROVAL",
+
+    def test_approvals_on_one_action_share_their_terms(self):
+        second = "approval Principal when p.total > $290 {{ {} expires 30m uses 1 }} acquire Once(p.intent)"
+        claim = "acquire Once(p.intent)"
+        built = shop(
+            (BIND, MATERIAL), (claim, second.format("bind material { p.version }"))
         )
+        self.assertEqual(self.approve(built), "ALLOW")
+        self.assertEqual(self.approve(built, dict(brand="other")), "ALLOW")
+        # A term listed by either approval is covered by both.
+        self.assertEqual(self.approve(built, dict(version="7")), "NEEDS_APPROVAL")
+        self.refuses(
+            "APPROVAL_MATERIAL .* omits p.quantity$",
+            (BIND, MATERIAL.replace("p.quantity ", "")),
+            (claim, second.format("bind material { p.version }")),
+        )
+        # One approval that binds everything covers everything for the action.
+        built = shop(
+            (BIND, "bind material { p.total }\n"), (claim, second.format("bind all"))
+        )
+        self.assertEqual(self.approve(built, dict(brand="other")), "NEEDS_APPROVAL")
 
     def test_material_terms_must_cover_the_effect(self):
         for omitted, source in [
@@ -509,10 +542,10 @@ class Binding(Case):
 
 VOTE = """
 record Vote {{
-    yes: Bool description "Agreed to the booking" trust principal example true
+    yes: Bool description "Agreed to the booking" example true
     weight: Int64
         description "Seats this | vote speaks for" unit "seats" example 2 counterexample 0
-    cost: USD description "Internal margin" sensitivity restricted {}
+    cost: USD description "Internal margin" {}
 }}
 """
 
@@ -532,7 +565,7 @@ class Fields(Case):
         self.assertTrue(all(c.startswith("/fields") for c in diff["changes"]))
 
     def test_descriptions_feed_docs_completions_cases_and_model_context(self):
-        built = compiled(extra=VOTE.format("") + NEXT)
+        built = compiled(extra=VOTE.format("uses [policy]") + NEXT)
         docs = describe.documentation(built[0])
         self.assertIn(r"Seats this \| vote speaks for. Unit: seats", docs)
         found = describe.completions(*built, "Vote.w")
@@ -549,9 +582,31 @@ class Fields(Case):
         self.assertEqual(limits, {"249.99", "250", "250.01", "299.99", "300", "300.01"})
         self.assertIn(("0", "counterexample"), [(c["value"], c["reason"]) for c in cases])  # fmt: skip
 
+    def test_records_may_describe_some_fields_without_their_types(self):
+        built = compiled(
+            extra='\nrecord Vote { weight unit "seats" yes description "Agreed" }'
+        )
+        self.valid(built)
+        self.assertEqual(
+            built[0]["fields"]["Vote"],
+            dict(
+                weight=dict(type="Int64", unit="seats"),
+                yes=dict(type="Bool", description="Agreed"),
+            ),
+        )
+        self.assertIn("cost", describe.model_context(*built, "Vote")["properties"])
+
+    def test_completions_list_every_standard_function(self):
+        found = describe.completions(*compiled())
+        names = {c["label"] for c in found if c["kind"] == "standard"}
+        self.assertLessEqual({"verified", "complete", "fresh", "round", "sum"}, names)
+
     def test_records_must_match_the_exported_type(self):
         for code, extra in [
-            ("RECORD_MISMATCH", "record Vote { yes: Bool }"),
+            ("RECORD_MISMATCH maybe", 'record Vote { maybe description "x" }'),
+            ("EMPTY", "record Vote { yes }"),
+            ("FIELD_ATTRIBUTE yes trust", "record Vote { yes trust provider }"),
+            ("EMPTY", "record Vote { yes sensitivity restricted }"),
             ("RECORD_MISMATCH yes", "record Vote { yes: Text weight: Int64 cost: USD }"),
             ("TYPE_UNKNOWN", "record Ballot { yes: Bool }"),
             ("TYPE", "record Vote { yes: Bool weight: Int64 example $3 cost: USD }"),
@@ -580,7 +635,7 @@ class Fields(Case):
             ("FIELD_USE DeliveredPrice.total approval", dict(total="uses [policy]")),
             ("FIELD_USE DeliveredPrice.brand ranking", dict(brand="uses [approval]")),
             ("FIELD_FRESHNESS DeliveredPrice.inStock", dict(inStock="freshness 5m")),
-            ("FIELD_DISCLOSURE DeliveredPrice.quantity", dict(quantity="sensitivity restricted")),
+            ("FIELD_DISCLOSURE DeliveredPrice.quantity", dict(quantity="uses [policy, approval]")),
         ]:  # fmt: skip
             with self.subTest(notes=notes):
                 self.refuses(code, extra=self.offer(**notes))
@@ -588,8 +643,8 @@ class Fields(Case):
             extra=self.offer(
                 brand="trust model uses [ranking, approval]",
                 total="uses [policy, approval]",
-                inStock="freshness 60m source Catalog trust authoritative",
-                quantity="sensitivity restricted uses [policy, approval, disclosure]",
+                inStock="freshness 60m source Catalog",
+                quantity="uses [policy, approval, disclosure]",
             )
         )
 

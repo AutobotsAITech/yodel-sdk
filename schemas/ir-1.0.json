@@ -157,6 +157,23 @@
             {
               "type": "string",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "keys"
+              ],
+              "additionalProperties": false
             }
           ],
           "minItems": 4,
@@ -356,8 +373,7 @@
           "$ref": "#/$defs/Expr"
         },
         "uses": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$"
+          "const": "1"
         },
         "mode": {
           "enum": [
@@ -507,23 +523,6 @@
                 "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
               }
             },
-            "require": {
-              "type": "array",
-              "items": {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "string",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
-                  },
-                  {
-                    "$ref": "#/$defs/Expr"
-                  }
-                ],
-                "minItems": 2,
-                "items": false
-              }
-            },
             "invariant": {
               "type": "array",
               "items": {
@@ -573,7 +572,6 @@
             "kind",
             "scope",
             "prohibit",
-            "require",
             "invariant",
             "approval",
             "budget"
@@ -1433,24 +1431,11 @@
           "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
         },
         "trust": {
-          "enum": [
-            "authoritative",
-            "principal",
-            "provider",
-            "model"
-          ]
+          "const": "model"
         },
         "freshness": {
           "type": "string",
           "pattern": "^[1-9][0-9]*$"
-        },
-        "sensitivity": {
-          "enum": [
-            "public",
-            "internal",
-            "confidential",
-            "restricted"
-          ]
         },
         "uses": {
           "type": "array",

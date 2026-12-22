@@ -3,23 +3,8 @@
 from decimal import Decimal
 from datetime import datetime, timedelta
 from typing import Any, Iterator
-from . import Data
+from . import Data, call
 
-STANDARD = {
-    "known": "Bool, whether the argument can be evaluated",
-    "present": "Bool, whether an Optional holds a value",
-    "value": "The value inside an Optional",
-    "fresh": "Bool, whether a fact is younger than a Duration",
-    "min": "The smaller of two values",
-    "max": "The larger of two values",
-    "abs": "The magnitude of a number",
-    "round": "Round to a number of places, half to even",
-    "size": "Int64, the length of a List",
-    "any": "Bool, any(x in list, test)",
-    "all": "Bool, all(x in list, test)",
-    "count": "Int64, count(x in list, test)",
-    "sum": "Total of sum(x in list, amount)",
-}
 JSON_TYPES = {
     "Bool": dict(type="boolean"),
     "Int64": dict(type="string", pattern="^-?(0|[1-9][0-9]*)$"),
@@ -38,9 +23,7 @@ def fields(bundle: Data) -> Data:
 
 def visible(field: Data) -> bool:
     """Whether a model may see this field at all."""
-    if "uses" in field:
-        return "model" in field["uses"]
-    return field.get("sensitivity") not in ("confidential", "restricted")
+    return "uses" not in field or "model" in field["uses"]
 
 
 def documentation(bundle: Data) -> str:
@@ -53,7 +36,6 @@ def documentation(bundle: Data) -> str:
                 ("unit", "Unit"),
                 ("source", "Source"),
                 ("trust", "Trust"),
-                ("sensitivity", "Sensitivity"),
             ]:
                 if key in f:
                     notes.append(f"{label}: {f[key]}")
@@ -107,7 +89,7 @@ def completions(bundle: Data, exports: Data, prefix: str = "") -> list[Data]:
     ]
     found += [
         dict(label=name, kind="standard", type="", detail=detail)
-        for name, detail in STANDARD.items()
+        for name, detail in call("builtins")["builtins"]
     ]
     return sorted(
         (c for c in found if c["label"].startswith(prefix)), key=lambda c: c["label"]

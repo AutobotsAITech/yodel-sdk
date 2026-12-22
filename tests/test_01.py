@@ -43,7 +43,7 @@ class Compiler(unittest.TestCase):
         self.assertEqual(inquiry["semantic"], v["program"])
         self.assertEqual(
             inquiry["semanticDigest"],
-            "4dd21f7522720942f7376f9f3812a344467181f147772f3b94ae548c48cbf3a0",
+            "f4ae614092b833ee7d9725386627eec937c5f87f5362c4352624b88e03f2da75",
         )
         self.assertEqual(
             inquiry["lockDigest"],

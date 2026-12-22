@@ -54,11 +54,7 @@ strategy ThreeWayMatch for ReconcileInvoice {
 }
 
 claim InvoiceDisposition(org: OrganizationRef, vendor: VendorRef, number: Text) {
-    scope tenant
-    identity canonical
-    conflicts overlap
     suppress 48h
-    onUnknown retain
 }
 
 fact Packet for i: InvoiceRef returns PacketView from Catalog
@@ -111,12 +107,7 @@ action CreateDraftBill for p: Disposition observes e: Receipt {
     require vacant(p)
     require verifiedMatch(p)
     approval Accountant when p.amount > $10000 {
-        bind p.request
-        bind p.key
-        bind p.kind
-        bind p.amount
-        bind p.payload
-        bind p.versions
+        bind all
         expires 24h
         uses 1
     }

@@ -34,8 +34,7 @@ goal ReserveDinner for t: DinnerRequest {
 strategy Direct for ReserveDinner { graph Workflow }
 
 claim Once (intent: EntityRef<Intent>) {
-    scope tenant identity canonical conflicts overlap
-    suppress 14400s onUnknown retain
+    suppress 14400s
 }
 
 fact Current for intent: EntityRef<Intent> returns TableOffer from Catalog
@@ -54,7 +53,7 @@ action ReserveTable for p: TableOffer observes e: Reservation {
     authority Submit
     require fresh(Current(p.intent), 4h)
     approval Principal when p.fee > $25 {
-        bind p.id bind p.version bind p.restaurant bind p.slot bind p.seats bind p.slotTime bind p.miles bind p.italian bind p.outdoor bind p.available bind p.fee
+        bind all
         expires 30m uses 1
     }
     acquire Once(p.intent)

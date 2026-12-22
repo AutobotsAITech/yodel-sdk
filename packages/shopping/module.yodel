@@ -36,8 +36,7 @@ goal BuyHeadphones for t: PurchaseRequest {
 strategy Direct for BuyHeadphones { graph Workflow }
 
 claim Once (intent: EntityRef<Intent>) {
-    scope tenant identity canonical conflicts overlap
-    suppress 7200s onUnknown retain
+    suppress 7200s
 }
 
 fact Current for intent: EntityRef<Intent> returns DeliveredPrice from Catalog
@@ -56,7 +55,7 @@ action Checkout for p: DeliveredPrice observes e: AcceptedOrder {
     authority Submit
     require fresh(Current(p.intent), 60m)
     approval Principal when p.total > $250 {
-        bind p.id bind p.version bind p.seller bind p.item bind p.quote bind p.stock bind p.brand bind p.newItem bind p.approved bind p.inStock bind p.noiseCanceling bind p.quantity bind p.price bind p.tax bind p.shipping bind p.total
+        bind all
         expires 30m uses 1
     }
     acquire Once(p.intent)

@@ -31,8 +31,7 @@ goal ReturnShoes for t: OrderLine {
 strategy Direct for ReturnShoes { graph Workflow }
 
 claim Once (intent: EntityRef<Intent>) {
-    scope tenant identity canonical conflicts overlap
-    suppress 1209600s onUnknown retain
+    suppress 1209600s
 }
 
 fact Current for intent: EntityRef<Intent> returns ReturnOption from Catalog
@@ -51,7 +50,7 @@ action OpenReturn for p: ReturnOption observes e: PostedRefund {
     authority Submit
     require fresh(Current(p.intent), 48h)
     approval Principal when p.fee > $0 {
-        bind p.id bind p.version bind p.order bind p.line bind p.payment bind p.eligible bind p.fee bind p.original bind p.refund
+        bind all
         expires 30m uses 1
     }
     acquire Once(p.intent)

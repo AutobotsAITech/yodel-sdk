@@ -14,21 +14,21 @@ evaluator refuses a feature it doesn't know.
 ```yodel
 const HardLimit = $300
 
-predicate eligible(p: DeliveredPrice) {
+function eligible(p: DeliveredPrice) {
     p.newItem and p.approved and p.inStock and p.quantity == 1
 }
 
 function goods(p: DeliveredPrice) returns USD { p.price * p.quantity }
 
-predicate withinBudget(p: DeliveredPrice) {
+function withinBudget(p: DeliveredPrice) {
     let delivered = goods(p) + p.tax + p.shipping
     delivered <= HardLimit
 }
 ```
 
-A predicate returns `Bool`. A function returns the type you declare. Both see
-only their parameters and constants, so pass in anything else they need. They
-can call each other but not themselves.
+A function returns `Bool` unless you declare another type. It sees only its
+parameters and constants, so pass in anything else it needs. Functions can call
+each other but not themselves.
 
 Use `let` inside any block. The name lasts until the block ends, can't shadow
 another name and must be used.
@@ -42,7 +42,7 @@ allow Checkout as p {
 }
 ```
 
-The compiler expands names in place. Moving a condition into a predicate leaves
+The compiler expands names in place. Moving a condition into a function leaves
 the digest unchanged, so `yodel diff` reports nothing to review.
 
 ### Read a field from a fact
@@ -136,12 +136,11 @@ state your application never produces. It never calls a reachable row unreachabl
 
 | Mode | Asks again when |
 | --- | --- |
-| `bind all` | Any field of the candidate changes |
+| `bind all` | Any field of the candidate changes, or anything in the program |
 | `bind material { ... }` | A listed term changes, or anything in the program |
 | `bind contract Name` | A listed term, the contract version, the action or the package changes |
 
-`bind all` is the default. The original `bind p.id bind p.total` form also covers
-the whole candidate.
+Use `bind all` unless you have a reason to leave a field out.
 
 ```text
 approval Principal when p.total > $250 {
@@ -161,11 +160,14 @@ contract CheckoutTerms version 1 for p: DeliveredPrice {
 ```
 
 Every mode also binds the principal, tenant, subject, claim keys, epoch, spending
-cap and deadline. If one approval on an action uses full binding, all of them do.
+cap and deadline. An approval is good for one use, so `uses` is always 1.
+
+Approvals on one action share their terms. A change to a term that either lists
+voids both, so list each term once. If one approval uses `bind all`, all of them do.
 
 `APPROVAL_MATERIAL` rejects terms that omit a field from:
 
-* the approval's own `when` condition;
+* the `when` condition of any approval on the action;
 * the `confirm` rules of the action's evidence;
 * the connector's `permittedFields` or `sums` totals; or
 * a field description with `uses [effect]`.
@@ -179,23 +181,22 @@ is stricter and approves one exact reviewed document in every mode.
 
 ## Describe fields
 
-A `record` block restates an exported record and explains it. List each field
-with its exported type.
+A `record` block explains the fields of an exported record. Describe only the
+fields you need to. You may restate a type, as in `yes: Bool`, and the compiler
+checks it. Restate it for a field named after an attribute, such as `unit`.
 
 ```yodel
 record Vote {
-    yes: Bool
+    yes
         description "The restaurant agreed to hold the table"
-        trust provider
         example true
-    weight: Int64
+    weight
         description "Seats this vote covers"
         unit "seats"
         example 2
         counterexample 0
-    cost: USD
+    cost
         description "Our margin on the booking"
-        sensitivity restricted
         uses [policy]
 }
 ```
@@ -204,10 +205,9 @@ record Vote {
 | --- | --- | --- |
 | `description`, `unit` | Text | |
 | `source` | An issuer | The issuer exists |
-| `trust` | `authoritative`, `principal`, `provider`, `model` | A `model` field may only rank candidates |
+| `trust` | `model` | The model wrote it, so it may only rank candidates |
 | `freshness` | A duration | An action whose rules read the field requires `fresh` within that time |
-| `sensitivity` | `public`, `internal`, `confidential`, `restricted` | The last two need `uses [disclosure]` to be sent |
-| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model` | Rules use the field only as listed |
+| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model` | The field is used only as listed. Without `disclosure` it can't be sent |
 | `example`, `counterexample` | Literals, repeatable | They have the field's type and don't overlap |
 
 Descriptions stay outside the program digest, so better wording doesn't void
@@ -222,18 +222,19 @@ yodel describe shopping --format model --record DeliveredPrice
 
 `docs` prints Markdown tables. `cases` lists examples, counterexamples and the
 values on each side of every limit in the rules. `completions` lists names and
-types for an editor. `model` prints a JSON Schema for a prompt and leaves out
-fields that are confidential, restricted or not listed for `model` use. In
+types for an editor. `model` prints a JSON Schema for a prompt. It leaves out
+fields whose `uses` omits `model`, so give every private field a `uses` list. In
 Python, use `yodel.describe`.
 
 ## Write it from Python
 
-`yodel.builder` has `Constant`, `Predicate`, `Function`, `Decision`, `Contract`,
-`Record` and `Field`. `Approval` takes `mode`, and each block takes `let`.
+`yodel.builder` has `Constant`, `Function`, `Decision`, `Contract`, `Record` and
+`Field`. `Approval` covers the whole candidate unless you pass `material` or
+`contract`. Each block takes `let`.
 
 ```python
-from yodel.builder import Approval, Predicate
+from yodel.builder import Approval, Function
 
-Predicate("cheap", ("p: DeliveredPrice",), ("p.total <= $300", "p.newItem"))
-Approval("Principal", ("p.total", "p.quote"), "30m", 1, mode="material")
+Function("cheap", ("p: DeliveredPrice",), "p.total <= $300 and p.newItem")
+Approval("Principal", "30m", material=("p.total", "p.quote"))
 ```

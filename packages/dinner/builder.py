@@ -62,7 +62,7 @@ package = Package(
         Declaration(
             kind="claim",
             name="Once",
-            body="(intent: EntityRef<Intent>) {\n    scope tenant identity canonical conflicts overlap\n    suppress 14400s onUnknown retain\n}",
+            body="(intent: EntityRef<Intent>) { suppress 14400s }",
         ),
         Declaration(
             kind="fact",
@@ -93,21 +93,7 @@ package = Package(
             require=("fresh(Current(p.intent), 4h)",),
             approval=Approval(
                 role="Principal",
-                bind=(
-                    "p.id",
-                    "p.version",
-                    "p.restaurant",
-                    "p.slot",
-                    "p.seats",
-                    "p.slotTime",
-                    "p.miles",
-                    "p.italian",
-                    "p.outdoor",
-                    "p.available",
-                    "p.fee",
-                ),
                 expires="30m",
-                uses=1,
                 when="p.fee > $25",
             ),
             acquire="Once(p.intent)",

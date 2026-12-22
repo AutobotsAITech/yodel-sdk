@@ -58,15 +58,13 @@ terms that approval covers.
 
 ```text
 approval Principal when p.total > $250 {
-    bind p.id bind p.version bind p.seller bind p.item bind p.quote bind p.stock
-    bind p.brand bind p.newItem bind p.approved bind p.inStock bind p.noiseCanceling
-    bind p.quantity bind p.price bind p.tax bind p.shipping bind p.total
+    bind all
     expires 30m uses 1
 }
 ```
 
-Approval is good for one use within 30 minutes. By default a change to any field
-of the order invalidates that approval. Even a fresh approval cannot override
+Approval is good for one use within 30 minutes. `bind all` means a change to any
+field of the order invalidates that approval. Even a fresh approval cannot override
 the $300 limit. The [language guide](LANGUAGE.md#choose-what-an-approval-covers)
 shows how to bind only the terms that matter.
 

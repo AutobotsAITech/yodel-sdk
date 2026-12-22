@@ -58,56 +58,41 @@ class Constant:
 
 
 @dataclass(frozen=True)
-class Predicate:
-    """A reusable condition. `where` clauses are joined with `and`."""
-
-    name: str
-    params: tuple[str, ...]
-    where: tuple[str, ...]
-    let: Names = ()
-
-    def render(self) -> str:
-        if not self.where:
-            raise ValueError("EMPTY")
-        body = " and ".join(f"({w})" for w in self.where)
-        return f"predicate {identifier(self.name)}({', '.join(self.params)}) {{ {lets(self.let)} {body} }}"
-
-
-@dataclass(frozen=True)
 class Function:
+    """A named expression. Without `returns` it is a condition."""
+
     name: str
     params: tuple[str, ...]
-    returns: str
     value: str
+    returns: str = "Bool"
     let: Names = ()
 
     def render(self) -> str:
-        return f"function {identifier(self.name)}({', '.join(self.params)}) returns {self.returns} {{ {lets(self.let)} {self.value} }}"
+        returns = "" if self.returns == "Bool" else f" returns {self.returns}"
+        return f"function {identifier(self.name)}({', '.join(self.params)}){returns} {{ {lets(self.let)} {self.value} }}"
 
 
 @dataclass(frozen=True)
 class Field:
     """What one exported record field means. Examples use source syntax."""
 
-    type: str
     description: str | None = None
     unit: str | None = None
     source: str | None = None
-    trust: Literal["authoritative", "principal", "provider", "model"] | None = None
+    trust: Literal["model"] | None = None
     freshness: str | None = None
-    sensitivity: Literal["public", "internal", "confidential", "restricted"] | None = (
-        None
-    )
     uses: tuple[str, ...] = ()
     examples: tuple[str, ...] = ()
     counterexamples: tuple[str, ...] = ()
+    # Checked against the exported type. Leave it out to use that type.
+    type: str | None = None
 
     def render(self) -> str:
-        parts = [self.type]
+        parts = [f": {self.type}"] if self.type else []
         for key in ("description", "unit"):
             if (text := getattr(self, key)) is not None:
                 parts.append(f"{key} {json.dumps(text)}")
-        for key in ("source", "trust", "freshness", "sensitivity"):
+        for key in ("source", "trust", "freshness"):
             if (word := getattr(self, key)) is not None:
                 parts.append(f"{key} {word}")
         if self.uses:
@@ -123,9 +108,7 @@ class Record:
     fields: dict[str, Field]
 
     def render(self) -> str:
-        body = " ".join(
-            f"{identifier(k)}: {f.render()}" for k, f in self.fields.items()
-        )
+        body = " ".join(f"{identifier(k)} {f.render()}" for k, f in self.fields.items())
         return f"record {identifier(self.name)} {{ {body} }}"
 
 
@@ -235,28 +218,24 @@ class Evidence:
 
 @dataclass(frozen=True)
 class Approval:
+    """Covers the whole candidate unless `material` or `contract` names terms."""
+
     role: str
-    bind: tuple[str, ...]
     expires: str
-    uses: int
     when: str | None = None
-    # Without a mode, `bind` lists fields to show while the whole candidate is bound.
-    mode: Literal["all", "material", "contract"] | None = None
+    material: tuple[str, ...] = ()
     contract: str | None = None
 
     def render(self) -> str:
         trigger = f"when {self.when}" if self.when else ""
-        if (self.mode == "contract") != bool(self.contract) or (
-            self.mode in ("all", "contract") and self.bind
-        ):
+        if self.material and self.contract:
             raise ValueError("BINDING")
-        bind = {
-            None: lines("bind", self.bind),
-            "all": "bind all",
-            "material": f"bind material {{ {' '.join(self.bind)} }}",
-            "contract": f"bind contract {self.contract}",
-        }[self.mode]
-        return f"approval {self.role} {trigger} {{ {bind} expires {self.expires} uses {self.uses} }}"
+        bind = "all"
+        if self.material:
+            bind = f"material {{ {' '.join(self.material)} }}"
+        elif self.contract:
+            bind = f"contract {self.contract}"
+        return f"approval {self.role} {trigger} {{ bind {bind} expires {self.expires} uses 1 }}"
 
 
 @dataclass(frozen=True)

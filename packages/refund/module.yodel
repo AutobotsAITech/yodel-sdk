@@ -14,7 +14,7 @@ goal RefundLine for t: RefundRequest {
 }
 strategy Direct for RefundLine { graph Workflow }
 claim Once(line: EntityRef<Line>) {
-    scope tenant identity canonical conflicts overlap suppress 48h onUnknown retain
+    suppress 48h
 }
 fact Current for line: EntityRef<Line> returns Credit from Catalog
 evidence Proof for p: Credit observes e: Posting {
@@ -27,7 +27,7 @@ action IssueRefund for p: Credit observes e: Posting {
     effect { disclose external irreversible write }
     authority Submit
     require fresh(Current(p.line), 60s)
-    approval Principal { bind p.line bind p.amount expires 30m uses 1 }
+    approval Principal { bind all expires 30m uses 1 }
     acquire Once(p.line)
     execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
     requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup

@@ -121,9 +121,7 @@ fn compare(a: &V, b: &V, ty: &str) -> Result<Ordering, Finding> {
 }
 
 fn millis(v: &V) -> Result<i64, Finding> {
-    chrono::DateTime::parse_from_rfc3339(s(v))
-        .map(|x| x.timestamp_millis())
-        .map_err(|_| Error)
+    arithmetic::millis(v).ok_or(Error)
 }
 
 // Apply knowledge-time filtering before version selection and freshness.
@@ -204,11 +202,13 @@ impl Context<'_> {
             }
             "const" => decision::known(e, self.exports).ok_or(Unknown),
             "field" => {
-                let record = if e[2][1] == "call" && self.decls[s(&e[2][2])]["kind"] == "fact" {
-                    let key = self.expr(&e[2][3][0])?;
-                    self.row(s(&e[2][2]), &key)?
-                } else {
-                    self.expr(&e[2])?
+                // The compiler lists the key fields when the record is a fact.
+                let record = match e.get(4) {
+                    Some(fact) => {
+                        let key = self.expr(&e[2][3][0])?;
+                        self.row(arr(&fact["keys"]), &key)?
+                    }
+                    None => self.expr(&e[2])?,
                 };
                 record.get(s(&e[3])).cloned().ok_or(Unknown)
             }
@@ -408,7 +408,7 @@ impl Context<'_> {
     /// The authoritative row a fact returns, whether or not the candidate still
     /// matches it. Only field reads use this. Reading the whole fact continues
     /// to require that the candidate equals a current row.
-    fn row(&self, fact: &str, key: &V) -> Eval {
+    fn row(&self, keys: &[V], key: &V) -> Eval {
         let snap = self.snap;
         if snap["trusted"] != true
             || millis(&snap["observed"])? > millis(&snap["cutoff"])?
@@ -416,32 +416,13 @@ impl Context<'_> {
         {
             return Err(Unknown);
         }
-        let d = &self.decls[fact];
-        let ty = s(&d["input"][1]);
-        let short = |t: &str| t.rsplit('.').next().unwrap().to_owned();
-        let resolve = |t: &str| {
-            let mut t = t.to_owned();
-            for _ in 0..24 {
-                match self.exports["aliases"][&short(&t)].as_str() {
-                    Some(a) => t = a.to_owned(),
-                    None => break,
-                }
-            }
-            t
-        };
-        let record = &self.exports["records"][short(s(&d["returns"]))];
-        let keys: Vec<_> = obj(record)
-            .iter()
-            .filter(|(_, t)| resolve(s(t)) == resolve(ty))
-            .map(|(n, _)| n)
-            .collect();
         let current = snap.get("current").ok_or(Unknown)?;
         let one = std::slice::from_ref(current);
         let mut rows: Vec<_> = current
             .as_array()
             .map_or(one, Vec::as_slice)
             .iter()
-            .filter(|r| keys.iter().any(|k| r[k.as_str()] == *key))
+            .filter(|r| keys.iter().any(|k| r[s(k)] == *key))
             .collect();
         // Several offers can share a key. Prefer the one with the candidate's id.
         if rows.len() > 1 {
@@ -678,7 +659,6 @@ fn decide(r: &V) -> Res {
             dec.reason(1, action_id, "PROHIBITED")
         }
         ctx.checks(&mut dec, &owner["invariant"]);
-        ctx.checks(&mut dec, &owner["require"]);
     }
     if let Some(amounts) = snap.get("remaining") {
         let costs = manifest;

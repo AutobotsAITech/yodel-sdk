@@ -37,7 +37,7 @@ fn canonical(n: BigDecimal, ty: &str) -> Option<V> {
     (digits.trim_start_matches('0').len() <= 38 && scale <= 18)
         .then(|| json!(if text == "-0" { "0" } else { &text }))
 }
-fn millis(v: &V) -> Option<i64> {
+pub fn millis(v: &V) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(v.as_str()?)
         .ok()
         .map(|t| t.timestamp_millis())

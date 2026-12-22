@@ -20,7 +20,7 @@ fn comment(source: &str) -> Result<Option<usize>, String> {
         None => Ok(None),
     }
 }
-const RESERVED: &str = "import goal for subject apply allow as prohibit invariant require prefer track policy scope approval before when strategy graph fact returns from evidence observes issuer budget confirm action effect authority acquire execution profile maxAttempts retries onUnknown requires bind expires uses claim identity canonical conflicts overlap suppress retain connector manifest binding implementation List Optional EntityRef true false date instant none or and not in test given inject at run expect history input candidate observation context predicate function const let match decision otherwise";
+const RESERVED: &str = "import goal for subject apply allow as prohibit invariant require prefer track policy scope approval before when strategy graph fact returns from evidence observes issuer budget confirm action effect authority acquire execution profile maxAttempts retries onUnknown requires bind expires uses claim suppress connector manifest binding implementation List Optional EntityRef true false date instant none or and not in test given inject at run expect history input candidate observation context function const let match decision otherwise";
 
 pub fn literal(token: &str) -> Res {
     if token.starts_with('"') {
@@ -87,8 +87,7 @@ pub fn literal(token: &str) -> Res {
 }
 
 /// Attributes accepted after a record field.
-const ATTRIBUTES: &str =
-    "description unit source trust freshness sensitivity uses example counterexample";
+const ATTRIBUTES: &str = "description unit source trust freshness uses example counterexample";
 /// Upper bound on syntax nodes copied while expanding names in one file.
 pub const EXPANSION: usize = 65536;
 
@@ -125,7 +124,7 @@ struct Parser<'a> {
     spans: V,
     rule: String,
     locals: Vec<Local>,
-    /// Inside a predicate or function, where only parameters and constants resolve.
+    /// Inside a function, where only parameters and constants resolve.
     closed: bool,
     copied: usize,
 }
@@ -476,7 +475,8 @@ impl<'a> Parser<'a> {
                         ensure(expires[0] == "Duration" || expires[1] == "path", "DURATION")?;
                         a["expires"] = expires;
                         self.want("uses")?;
-                        a["uses"] = json!(self.count(true)?);
+                        ensure(self.pop()? == "1", "APPROVAL_USES an approval is used once")?;
+                        a["uses"] = json!("1");
                         self.want("}")?;
                         a
                     }
@@ -497,8 +497,7 @@ impl<'a> Parser<'a> {
         }
         Ok(json!(paths))
     }
-    /// `bind all`, `bind material { ... }`, `bind contract Name`, or the original
-    /// list of `bind p.field` clauses, which also covers the whole candidate.
+    /// `bind all`, `bind material { ... }` or `bind contract Name`.
     fn binding_mode(&mut self, a: &mut V) -> Result<(), String> {
         self.want("bind")?;
         if self.take("all") {
@@ -512,11 +511,7 @@ impl<'a> Parser<'a> {
             a["contract"] = json!(self.reference()?);
             a["bind"] = json!([]);
         } else {
-            let mut bind = vec![self.path()?];
-            while self.take("bind") {
-                bind.push(self.path()?)
-            }
-            a["bind"] = json!(bind);
+            return Err("BINDING expected all, material or contract".into());
         }
         Ok(())
     }
@@ -528,8 +523,10 @@ impl<'a> Parser<'a> {
         Ok(text)
     }
     fn field(&mut self) -> Res {
-        self.want(":")?;
-        let mut f = json!({"type": self.typ(0)?});
+        let mut f = json!({});
+        if self.take(":") {
+            f["type"] = json!(self.typ(0)?);
+        }
         // `unit: Text` starts the next field. `unit "seats"` describes this one.
         while ATTRIBUTES.split_whitespace().any(|k| k == self.peek())
             && self.ts[self.i + 1].0 != ":"
@@ -563,6 +560,7 @@ impl<'a> Parser<'a> {
         }
         // Mutable lookups above insert nulls for absent keys.
         f.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        ensure(!obj(&f).is_empty(), "EMPTY")?;
         Ok(f)
     }
     fn decision(&mut self, v: &mut V, id: &str) -> Result<(), String> {
@@ -630,7 +628,7 @@ impl<'a> Parser<'a> {
             self.rule = id.clone();
             ensure(decls.get(&id).is_none(), "DUPLICATE")?;
             let mut v = json!({"kind":kind});
-            self.closed = matches!(kind, "predicate" | "function" | "const" | "decision");
+            self.closed = matches!(kind, "function" | "const" | "decision");
             if matches!(kind, "action" | "goal" | "evidence" | "fact" | "decision") {
                 self.want("for")?;
                 v["input"] = self.binder()?;
@@ -677,10 +675,10 @@ impl<'a> Parser<'a> {
                         ),
                         "SCOPE",
                     )?;
-                    v = json!({"kind":kind,"scope":scope,"prohibit":[],"require":[],"invariant":[],"approval":[],"budget":{}});
+                    v = json!({"kind":kind,"scope":scope,"prohibit":[],"invariant":[],"approval":[],"budget":{}});
                     self.want("{")?;
                     ensure(self.peek() != "}", "EMPTY")?;
-                    self.clauses(&mut v, &id, "prohibit require invariant approval budget")?
+                    self.clauses(&mut v, &id, "prohibit invariant approval budget")?
                 }
                 "strategy" => {
                     self.want("for")?;
@@ -703,16 +701,11 @@ impl<'a> Parser<'a> {
                     }
                     self.want(")")?;
                     self.want("{")?;
-                    for w in "scope tenant identity canonical conflicts overlap suppress"
-                        .split_whitespace()
-                    {
-                        self.want(w)?
-                    }
+                    self.want("suppress")?;
+                    // The IR spells out the only claim semantics there are.
                     v = json!({"kind":kind,"params":ps,"scope":"tenant","identity":"canonical","conflicts":"overlap","suppress":self.limit()?,"onUnknown":"retain"});
-                    self.want("onUnknown")?;
-                    self.want("retain")?
                 }
-                "predicate" | "function" => {
+                "function" => {
                     self.want("(")?;
                     let mut ps = vec![];
                     while !self.take(")") {
@@ -726,8 +719,7 @@ impl<'a> Parser<'a> {
                     ensure(!ps.is_empty(), "EMPTY")?;
                     v["params"] = json!(ps);
                     v["returns"] = json!("Bool");
-                    if kind == "function" {
-                        self.want("returns")?;
+                    if self.take("returns") {
                         v["returns"] = json!(self.typ(0)?);
                     }
                     self.want("{")?;

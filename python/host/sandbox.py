@@ -14,7 +14,8 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
-from yodel import decode, Data, ROOT, closure, directory, digest, evaluate
+from yodel import compile, decode, Data, ROOT, closure, directory, digest, evaluate
+from yodel.snapshot import declaration
 from yodel.world import snapshot
 from .controller import Deployment
 from .provider import provider, Endpoints
@@ -130,6 +131,21 @@ def contracts() -> dict[str, Data]:
             permittedFields=["reference"],
             mode="SIMULATION_ONLY",
         )
+    return result
+
+
+@lru_cache
+def suppression() -> dict[str, int]:
+    """How long each policy says a settled claim keeps suppressing, in seconds."""
+    result = {}
+    for kind, package in [
+        ("dinner", "dinner"),
+        ("shopping", "shopping"),
+        ("returns", "returns"),
+        ("journal", "accounting.ap"),
+    ]:
+        window = declaration(compile(package), "claim")["suppress"][2]
+        result[kind] = -(-int(window) // 1000)
     return result
 
 
@@ -401,6 +417,7 @@ def sandbox(count: int = 2) -> Iterator[list[Lab]]:
                     secrets.token_bytes(32),
                     expected,
                     {k: attest(v, tenant) for k, v in expected.items()},
+                    suppression(),
                 )
                 lab = Lab(dep, endpoints[tenant], admin)
                 lab.control(defaults())

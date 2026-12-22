@@ -5,6 +5,49 @@ type Deps = BTreeMap<(String, String), BTreeSet<String>>;
 static PRIMITIVES: LazyLock<V> =
     LazyLock::new(|| serde_json::from_str(include_str!("primitive_dependencies.json")).unwrap());
 
+/// Standard functions as name, group and description. `fact` names cannot be
+/// redefined. A package may define its own function with a `value` name.
+pub const BUILTINS: [(&str, &str, &str); 15] = [
+    (
+        "known",
+        "fact",
+        "Bool, whether the argument can be evaluated",
+    ),
+    ("present", "fact", "Bool, whether an Optional holds a value"),
+    ("value", "fact", "The value inside an Optional"),
+    (
+        "fresh",
+        "fact",
+        "Bool, whether a fact is younger than a Duration",
+    ),
+    (
+        "verified",
+        "fact",
+        "Bool, whether the host trusts the snapshot",
+    ),
+    (
+        "complete",
+        "fact",
+        "Bool, whether a record is marked complete",
+    ),
+    ("min", "value", "The smaller of two values"),
+    ("max", "value", "The larger of two values"),
+    ("abs", "value", "The magnitude of a number"),
+    (
+        "round",
+        "value",
+        "Round to a number of places, half to even",
+    ),
+    ("size", "value", "Int64, the length of a List"),
+    ("any", "collection", "Bool, any(x in list, test)"),
+    ("all", "collection", "Bool, all(x in list, test)"),
+    ("count", "collection", "Int64, count(x in list, test)"),
+    ("sum", "collection", "Total of sum(x in list, amount)"),
+];
+fn builtin(name: &str, group: &str) -> bool {
+    BUILTINS.iter().any(|(n, g, _)| *n == name && *g == group)
+}
+
 fn set(v: &mut V) -> Result<(), String> {
     let a = v.as_array_mut().ok_or("SET")?;
     a.sort_by_cached_key(|x| x.to_string());
@@ -188,7 +231,7 @@ impl Env<'_> {
     fn local_kind(&self, n: &str) -> &str {
         s(&self.decls[&self.local(n)]["kind"])
     }
-    /// Predicates expand in place, so they may not call themselves.
+    /// Functions expand in place, so they may not call themselves.
     fn check_cycles(&self) -> Result<(), String> {
         fn walk(
             env: &Env,
@@ -201,12 +244,12 @@ impl Env<'_> {
             }
             ensure(
                 !open.iter().any(|x| x == id) && open.len() < 32,
-                &format!("PREDICATE_CYCLE {id}"),
+                &format!("FUNCTION_CYCLE {id}"),
             )?;
             open.push(id.to_owned());
             let mut calls = vec![];
             visit(&env.decls[id]["body"], &mut |e| {
-                if e[1] == "call" && matches!(env.local_kind(s(&e[2])), "predicate" | "function") {
+                if e[1] == "call" && env.local_kind(s(&e[2])) == "function" {
                     calls.push(env.local(s(&e[2])));
                 }
             });
@@ -219,7 +262,7 @@ impl Env<'_> {
         }
         let mut done = BTreeSet::new();
         for (id, d) in obj(self.decls) {
-            if matches!(s(&d["kind"]), "predicate" | "function") {
+            if d["kind"] == "function" {
                 walk(self, id, &mut vec![], &mut done)?
             }
         }
@@ -417,7 +460,7 @@ impl Env<'_> {
                     s(&e[0]).into()
                 }
             }
-            // The parser emits `const` for free names inside a predicate, so a
+            // The parser emits `const` for free names inside a function, so a
             // caller's alias can never stand in for them.
             "path" | "const" => {
                 if op == "path" && ctx.contains_key(n.split('.').next().unwrap()) {
@@ -467,11 +510,15 @@ impl Env<'_> {
                 if e[2][1] == "call" && source["kind"] == "fact" {
                     // The lookup finds the row whose key equals the argument.
                     let key = self.typ(s(&source["input"][1]), 0)?;
-                    let mut keyed = false;
-                    for t in obj(&self.ex["records"][&record]).values() {
-                        keyed |= self.typ(s(t), 0)? == key
+                    let mut keys = vec![];
+                    for (n, t) in obj(&self.ex["records"][&record]) {
+                        if self.typ(s(t), 0)? == key {
+                            keys.push(n)
+                        }
                     }
-                    ensure(keyed, "FACT_KEY")?;
+                    ensure(!keys.is_empty(), "FACT_KEY")?;
+                    let keys = json!({"keys":keys});
+                    e.as_array_mut().unwrap().push(keys);
                 }
                 self.reads.push((record, field, id.to_owned()));
                 ty
@@ -486,12 +533,12 @@ impl Env<'_> {
                     .ok_or_else(|| format!("ARITHMETIC {left} {op} {right}"))?
                     .into()
             }
-            "call" if matches!(self.local_kind(&n), "predicate" | "function") => {
+            "call" if self.local_kind(&n) == "function" => {
                 let d = &self.decls[&self.local(&n)];
                 self.inline(e, d, ctx, id)?
             }
             "call"
-                if matches!(n.as_str(), "min" | "max" | "abs" | "round" | "size")
+                if builtin(&n, "value")
                     && self.local_kind(&n).is_empty()
                     && self.ex["functions"].get(&n).is_none() =>
             {
@@ -518,11 +565,7 @@ impl Env<'_> {
                         sig.extend(arr(&d["params"]).iter().map(|a| s(&a[1])));
                         "Claim".into()
                     }
-                    _ if matches!(
-                        n.as_str(),
-                        "fresh" | "verified" | "complete" | "known" | "present" | "value"
-                    ) =>
-                    {
+                    _ if builtin(&n, "fact") => {
                         name = format!("builtin.{n}");
                         sig.push("");
                         if n == "fresh" {
@@ -642,11 +685,7 @@ impl Env<'_> {
                     left
                 };
                 ensure(
-                    matches!(op.as_str(), "==" | "!=" | "in")
-                        || matches!(
-                            left.as_str(),
-                            "USD" | "Int64" | "Decimal" | "Date" | "Instant" | "Duration"
-                        ),
+                    matches!(op.as_str(), "==" | "!=" | "in") || decision::ordered(&left),
                     "ORDER",
                 )?;
                 "Bool".into()
@@ -708,7 +747,7 @@ impl Env<'_> {
             }
         }
         match kind.as_str() {
-            "predicate" | "function" => {
+            "function" => {
                 let mut params = Scope::new();
                 for p in v["params"].as_array_mut().unwrap() {
                     self.bind(p, &mut params)?
@@ -790,6 +829,9 @@ impl Env<'_> {
                     self.bind(b, &mut ctx)?
                 }
                 self.expr(&mut v["suppress"], &ctx, id, "Duration")?;
+                // The host reads this window, so it must be a value.
+                v["suppress"] = self.literal(&v["suppress"]);
+                ensure(v["suppress"][1] == "lit", "DURATION")?;
             }
             "connector" => v["manifest"] = json!(self.symbol(s(&v["manifest"]), "connectors")?),
             "binding" => {
@@ -916,22 +958,17 @@ impl Env<'_> {
         self.features.insert("approvalBinding");
         self.terms(&a["bind"], root, ctx)
     }
-    /// A module record restates an exported one exactly and says what it means.
+    /// A module record says what some fields of an exported one mean.
     fn describe(&mut self, id: &str, v: &mut V) -> Result<(), String> {
         let name = id.rsplit('.').next().unwrap();
         let exported = &self.ex["records"][name];
         ensure(exported.is_object(), "TYPE_UNKNOWN")?;
-        let declared: BTreeSet<_> = obj(&v["fields"]).keys().collect();
-        ensure(
-            declared == obj(exported).keys().collect(),
-            "RECORD_MISMATCH",
-        )?;
         for (n, f) in v["fields"].as_object_mut().unwrap() {
-            let ty = self.typ(s(&f["type"]), 0)?;
-            ensure(
-                ty == self.typ(s(&exported[n]), 0)?,
-                &format!("RECORD_MISMATCH {n}"),
-            )?;
+            let mismatch = format!("RECORD_MISMATCH {n}");
+            let ty = self.typ(exported[n].as_str().ok_or(&*mismatch)?, 0)?;
+            if let Some(t) = f.get("type") {
+                ensure(ty == self.typ(s(t), 0)?, &mismatch)?;
+            }
             f["type"] = json!(ty);
             if let Some(x) = f.get("source").cloned() {
                 f["source"] = json!(self.symbol(s(&x), "issuers")?);
@@ -941,8 +978,7 @@ impl Env<'_> {
                 f["freshness"] = x[2].clone();
             }
             for (key, words) in [
-                ("trust", "authoritative principal provider model"),
-                ("sensitivity", "public internal confidential restricted"),
+                ("trust", "model"),
                 ("uses", "policy approval ranking disclosure effect model"),
             ] {
                 if let Some(x) = f.get_mut(key) {
@@ -1036,25 +1072,23 @@ impl Env<'_> {
             let n = s(&x[2]);
             let f = &self.ex["functions"][self.short(n)];
             if x[1] == "call"
-                && !(matches!(
-                    n,
-                    "builtin.known"
-                        | "builtin.present"
-                        | "builtin.value"
-                        | "builtin.min"
-                        | "builtin.max"
-                        | "builtin.abs"
-                        | "builtin.round"
-                        | "builtin.size"
-                ) || f["behavior"]["all"].is_array() && arr(&f["dependencies"]).is_empty())
+                && !(n.strip_prefix("builtin.").is_some_and(|n| {
+                    matches!(n, "known" | "present" | "value") || builtin(n, "value")
+                }) || f["behavior"]["all"].is_array() && arr(&f["dependencies"]).is_empty())
             {
                 bad = Some(n)
             }
         });
         bad.map_or(Ok(()), |n| Err(format!("DECISION_IMPURE {n}")))
     }
-    /// Material terms must cover whatever defines the effect being approved.
+    /// Material terms must cover whatever defines the effect being approved. The
+    /// fingerprint hashes the terms of every approval on the action together, so
+    /// they are checked together. One approval that binds everything covers all.
     fn check_material(&self, id: &str, action: &V, manifest: &V, decls: &V) -> Result<(), String> {
+        let approvals = arr(&action["approval"]);
+        if approvals.is_empty() || approvals.iter().any(|a| a.get("mode").is_none()) {
+            return Ok(());
+        }
         let root = s(&action["input"][0]);
         let record = &self.ex["records"][s(&action["input"][1])];
         let mut shared = BTreeSet::new();
@@ -1091,48 +1125,43 @@ impl Env<'_> {
                 shared.insert(format!("{root}.{f}"));
             }
         }
-        for (i, a) in arr(&action["approval"]).iter().enumerate() {
-            if a.get("mode").is_none() {
-                continue;
-            }
-            // An approval also covers whatever caused it to be requested.
-            let mut required = shared.clone();
-            need(&mut required, &a["when"], root);
+        // An approval also covers whatever caused it to be requested.
+        for a in approvals {
+            need(&mut shared, &a["when"], root);
             for p in obj(decls).values().filter(|d| d["kind"] == "policy") {
                 for b in arr(&p["approval"]) {
                     if b[0] == id && b[1] == a["role"] {
-                        need(&mut required, &b[2], "candidate")
+                        need(&mut shared, &b[2], "candidate")
                     }
                 }
             }
-            let missing: Vec<_> = required
-                .iter()
-                .filter(|n| {
-                    !arr(&a["bind"]).iter().map(s).any(|b| {
-                        n.strip_prefix(b)
-                            .is_some_and(|r| r.is_empty() || r.starts_with('.'))
-                    })
-                })
-                .cloned()
-                .collect();
-            ensure(
-                missing.is_empty(),
-                &format!(
-                    "APPROVAL_MATERIAL {id}.approval.{} omits {}",
-                    i + 1,
-                    missing.join(", ")
-                ),
-            )?;
         }
-        Ok(())
+        let bound: Vec<_> = approvals
+            .iter()
+            .flat_map(|a| arr(&a["bind"]))
+            .map(s)
+            .collect();
+        let missing: Vec<_> = shared
+            .into_iter()
+            .filter(|n| {
+                !bound.iter().any(|b| {
+                    n.strip_prefix(b)
+                        .is_some_and(|r| r.is_empty() || r.starts_with('.'))
+                })
+            })
+            .collect();
+        ensure(
+            missing.is_empty(),
+            &format!("APPROVAL_MATERIAL {id} omits {}", missing.join(", ")),
+        )
     }
     /// Hold rules to what the field descriptions promise.
     fn check_fields(&self, action: &V, manifest: &V) -> Result<(), String> {
         let ty = s(&action["input"][1]);
         for (n, f) in obj(&self.fields[ty]) {
-            let secret = matches!(s(&f["sensitivity"]), "confidential" | "restricted");
-            let uses = f.get("uses").map(arr);
-            let disclosable = uses.map_or(!secret, |u| u.iter().any(|x| x == "disclosure"));
+            let disclosable = f
+                .get("uses")
+                .is_none_or(|u| arr(u).iter().any(|x| x == "disclosure"));
             ensure(
                 disclosable || !arr(&manifest["permittedFields"]).iter().any(|x| x == n),
                 &format!("FIELD_DISCLOSURE {ty}.{n}"),
@@ -1294,13 +1323,7 @@ pub fn compile(r: &V) -> Res {
         .find(|v| v["kind"] == "goal")
         .ok_or("GOAL")?;
     for (name, f) in obj(&ex["functions"]) {
-        ensure(
-            !matches!(
-                name.as_str(),
-                "verified" | "value" | "known" | "present" | "fresh" | "complete"
-            ),
-            "SHADOW",
-        )?;
+        ensure(!builtin(name, "fact"), "SHADOW")?;
         let hash = digest(&json!([name, f["args"], f["behavior"]]));
         ensure(
             f["implementationDigest"] == hash
@@ -1360,13 +1383,11 @@ pub fn compile(r: &V) -> Res {
         }
     }
     // These have been expanded into the rules that use them, so rewriting a
-    // condition as a predicate leaves the program and its digest unchanged.
-    decls.as_object_mut().unwrap().retain(|_, v| {
-        !matches!(
-            s(&v["kind"]),
-            "predicate" | "function" | "const" | "record" | "contract"
-        )
-    });
+    // condition as a function leaves the program and its digest unchanged.
+    decls
+        .as_object_mut()
+        .unwrap()
+        .retain(|_, v| !matches!(s(&v["kind"]), "function" | "const" | "record" | "contract"));
     env.check_reads()?;
     for (id, v) in obj(&decls) {
         if v["kind"] == "action" {

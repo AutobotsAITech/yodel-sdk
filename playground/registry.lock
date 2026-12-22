@@ -1,7 +1,7 @@
 {
-  "fixtures/YODEL-v1-Canonical-Fixtures.json": "41cdbf65a4d7678ca7b20cd9bb36f21892a3c4face5ab296f29ed96c12fed5d0",
+  "fixtures/YODEL-v1-Canonical-Fixtures.json": "ebc98ac66f95d14beebd39190bd1ebce19d6542660fa6d95e2ed900b252a3a16",
   "fixtures/accounting/InvoiceReconciliationGraph.json": "73957a844463e7c9c0af3217a91e4cb4caa756224b8c40faa29ece18c70c5df6",
-  "fixtures/accounting/reconcile.yodel.txt": "2dfc9f9611b4cde7fd61c16ac9a4074aa55dd421fa2d3c44c606f61c59b5d46a",
+  "fixtures/accounting/reconcile.yodel.txt": "a29bcd35ac187ccd7ed0e2850f52822ed73926d5a91ce4276287c5abd2c7a0ab",
   "fixtures/inquiry/world.json": "aa3d7a68b583605d2711a8ede2dea32063ddd679d070d589eb746a56be4a0acb",
   "packages/dinner/DIN06.test": "27bad30f8d15bfa48da553856866bfb6ea675c6c378422987d4aa85b14fd11af",
   "packages/dinner/broken.test": "7c68f0f4212f5da17667de3c2acda197eab1b0215d6d61c4103ad75b8154c9cc",

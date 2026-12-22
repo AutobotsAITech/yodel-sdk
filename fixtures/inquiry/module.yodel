@@ -50,11 +50,7 @@ strategy DirectInquiry for FindAndContact {
 
 claim VendorOutreach(requester: RequesterRef, vendor: VendorRef,
                      listing: ListingRef, purpose: Purpose) {
-    scope tenant
-    identity canonical
-    conflicts overlap
     suppress contactWindow
-    onUnknown retain
 }
 
 fact CurrentOffer for listing: ListingRef
@@ -78,12 +74,7 @@ action ContactVendor for p: Inquiry observes e: Delivery {
     require permittedFields(p)
     require fresh(CurrentOffer(p.listing), offerMaxAge)
     approval Principal {
-        bind p.vendor
-        bind p.listing
-        bind p.recipient
-        bind p.channel
-        bind p.terms
-        bind p.message
+        bind all
         expires 30m
         uses 1
     }
