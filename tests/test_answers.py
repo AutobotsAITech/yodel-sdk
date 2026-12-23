@@ -12,6 +12,8 @@ from yodel.policy import sources
 PURCHASE = y.ROOT / "examples/purchase"
 SHOPPING = y.ROOT / "examples/concierge/shopping"
 AFTERCARE = y.ROOT / "examples/concierge/aftercare"
+TRIP = y.ROOT / "examples/concierge/trip"
+INQUIRY = y.ROOT / "fixtures/inquiry"
 OWNER = 'require sameOwner: r.owner == t.owner because "Somebody else bought it."\n'
 AFFORDABLE = """require affordable: c.total <= Wallet(t.buyer).remaining
             because "There isn't enough left in the household budget."
@@ -84,6 +86,82 @@ class Fields(unittest.TestCase):
         quoted = "    require fresh(Current(p.intent), 15m)\n"
         found = warned(PURCHASE, (rule, ""), (quoted, ""))
         self.asks(found, "PlaceOrder", "item", "Offer")
+
+    def test_comparing_a_whole_proposal_leaves_out_its_key(self):
+        def add(exports):
+            exports["records"]["Order"]["offer"] = "Offer"
+
+        proof = "    require e.intent == p.intent and e.item == p.item\n"
+        whole = (proof, proof.replace("\n", " and e.offer == p\n"))
+        self.assertEqual(warned(PURCHASE, whole, change=add), {})
+        item = ("        require p.item == t.item\n", "")
+        self.assertNotIn(
+            ("UNREAD", "PlaceOrder"), warned(PURCHASE, whole, item, change=add)
+        )
+        key = ("        require p.intent == t.subject\n", "")
+        self.asks(
+            warned(PURCHASE, whole, key, change=add), "PlaceOrder", "intent", "Offer"
+        )
+
+    def test_a_budget_reads_the_amount_it_limits(self):
+        def add(exports):
+            exports["records"]["Offer"]["charge"] = "USD"
+            exports["connectors"]["Shop"]["amounts"]["spend"] = "charge"
+
+        self.assertEqual(warned(PURCHASE, change=add), {})
+        free = ("writes: 1 spend: $300", "writes: 1")
+        found = warned(PURCHASE, free, change=add)
+        self.asks(found, "PlaceOrder", "charge", "Offer")
+        prefer = "        prefer p.delivery <= 3d\n"
+        own = (prefer, prefer + "        budget { spend: $300 }\n")
+        self.assertEqual(warned(PURCHASE, free, own, change=add), {})
+
+    def test_a_plan_reads_the_amounts_it_limits(self):
+        def add(exports):
+            exports["records"]["Fare"]["charge"] = "USD"
+            exports["records"]["Reversal"]["loss"] = "USD"
+            for connector in exports["connectors"].values():
+                for meter, field in connector.get("amounts", {}).items():
+                    if field == "total" and "flight" in connector["permittedFields"]:
+                        connector["amounts"][meter] = "charge"
+                    if field == "fee":
+                        connector["amounts"][meter] = "loss"
+
+        # Leave only the plan's own limits.
+        budget = "        budget { spend: MostSpent }\n"
+        given = [(budget, ""), ("const MostSpent = $3000\n", "")]
+        self.assertEqual(warned(TRIP, *given, change=add), {})
+        plan = ("    budget { spend: t.limit }\n", "")
+        undo = ("    undo within t.undoLimit\n", "")
+        found = warned(TRIP, *given, plan, change=add)
+        self.asks(found, "BookFlight", "charge", "Fare")
+        found = warned(TRIP, *given, undo, change=add)
+        self.asks(found, "CancelFlight", "loss", "Reversal")
+
+    def test_a_connector_sum_checks_its_total_and_its_parts(self):
+        def add(exports):
+            exports["records"]["Offer"] |= dict(base="USD", fee="USD", sum="USD")
+
+        def check(exports):
+            add(exports)
+            exports["connectors"]["Shop"]["sums"] = dict(sum=["base", "fee"])
+
+        self.asks(warned(PURCHASE, change=add), "PlaceOrder", "base, fee, sum", "Offer")
+        self.assertEqual(warned(PURCHASE, change=check), {})
+
+    def test_a_host_function_reads_only_the_issuers_it_depends_on(self):
+        def add(exports):
+            exports["issuers"]["OtherCatalog"] = "OfferSnapshot"
+
+        fresh = "    require fresh(CurrentOffer(p.listing), offerMaxAge)\n"
+        found = warned(
+            INQUIRY,
+            (fresh, fresh + "    require fresh(Other(p.listing), 1h)\n"),
+            extra="\nfact Other for listing: ListingRef returns OfferSnapshot from OtherCatalog\n",
+            change=add,
+        )
+        asked = [rule.split(".")[-1] for code, rule in found if code == "UNREAD"]
+        self.assertEqual(asked, ["Other"])
 
     def test_a_quote_counts_wherever_it_always_holds(self):
         item = ("        require p.item == t.item\n", "")
