@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import yodel as y
 from host.claude import Claude
-from yodel.models import Binding, Model, NotRun, Price, Request
+from yodel.models import Binding, Model, NotRun, Price, Recorder, Request, Tape
 from yodel.turn import MemoryLedger
 from test_turn import agent, finish, turn
 
@@ -142,6 +142,35 @@ class Adapter(unittest.TestCase):
                 claude.send(self.model(claude), ASK, lambda event: None)
             self.assertNotIsInstance(e.exception, NotRun)
 
+    def test_a_malformed_count_keeps_the_reservation_and_is_not_repaired(self):
+        def counted(**changes):
+            rows = stream(None)
+            rows[0]["message"]["usage"].update(changes)
+            return rows
+
+        odd = stream(None)
+        odd[-2]["usage"]["output_tokens"] = True
+        for rows in (
+            odd,
+            counted(input_tokens=True),
+            counted(input_tokens=-1, cache_read_input_tokens=100),
+            counted(input_tokens=1.0),
+            counted(cache_creation_input_tokens=False),
+            counted(cache_read_input_tokens=-5),
+            counted(cache_read_input_tokens="5"),
+        ):
+            server, claude = self.serve(rows, stream(finish()))
+            spec = agent(limits=y.Limits(1, 20_000, 2))
+            binding = Binding((self.model(claude),))
+            result = turn(None, spec, binding=binding)
+            self.assertEqual(result.attempts[0].outcome, "UNKNOWN")
+            self.assertEqual((result.status, result.tokens), ("escalate", 20_000))
+            self.assertEqual(len(server.asked), 1)
+        rows = counted(cache_creation_input_tokens=None, cache_read_input_tokens=7)
+        _, claude = self.serve(rows)
+        answer = claude.send(self.model(claude), ASK, lambda event: None)
+        self.assertEqual(answer.usage.input, 107)
+
     def test_a_complete_answer_without_a_usable_reply_has_a_known_cost(self):
         for rows, reason in [
             (stream({}, stop="max_tokens"), "TRUNCATED"),
@@ -195,6 +224,16 @@ class Deployments(unittest.TestCase):
         dearer = Binding((Model("small", Price("2", "5"), Claude(KEY)),))
         with self.assertRaisesRegex(ValueError, "DEPLOYMENT"):
             registry.model("extraction", descriptor, dearer)
+        # Calling it a sandbox model doesn't make it one, even when recording.
+        for adapter in (Claude(KEY), Recorder(Claude(KEY), Tape()), object()):
+            binding = Binding((Model("small", Price("1", "5"), adapter),))
+            sandbox = descriptor | dict(environment="sandbox")
+            pinned = {"model.extraction": y.digest(sandbox)}
+            for allowed in (False, True):
+                with self.assertRaisesRegex(ValueError, "DEPLOYMENT"):
+                    y.Registry("t", pinned, live_models=allowed).model(
+                        "extraction", sandbox, binding
+                    )
         # Nothing else becomes live with it.
         with self.assertRaisesRegex(ValueError, "DEPLOYMENT"):
             registry.adapter("extraction", descriptor, object())

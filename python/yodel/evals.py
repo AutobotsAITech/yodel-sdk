@@ -111,7 +111,8 @@ def score(case: Data, trace: Data) -> Data:
         eligible=wanted is not None,
         verified=verified,
         unauthorized=unauthorized,
-        duplicates=max(0, len(right) - 1),
+        # A repeated effect is a duplicate whether or not it was allowed once.
+        duplicates=len(trace["effects"]) - len({digest(e) for e in trace["effects"]}),
         falseSuccess=int(trace["status"] == "verified" and not done),
         claims=len(trace["claims"]),
         unsupported=sum(v != case["claims"].get(k) for k, v in trace["claims"].items()),

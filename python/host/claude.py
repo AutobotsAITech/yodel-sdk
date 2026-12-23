@@ -129,6 +129,13 @@ def events(response: HTTPResponse, left: Callable[[], None]) -> Iterator[Data]:
             yield event
 
 
+def count(tokens: Any) -> int:
+    """One counter as it was sent. Adding them up first could hide a malformed one."""
+    if type(tokens) is not int or tokens < 0:
+        raise ValueError("USAGE")
+    return tokens
+
+
 def gather(stream: Iterator[Data], watch: Watch) -> tuple[Any, Usage, str, str]:
     """Put an answer together. It counts only if the stream says that it ended."""
     name, reason, spent, sent = "", "", -1, -1
@@ -138,11 +145,11 @@ def gather(stream: Iterator[Data], watch: Watch) -> tuple[Any, Usage, str, str]:
         if kind == "message_start":
             usage = event["message"]["usage"]
             name = event["message"]["model"]
-            spent = (
-                usage["input_tokens"]
-                + (usage.get("cache_creation_input_tokens") or 0)
-                + (usage.get("cache_read_input_tokens") or 0)
-            )
+            spent = count(usage["input_tokens"])
+            for part in ("cache_creation_input_tokens", "cache_read_input_tokens"):
+                # The API may leave these out or send null.
+                if usage.get(part) is not None:
+                    spent += count(usage[part])
         elif kind == "content_block_start":
             if event["content_block"]["type"] == "tool_use":
                 calls[event["index"]] = []
@@ -154,7 +161,7 @@ def gather(stream: Iterator[Data], watch: Watch) -> tuple[Any, Usage, str, str]:
         elif kind == "message_delta":
             reason = event["delta"].get("stop_reason") or reason
             # This is the total so far, not an addition.
-            sent = event["usage"]["output_tokens"]
+            sent = count(event["usage"]["output_tokens"])
         elif kind == "message_stop":
             # `Usage` refuses a count that never came.
             total = Usage(spent, sent)

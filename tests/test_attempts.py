@@ -11,6 +11,20 @@ from gateway_cases import LabCase
 from test_turn import PAGE, PROMPT, TEXT, Script, agent, bind, exports, finish
 
 
+def registered(binding, tenant):
+    """A sandbox deployment that pins this binding for the agent's profile."""
+    descriptor = dict(
+        scope=tenant,
+        version="1",
+        identity="script",
+        digest=binding.digest,
+        environment="sandbox",
+    )
+    registry = y.Registry(tenant, {"model.extraction": y.digest(descriptor)})
+    registry.model("extraction", descriptor, binding)
+    return registry
+
+
 class Attempts(LabCase):
     def turn(self, key, script, **more):
         spec = agent().spec(("pages",))
@@ -22,7 +36,7 @@ class Attempts(LabCase):
             0,
             **dict(
                 spec=spec,
-                binding=bind(script, "small", "large"),
+                registry=registered(bind(script, "small", "large"), self.dep.tenant),
                 revision="1",
                 current=lambda: "1",
                 budget=(20_000, 100),
@@ -78,7 +92,7 @@ class Attempts(LabCase):
             more["node"],
             0,
             spec=agent().spec(("pages",)),
-            binding=bind(Script(finish()), "small"),
+            registry=registered(bind(Script(finish()), "small"), self.dep.tenant),
             revision="1",
             current=lambda: "1",
             budget=budget,
@@ -113,12 +127,28 @@ class Attempts(LabCase):
                 "extract",
                 0,
                 spec=agent().spec(("pages",)),
-                binding=bind(Script(finish())),
+                registry=registered(bind(Script(finish())), self.dep.tenant),
                 revision="1",
                 current=lambda: "1",
                 budget=(8000, 100),
             )
         self.assertEqual(self.rows("E"), [])
+
+    def test_only_the_models_this_tenant_pinned_are_asked(self):
+        script = Script(finish())
+        binding = bind(script, "small")
+        empty = y.Registry(self.dep.tenant, {}, live_models=True)
+        with self.assertRaisesRegex(ValueError, "UNREGISTERED model.extraction"):
+            self.turn("H", script, registry=empty)
+        with self.assertRaisesRegex(Refused, "DEPLOYMENT"):
+            self.turn("H", script, registry=registered(binding, "another"))
+        with self.assertRaises(TypeError):
+            self.turn("H", script, binding=binding)
+        # A pinned sandbox deployment can't be pointed at a live transport.
+        script.live = True
+        with self.assertRaisesRegex(ValueError, "DEPLOYMENT"):
+            self.turn("H", script)
+        self.assertEqual((script.asked, self.rows("H")), ([], []))
 
     def test_recorded_turns_keep_their_results_and_count_older_rows(self):
         spec = y.AgentSpec(
@@ -151,6 +181,13 @@ class Attempts(LabCase):
             dict(disposition="Finish", artifact=good["reply"], tokens=501, cents=1),
         )
         self.assertEqual(recorded("F", "read", {}), found)
+        # Each short call is charged a whole cent, and the budget counts it as one.
+        short = dict(good, tokens=100)
+        for node in ("one", "two"):
+            self.assertEqual(recorded("I", node, short, (8000, 2))["cents"], 1)
+        with self.assertRaisesRegex(Refused, "MODEL_BUDGET"):
+            recorded("I", "three", short, (8000, 2))
+        self.assertEqual([r["micros"] for r in self.rows("I")], [10_000, 10_000])
         over = recorded("F", "over", dict(good, tokens=1001))
         self.assertEqual((over["disposition"], over["cents"]), ("OVERRUN", 2))
         odd = recorded("F", "odd", dict(good, tokens="many"))

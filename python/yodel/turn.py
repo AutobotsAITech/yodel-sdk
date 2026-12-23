@@ -18,6 +18,7 @@ from typing import Any, Protocol
 from . import Data, canonical, decode, digest
 from .deployment import validate_reply
 from .describe import fields as described, model_context, visible
+from .primitives import expand
 from .models import (
     Answer,
     Binding,
@@ -296,8 +297,22 @@ def reply_schema(
 
 
 def hidden(bundle: Data, record: str, exports: Data) -> list[str]:
-    known = described(bundle).get(record, {})
-    return [f for f in exports["records"][record] if not visible(known.get(f, {}))]
+    """Fields a model may not see, in this record or any record inside it."""
+    known, found = described(bundle), []
+    seen: set[str] = set()
+    todo = [record]
+    while todo:
+        ty = expand(todo.pop(), exports)
+        while ty.startswith(("List<", "Optional<")):
+            ty = expand(ty.partition("<")[2][:-1], exports)
+        if ty in seen or ty not in exports["records"]:
+            continue
+        seen.add(ty)
+        for name, inner in exports["records"][ty].items():
+            if not visible(known.get(ty, {}).get(name, {})):
+                found.append(f"{ty}.{name}")
+            todo.append(inner)
+    return found
 
 
 # Whose fault each refusal of `validate_reply` is.
@@ -352,12 +367,26 @@ def examine(
     if reply["tag"] != "Finish":
         return Attempt("VALID", reply=reply)
     problems = [*shape(reply["output"], spec.output, exports, tenant)]
-    # The other checks may rely on the record being whole.
+    listed = load(spec.validation or [])
     if problems:
+        # An invented value must not be repaired because another field is missing, so
+        # look at the citations of the sound fields. The other checks may rely on the
+        # record being whole.
+        wrong = {p.path for p in problems}
+        sound = {
+            k: v
+            for k, v in reply["output"].items()
+            if k in exports["records"][spec.output] and k not in wrong
+        }
+        part = Reply(sound, citations, view, evidence)
+        for check in listed:
+            if isinstance(check, CitationsSupported):
+                more, _ = check.run(part)
+                problems += [p for p in more if p.kind == "unsupported_claim"]
         return refuse(*problems)
     given = Reply(reply["output"], citations, view, evidence)
     attribution: Data = {}
-    for check in load(spec.validation or []):
+    for check in listed:
         if isinstance(check, CitationsSupported):
             more, attribution = check.run(given)
             problems += more
@@ -416,7 +445,7 @@ def run(
     check_value(view, spec.input, exports, tenant)
     for record in (spec.input, spec.output, *actions.values()):
         if secret := hidden(bundle, record, exports):
-            raise ValueError(f"PROJECTION {record}.{secret[0]} isn't for a model")
+            raise ValueError(f"PROJECTION {secret[0]} isn't for a model")
     schema = reply_schema(spec, exports, bundle, sorted(evidence), actions)
 
     def tell(event: Data) -> None:

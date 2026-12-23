@@ -124,7 +124,8 @@ wrong and why, and never repeats the refused reply. If one reply has several pro
 an unsupported claim decides, because repairing it would invite a better invention.
 
 `CitationsSupported` wants a quote for every field. It checks that the quote is in the
-evidence and states the field's value. Fields you list as `inferred` need a quote too,
+evidence and that the evidence states the field's value there, so a quote can't cut
+`250.00` out of `$1,250.00`. Fields you list as `inferred` need a quote too,
 but `result.attribution` marks them as not verified. A quote shows where a value came
 from. It can't show that the model picked the right one.
 
@@ -140,12 +141,17 @@ from yodel.models import Binding, Model, Price
 binding = Binding((Model(MODEL_ID, Price(INPUT, OUTPUT), Claude(key)),))
 registry = Registry(tenant, pins, live_models=True)
 registry.model("extraction", descriptor, binding)
+run(..., registry=registry)
 ```
 
-`live_models` applies to models only. Connectors stay in the sandbox. An adapter for
-another provider needs `bound` and `send`. It must not retry, and it raises `NotRun` only
-when the provider has confirmed that nothing ran. Pass `watch` to follow an answer as it
-arrives. That text is provisional and no check has passed yet.
+`run` only uses the models the registry has pinned for the agent's profile. A live model
+needs `live_models=True` and a descriptor whose `environment` is `live`. This applies to
+models only. Connectors stay in the sandbox.
+
+An adapter for another provider needs `bound` and `send`. It counts as live unless it
+sets `live = False`. It must not retry, and it raises `NotRun` only when the provider has
+confirmed that nothing ran. Pass `watch` to follow an answer as it arrives. That text is
+provisional and no check has passed yet.
 
 Limits count input and output together. The input is reserved at one token for each
 byte, so allow well over what you expect to use.

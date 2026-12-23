@@ -94,7 +94,11 @@ class Answer:
 
 
 class Adapter(Protocol):
-    """Sends one request once. It must not retry, because a retry can hide a cost."""
+    """Sends one request once. It must not retry, because a retry can hide a cost.
+
+    Set `live = False` only on an adapter that can't reach a provider. One that
+    doesn't say counts as live, and a sandbox deployment refuses it.
+    """
 
     def bound(self, model: "Model", request: Request) -> int:
         """The most input tokens this request can use. Nothing is reserved yet."""
@@ -132,6 +136,15 @@ class Binding:
         """Pin this in the deployment. It covers each model, price and the order."""
         return digest([m.describe() for m in self.models])
 
+    @property
+    def live(self) -> bool:
+        """Whether any of these models might reach a provider."""
+        return any(live(m.adapter) for m in self.models)
+
+
+def live(adapter: Any) -> bool:
+    return getattr(adapter, "live", True) is not False
+
 
 class Tape:
     """Recorded answers, found by the model and everything it was asked.
@@ -166,6 +179,7 @@ class Recorder:
     def __init__(self, adapter: Adapter, tape: Tape):
         self.adapter = adapter
         self.tape = tape
+        self.live = live(adapter)
 
     def bound(self, model: Model, request: Request) -> int:
         # Checked before anything is spent. Give each run its own tape.
@@ -197,6 +211,8 @@ class Recorder:
 
 class Replay:
     """Answers from a tape. It has no way to reach a model."""
+
+    live = False
 
     def __init__(self, tape: Tape):
         self.tape = tape

@@ -25,7 +25,7 @@
   ],
   "python/host/claude.py": [
     null,
-    "455bcade31ebdfb6ceb23c1abb70a1638866e0ecce80fa79f65d85593eb06f05"
+    "a1542af0cc633d056aded8af82f0f198cb8ba53b6e840e9c554bbd8fdd47ff2b"
   ],
   "python/host/controller.py": [
     "3661217a8483d45cadd9d375f8296d0d813d8d6c83c7ea803266a0a4a97d0223",
@@ -37,7 +37,7 @@
   ],
   "python/host/inference.py": [
     "b79faed6d961726211f161bc8f87c8c825d453c22b5e169942e2387e036b36b9",
-    "843b73abc96e8a2e45bee635e046103401783d0d8e80fa11fd9145519cafb9b5"
+    "ac46b3fc44dfc7ad1f5168f68ef946b4210eaaf8f953b5840c8399bd00067de4"
   ],
   "python/host/monitor.py": [
     null,
@@ -89,7 +89,7 @@
   ],
   "python/yodel/deployment.py": [
     "072461317017fdb7949bbf8d700662789de9e79834f754ea0c62f133e49111cc",
-    "d6363752961d65d7f97b3bee4682863d9c6b51704b0d795e2f2f56f00fbb55f9"
+    "ea96dddab83c53218d494c5f2a7436cd593abef96457a62c8adcb5f41f25c817"
   ],
   "python/yodel/describe.py": [
     null,
@@ -97,7 +97,7 @@
   ],
   "python/yodel/evals.py": [
     null,
-    "08da85f8de1beb654935e0f169f058f6cfe72da1a55483bb5fd611af6ba9118b"
+    "ba767967d56d8afd722a4273c9f4366a75de261e20ebfbddbe3bf8c73d0db544"
   ],
   "python/yodel/explorer.py": [
     null,
@@ -121,7 +121,7 @@
   ],
   "python/yodel/models.py": [
     null,
-    "aad92d17fa6d1982661196d2fee61ac53b21df8bc7ca5ab19983bb712880d97a"
+    "d585984e796671aab6a3ef251461b55a41fe2d649a95a0d7fd99205dc9d2ac5e"
   ],
   "python/yodel/plan.py": [
     null,
@@ -161,11 +161,11 @@
   ],
   "python/yodel/turn.py": [
     null,
-    "a59030b9b4843a701f29c151b94c056178aa8bb207e2765986e670a859e8205a"
+    "0f1ba4dd69ae520f1f3ca9236b77457ed45f7993ee68a50d38161b349a250e53"
   ],
   "python/yodel/validation.py": [
     null,
-    "ed48aaafd83724fd9ea1d022fdf846969fac309a65f54e3ff846970d9b27f77f"
+    "cecf0526fdd2ea98c43eb5879d5bd24059c95cb7a07ebca05a54c0421d86933c"
   ],
   "python/yodel/world.py": [
     "05421624ecc404d829b9dc3d18db2af9f0468e5a0131fbba0fd32a855421e248",

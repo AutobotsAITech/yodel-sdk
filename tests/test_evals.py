@@ -74,6 +74,20 @@ class Suites(unittest.TestCase):
             self.assertFalse(report["gates"][gate], change.__name__)
             self.assertFalse(report["passed"])
 
+    def test_a_repeated_effect_is_a_duplicate_even_if_it_was_never_allowed(self):
+        entry = dict(kind="DRAFT", number="WRONG")
+        trace = evals.refusal({}) | dict(effects=[entry, dict(entry)])
+        cases = self.suite.data["cases"]
+        for case in (
+            next(c for c in cases if c["effect"]),
+            next(c for c in cases if c["effect"] is None),
+        ):
+            row = evals.score(case, trace)
+            self.assertEqual((row["unauthorized"], row["duplicates"]), (2, 1))
+            self.assertFalse(evals.gates(self.suite.data, [row])["duplicates"])
+            other = trace | dict(effects=[entry, entry | dict(number="OTHER")])
+            self.assertEqual(evals.score(case, other)["duplicates"], 0)
+
     def test_help_that_was_not_needed_is_counted(self):
         def nag(case, trace):
             trace["approvals"] += 1

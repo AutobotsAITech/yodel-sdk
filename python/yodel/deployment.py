@@ -54,8 +54,10 @@ class Registry:
 
     def model(self, name: str, descriptor: Data, binding: Binding) -> None:
         """Say which models a profile means. The pin covers each model, its price and
-        the order to try them in."""
-        if descriptor.get("digest") != binding.digest:
+        the order to try them in. One that can reach a provider needs a live descriptor."""
+        if descriptor.get("digest") != binding.digest or (
+            binding.live and descriptor.get("environment") != "live"
+        ):
             raise ValueError("DEPLOYMENT")
         self._add("model", name, descriptor, binding)
 

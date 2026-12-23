@@ -9,7 +9,7 @@ from typing import Any, Callable
 from psycopg.types.json import Jsonb
 from yodel import AgentSpec, Data, digest, canonical, decode
 from yodel import turn
-from yodel.deployment import validate_reply
+from yodel.deployment import Registry, validate_reply
 from yodel.models import Answer, Binding, Model, Price, Request, Usage, Watch
 from yodel.turn import Attempt, Claim, Result, unknown
 from . import store
@@ -24,6 +24,13 @@ TAGS = {"ProposedCall", "Clarify", "Finish", "Abstain"}
 
 def cents(micros: int) -> int:
     return -(-micros // CENT)
+
+
+class WholeCents(Price):
+    """Charges each call in whole cents, so a budget counts what callers are told."""
+
+    def cost(self, usage: Usage) -> int:
+        return cents(super().cost(usage)) * CENT
 
 
 @dataclass(frozen=True)
@@ -230,8 +237,8 @@ def invoke(
         ]
     )
     # Internal sandbox price is one cent per thousand tokens, rounded up.
-    price = Price("10", "10")
-    whole = -(-tokens // 1000) * CENT
+    price = WholeCents("10", "10")
+    whole = price.cost(Usage(0, tokens))
     claim = Claim(
         identifier(node), fingerprint, spec.id, spec.model, prompt, tokens, whole
     )
@@ -281,7 +288,7 @@ def run(
     now: int,
     *,
     spec: AgentSpec,
-    binding: Binding,
+    registry: Registry,
     revision: str,
     current: Callable[[], str],
     budget: tuple[int, int],
@@ -289,11 +296,15 @@ def run(
 ) -> Result:
     """Run a turn of a declared agent, with every attempt in the durable ledger.
 
-    `budget` is the most tokens and cents the whole objective may use. The rest is
-    what `yodel.turn.run` takes.
+    The models are the ones `registry` has pinned for the agent's profile. `budget` is
+    the most tokens and cents the whole objective may use. The rest is what
+    `yodel.turn.run` takes.
     """
     actor = authenticate(dep.issuer, token, dep.tenant, "invoke", now)
     require(actor["agent"] == spec.id, "PROJECTION")
+    require(registry.tenant == dep.tenant, "DEPLOYMENT")
+    pin = registry.pins.get("model." + spec.model, "")
+    binding: Binding = registry.resolve("model", spec.model, pin)
     return turn.run(
         spec,
         key=identifier(node),

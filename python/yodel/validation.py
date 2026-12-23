@@ -45,7 +45,7 @@ class SchemaValid:
 
 @dataclass(frozen=True)
 class CitationsSupported:
-    """Every field quotes its evidence, and the quote contains the field's value.
+    """Every field quotes its evidence, and the evidence states its value there.
 
     List the fields that a model works out in `inferred`. They still need an exact
     quote, but code can't tell whether it supports them, so they stay unverified.
@@ -66,10 +66,10 @@ class CitationsSupported:
                     )
                 continue
             quotes = [
-                c["quote"]
+                (c["quote"], source)
                 for c in cited
-                if c["quote"].strip()
-                and c["quote"] in reply.evidence.get(c["handle"], "")
+                for source in [reply.evidence.get(c["handle"], "")]
+                if c["quote"].strip() and c["quote"] in source
             ]
             inferred = field in self.inferred
             if not cited:
@@ -77,7 +77,7 @@ class CitationsSupported:
             elif len(quotes) != len(cited):
                 problems.append(Problem("unsupported_claim", "QUOTE_NOT_FOUND", field))
             elif not inferred and not all(
-                any(contains(q, v) for q in quotes)
+                any(contains(q, v, source) for q, source in quotes)
                 for v in (value if isinstance(value, list) else [value])
             ):
                 problems.append(Problem("unsupported_claim", "NOT_IN_QUOTE", field))
@@ -86,28 +86,42 @@ class CitationsSupported:
                     dict(handle=c["handle"], quote=c["quote"], verified=not inferred)
                     for c in cited
                 ]
-        for field in sorted({c["field"] for c in reply.citations} - set(reply.output)):
-            problems.append(Problem("invalid_output", "CITED_UNKNOWN_FIELD", field))
+        if {c["field"] for c in reply.citations} - set(reply.output):
+            # The names came from the model, so don't repeat them.
+            problems.append(Problem("invalid_output", "CITED_UNKNOWN_FIELD"))
         return problems, found
 
 
-def contains(quote: str, value: Any) -> bool:
-    """Whether the quote states this value, and not just part of a longer one."""
+def contains(quote: str, value: Any, source: str) -> bool:
+    """Whether the quote states this value, and not just part of a longer one.
+
+    A quote can cut a value short, so this looks for whole values in the source and
+    then for a place where the quote covers one.
+    """
     if type(value) is not str or not value:
         return False
+
+    def covered(start: int, end: int) -> bool:
+        first = max(0, end - len(quote))
+        return source.find(quote, first, start + len(quote)) >= 0
+
     # A value with leading zeros is an identifier, not a number.
     if re.fullmatch(r"-?(0|[1-9]\d*)(\.\d+)?", value):
         # 1,250.00 and 1250 are the same number. 12 isn't in 1,250.
         number = r"(?<![\w.,-])-?\$?(?:\d[\d,]*\d|\d)(?:\.\d+)?(?!\w|\.\d)"
-        for text in re.findall(number, quote):
-            plain = text.replace("$", "")
+        for m in re.finditer(number, source):
+            # A quote may leave out the currency sign, but not a minus.
+            if not covered(m.start() + m[0].startswith("$"), m.end()):
+                continue
+            plain = m[0].replace("$", "")
             whole = plain.partition(".")[0].lstrip("-")
             if "," in whole and not re.fullmatch(r"\d{1,3}(,\d{3})+", whole):
                 continue
             if Decimal(plain.replace(",", "")) == Decimal(value):
                 return True
         return False
-    return bool(re.search(rf"(?<![\w.-]){re.escape(value)}(?!-?\w|[.,]\d)", quote))
+    whole_text = rf"(?<![\w.-]){re.escape(value)}(?!-?\w|[.,]\d)"
+    return any(covered(*m.span()) for m in re.finditer(whole_text, source))
 
 
 @dataclass(frozen=True)
