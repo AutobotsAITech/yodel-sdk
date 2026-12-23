@@ -25,7 +25,7 @@
   ],
   "python/host/claude.py": [
     null,
-    "0843896cb67e126de24c55b9fa456c9c8159a89c8dcd14ab69bfc72c328a59fd"
+    "455bcade31ebdfb6ceb23c1abb70a1638866e0ecce80fa79f65d85593eb06f05"
   ],
   "python/host/controller.py": [
     "3661217a8483d45cadd9d375f8296d0d813d8d6c83c7ea803266a0a4a97d0223",
@@ -89,7 +89,7 @@
   ],
   "python/yodel/deployment.py": [
     "072461317017fdb7949bbf8d700662789de9e79834f754ea0c62f133e49111cc",
-    "315909d7bba102f4ffd1acbc1f3ad87d1c624b0557011fd64f4cbed865ab8e24"
+    "d6363752961d65d7f97b3bee4682863d9c6b51704b0d795e2f2f56f00fbb55f9"
   ],
   "python/yodel/describe.py": [
     null,
@@ -97,7 +97,7 @@
   ],
   "python/yodel/evals.py": [
     null,
-    "822ab94b0bca65e609f80cd7b2d3eb5af9f4298b131325297542bf5b1165eaa7"
+    "08da85f8de1beb654935e0f169f058f6cfe72da1a55483bb5fd611af6ba9118b"
   ],
   "python/yodel/explorer.py": [
     null,
@@ -161,7 +161,7 @@
   ],
   "python/yodel/turn.py": [
     null,
-    "57b32f2e96fb15d579493f4d58028d80e089c5a51472c6602f2805b35eb0a3cb"
+    "a59030b9b4843a701f29c151b94c056178aa8bb207e2765986e670a859e8205a"
   ],
   "python/yodel/validation.py": [
     null,

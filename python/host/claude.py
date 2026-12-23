@@ -47,7 +47,8 @@ class Claude:
                 model=model.id,
                 max_tokens=tokens,
                 stream=True,
-                system=request.instructions + "\nAnswer by calling the reply tool once.",
+                system=request.instructions
+                + "\nAnswer by calling the reply tool once.",
                 messages=[
                     dict(role="user", content=json.dumps(given, ensure_ascii=False))
                 ],

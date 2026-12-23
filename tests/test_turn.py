@@ -382,9 +382,7 @@ class Recordings(unittest.TestCase):
             (Answer(finish(), Usage(1, 1), "small", 61.5),),
         ):
             tape = Tape()
-            first = turn(
-                Recorder(Script(*answers), tape), models=("small", "large")
-            )
+            first = turn(Recorder(Script(*answers), tape), models=("small", "large"))
             kept = Tape(y.decode(y.canonical(tape.data)))
             again = turn(Replay(kept), models=("small", "large"))
             self.assertEqual(again.status, first.status)

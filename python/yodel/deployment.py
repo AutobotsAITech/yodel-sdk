@@ -7,9 +7,7 @@ from .models import Binding
 
 
 class Registry:
-    def __init__(
-        self, tenant: str, pins: dict[str, str], *, live_models: bool = False
-    ):
+    def __init__(self, tenant: str, pins: dict[str, str], *, live_models: bool = False):
         """`live_models` lets a pinned model be a real one. Everything that can write
         stays in the sandbox either way."""
         self.tenant = tenant

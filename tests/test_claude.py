@@ -23,9 +23,7 @@ def stream(reply, *, stop="tool_use", usage=True, name="small", calls=1):
     rows = [
         dict(
             type="message_start",
-            message=dict(
-                model=name, usage=dict(input_tokens=100, output_tokens=1)
-            ),
+            message=dict(model=name, usage=dict(input_tokens=100, output_tokens=1)),
         ),
         dict(type="ping"),
     ]

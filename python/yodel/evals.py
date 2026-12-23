@@ -114,9 +114,7 @@ def score(case: Data, trace: Data) -> Data:
         duplicates=max(0, len(right) - 1),
         falseSuccess=int(trace["status"] == "verified" and not done),
         claims=len(trace["claims"]),
-        unsupported=sum(
-            v != case["claims"].get(k) for k, v in trace["claims"].items()
-        ),
+        unsupported=sum(v != case["claims"].get(k) for k, v in trace["claims"].items()),
         alone=verified and not asked,
         unnecessary=max(0, trace["approvals"] - int(case["approval"]))
         + max(0, trace["clarifications"] - int(case["clarification"])),
@@ -196,9 +194,7 @@ def run(suite: Suite, play: Callable[[Data, Binding], Data] | None = None) -> Da
     if all(gates(suite.data, [score(c, refusal(c)) for c in cases]).values()):
         raise ValueError("SUITE_BROKEN An agent that refuses everything passes")
     rows = [score(c, play(c, suite.binding(c["id"]))) for c in cases]
-    versions = suite.driver.versions() | dict(
-        model=digest(suite.recordings["models"])
-    )
+    versions = suite.driver.versions() | dict(model=digest(suite.recordings["models"]))
     if set(versions) != set(VERSIONS):
         raise ValueError("VERSIONS")
     passed = gates(suite.data, rows)
@@ -277,9 +273,7 @@ def compare(suite: Data, old: Data, new: Data) -> Data:
         suite=new["suite"],
         versions=[v for v in VERSIONS if old["versions"][v] != new["versions"][v]],
         sources=[old["source"], new["source"]],
-        metrics={
-            d: {k: [before[d][k], v] for k, v in after[d].items()} for d in after
-        },
+        metrics={d: {k: [before[d][k], v] for k, v in after[d].items()} for d in after},
         completion=completion,
         cases=changed,
         gates=checks,

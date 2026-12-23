@@ -452,9 +452,7 @@ def run(
             raise ValueError("MODEL_LIMIT The request leaves no room for an answer")
         claim = Claim(
             name,
-            digest(
-                [scope, spec.export(), prompt, request.digest, model.describe()]
-            ),
+            digest([scope, spec.export(), prompt, request.digest, model.describe()]),
             spec.id,
             model.id,
             prompt,
