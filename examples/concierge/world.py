@@ -193,7 +193,13 @@ class World:
             until=stamp(START + timedelta(days=30)),
         )
 
-    def send(self, operation: str, action: str, c: Data) -> str:
+    def buyer(self, purchase: str) -> str:
+        """Whose account the merchant sold it to."""
+        _, sold = self.records[purchase]
+        by: str = sold["by"]
+        return by
+
+    def send(self, operation: str, action: str, c: Data, by: str) -> str:
         """Carry out one request and answer "sent", "lost" or "refused"."""
         fault, self.fault = self.fault, None
         fault = self.faults.pop(action, fault)
@@ -212,6 +218,7 @@ class World:
             dict(
                 action=action,
                 candidate=c,
+                by=by,
                 charged=usd(charged),
                 net=usd(refund),
             ),

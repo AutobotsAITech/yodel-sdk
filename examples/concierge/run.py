@@ -319,7 +319,7 @@ class Run:
             # This run was resumed here, so the request may have gone out already.
             answer = "lost"
         else:
-            answer = self.world.send(operation, self.tool, c)
+            answer = self.world.send(operation, self.tool, c, s["task"]["person"])
         s["usage"]["writes"] = "1"
         if answer == "refused":
             self.release()

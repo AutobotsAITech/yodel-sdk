@@ -214,6 +214,7 @@ POLICIES = dict(
             Reversal=dict(
                 id="Text",
                 purchase="EntityRef<Purchase>",
+                owner="EntityRef<Person>",
                 description="Text",
                 paid="USD",
                 fee="USD",

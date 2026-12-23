@@ -188,8 +188,13 @@ class Aftercare(Area):
         )
 
     def look(self, world: World, action: str, r: Data, p: Data) -> Data:
-        found = world.terms(r["purchase"]["id"])
-        return dict(terms=[dict(found, purchase=r["purchase"])] if found else [])
+        key = r["purchase"]
+        found = world.terms(key["id"])
+        if not found:
+            return dict(terms=[])
+        # The merchant says who bought it, and not whoever is asking.
+        owner = ref("Person", world.buyer(key["id"]))
+        return dict(terms=[dict(found, purchase=key, owner=owner)])
 
     def say(self, world: World, c: Data) -> str:
         return self.refund(c)

@@ -159,6 +159,33 @@ class Customers(Desk):
         self.assertIn("already have one", lines[0])
         self.assertEqual(self.actions().count("ReturnItem"), 1)
 
+    def test_nobody_can_return_what_somebody_else_bought(self):
+        self.desk.tell(CUBES + "60")
+        self.desk.person = "bob"
+        (line,) = self.desk.tell("return packing cubes")
+        self.assertIn("Somebody else bought it", line)
+        self.assertEqual(self.desk.questions(), [])
+        self.assertNotIn("ReturnItem", self.actions())
+
+    def test_nobody_can_answer_what_somebody_else_was_asked(self):
+        self.desk.tell(CUBES + "60")
+        self.desk.tell("return packing cubes")
+        self.desk.tell(TRIP + "2000")
+        sent, asked = self.actions(), self.desk.questions()
+        self.assertEqual(len(asked), 2)
+        self.desk.person = "bob"
+        for q in asked:
+            for word in ("yes", "no", "another"):
+                with self.subTest(id=q["id"], word=word):
+                    with self.assertRaisesRegex(ValueError, "somebody else"):
+                        self.desk.answer(q["id"], word, q["terms"])
+        self.assertEqual((self.actions(), self.desk.questions()), (sent, asked))
+        self.desk.person = "ana"
+        for q in asked:
+            self.desk.answer(q["id"], "yes", q["terms"])
+        self.assertIn("ReturnItem", self.actions())
+        self.assertIn("BookStay", self.actions())
+
     def test_a_fee_the_customer_did_not_accept_stops_a_cancellation(self):
         self.desk.tell(TRIP + "900")
         self.reply()
@@ -377,10 +404,10 @@ class Halfway(Desk):
     def test_an_undo_that_keeps_getting_lost_is_given_up_on(self):
         send = self.world.send
 
-        def drop(operation, action, c):
+        def drop(operation, action, c, by):
             if action == "CancelFlight":
                 self.world.faults[action] = "lost"
-            return send(operation, action, c)
+            return send(operation, action, c, by)
 
         self.world.send = drop
         lines = self.go(BookStay="refused")

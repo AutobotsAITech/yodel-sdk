@@ -241,6 +241,8 @@ def diff(old: Data, new: Data) -> Data:
     walk(old.get("fields", {}), new.get("fields", {}), "/fields")
     # What a rule says when it refuses reaches the customer.
     walk(old.get("messages", {}), new.get("messages", {}), "/messages")
+    # Why an action asks nobody is there for whoever reviews it.
+    walk(old.get("unasked", {}), new.get("unasked", {}), "/unasked")
     return dict(changes=changes, reviewRequired=bool(changes), approvalTransfers=False)
 
 

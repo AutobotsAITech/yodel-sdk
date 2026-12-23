@@ -3,7 +3,7 @@ use crate::*;
 use std::sync::LazyLock;
 type Scope = BTreeMap<String, String>;
 type Deps = BTreeMap<(String, String), BTreeSet<String>>;
-static PRIMITIVES: LazyLock<V> =
+pub static PRIMITIVES: LazyLock<V> =
     LazyLock::new(|| serde_json::from_str(include_str!("primitive_dependencies.json")).unwrap());
 
 /// Standard functions as name, group and description. `fact` names cannot be
@@ -1843,6 +1843,13 @@ fn build(
     checks.append(&mut env.checks);
     checks.extend(lint::review(&written, &decls, ex, module)?);
     checks.extend(lint::unexplained(&ast["messages"], &decls));
+    checks.extend(lint::unanswered(
+        &decls,
+        ex,
+        &env.fields,
+        &ast["unasked"],
+        module,
+    ));
     let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(own)},"decls":decls,"graphs":graphs,"dependencies":deps});
     let mut bundle = json!({"semantic":program,"sourceMap":ast["sourceMap"],"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks});
     if !obj(&env.fields).is_empty() {
@@ -1850,6 +1857,9 @@ fn build(
     }
     if ast["messages"].is_object() {
         bundle["messages"] = ast["messages"].clone();
+    }
+    if ast["unasked"].is_object() {
+        bundle["unasked"] = ast["unasked"].clone();
     }
     Ok((bundle, full))
 }

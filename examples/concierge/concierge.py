@@ -94,7 +94,12 @@ class Concierge:
 
     def answer(self, id: str, word: str, terms: str) -> list[str]:
         """Answer the question that showed these terms: yes, no or another."""
-        self.trips.get(id, self.runs.get(id)).answer(word, terms)
+        asked = self.trips.get(id) or self.runs[id]
+        task = asked.task if isinstance(asked, Journey) else asked.state["task"]
+        # The policy sees the person who started the task, not who answers.
+        if task["person"] != self.person:
+            raise ValueError("That question is for somebody else")
+        asked.answer(word, terms)
         return self.go()
 
     def settle(self, id: str, happened: bool) -> list[str]:

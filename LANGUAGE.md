@@ -79,6 +79,7 @@ evidence Placed for p: Offer observes e: Order {
 | `prohibit Name` | `policy`, `goal` | Never allow this action |
 | `budget { ... }` | `policy`, `goal`, `allow` | Stop when usage plus this action would pass a limit |
 | `approval Role when X { ... }` | `action` | Ask this role. Several roles must all say yes |
+| `approval none because "..."` | `action` | Nobody has to agree, and why |
 | `acquire Claim(...)` | `action` | Hold a claim before acting |
 | `confirm X` | `goal`, `action`, `evidence` | What proves success |
 
@@ -247,8 +248,52 @@ under `checks`, and `yodel check --strict` fails on them.
 | `UNUSED` | Nothing uses this declaration |
 | `UNEXPLAINED` | Another rule has `because`, and this one that can refuse doesn't |
 | `UNNAMED` | Another rule has `because`, and this one's ID depends on its place |
+| `UNREAD` | No rule reads a field, and [no reason is given](#answer-what-the-compiler-asks) |
+| `UNASKED` | A write asks nobody, and no reason is given |
+| `STALE_ANSWER` | A field says why no rule reads it, but none needs to say |
 
 [Decision tables](#decision-tables) have checks of their own.
+
+### Answer what the compiler asks
+
+A forgotten rule leaves nothing to check, but it often leaves a trace. If no rule reads
+`delivered`, the refund window may be missing. So `yodel check --strict` asks two things
+that only you can answer. Add the rule, or say why there is none.
+
+**What is each field for?** This covers the request, what a write proposes, each fact and
+each receipt. A reason goes in the field's [description](#describe-fields):
+
+```text
+record Cart {
+    seller unchecked "The shops choose which sellers to offer. The rules check the rating."
+}
+```
+
+| Record | A field counts as read if |
+| --- | --- |
+| Request | Any rule, plan or budget uses it, even just to look up a fact |
+| Proposal | The goal or the action checks, prefers or tracks it, or an approval depends on it. Both sides of the connector's `sums` count too, and so does an `amounts` field that a budget or a plan limits |
+| Fact | A rule uses that field of the row |
+| Receipt | The evidence or the action's own `confirm` uses it |
+
+* Looking up a fact by a proposal's field doesn't check the field.
+* Comparing a proposal with its receipt counts only if `fresh` always holds the proposal to a
+  row that was looked up, and never for the key that finds the row, even if the whole
+  proposal is compared. Otherwise the comparison comes too late to stop the write.
+* A rule that uses a whole record reads all of it, and so does a host function that
+  depends on the fact's issuer. Another issuer of the same record is still asked about.
+* `id` and `operation` are never asked about in a proposal, nor `operation` in a receipt.
+  The key that finds a fact isn't either, nor any field of a fact that is itself a proposal.
+
+**Does a person have to agree?** A write needs an `approval`, or a reason in its place:
+
+```text
+approval none because "Adding to your own calendar is easy to undo."
+```
+
+Both reasons stay outside the program digest, so they don't void approvals. `yodel diff`
+shows them for review. An answer says that somebody thought about it, not that they were
+right. The compiler can't tell that a $5,000 limit should have been $500.
 
 ## Standard workflows
 
@@ -783,6 +828,7 @@ record Vote {
 | Attribute | Value | Compiler check |
 | --- | --- | --- |
 | `description`, `unit` | Text | |
+| `unchecked` | Text that says why no rule reads the field | [A rule would do as well](#answer-what-the-compiler-asks), and none does |
 | `source` | An issuer | The issuer exists |
 | `trust` | `model` | The model wrote it, so it may only rank candidates |
 | `freshness` | A duration | An action whose rules read the field requires `fresh` within that time |
@@ -812,7 +858,8 @@ can't supply. `approval` takes one `Approval` or several. There are also
 `Constant`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan`, `Step` and
 `Workflow`, which writes a strategy that uses a standard workflow.
 `rule(test, name, because)` writes a named rule. `Approval` covers the whole candidate
-unless you pass `material` or `contract`. Each block takes `let`.
+unless you pass `material` or `contract`. Each block takes `let`. `Field(unchecked=...)`
+and `Action(unasked=...)` hold the [reasons](#answer-what-the-compiler-asks).
 
 ```python
 from yodel.builder import Approval, Function

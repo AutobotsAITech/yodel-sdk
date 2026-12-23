@@ -23,6 +23,7 @@ class Side:
         self.fields: Data = bundle.get("fields", {})
         self.spans: Data = bundle["sourceMap"]
         self.messages: Data = bundle.get("messages", {})
+        self.unasked: Data = bundle.get("unasked", {})
         self.source = source.encode()
         self.exports = exports
 
@@ -368,6 +369,11 @@ class Review:
             if any(r["rule"] == b for r in self.rows):
                 continue  # Its text is there already.
             self.add(b, WORDING, self.old.text(a), self.new.text(b))
+        before, after = self.old.unasked, self.new.unasked
+        for id in sorted(before.keys() | after.keys()):
+            if before.get(id) != after.get(id):
+                rule = f"{id}.approval.none"
+                self.add(rule, WORDING, self.old.text(rule), self.new.text(rule))
 
     def run(self) -> list[Data]:
         a, b = self.old, self.new
