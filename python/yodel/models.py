@@ -17,7 +17,7 @@ class NotRun(Exception):
     """
 
 
-class MissingRecording(Exception):
+class MissingRecording(ValueError):
     """A replay asked for something nobody recorded. It never calls a model."""
 
 
