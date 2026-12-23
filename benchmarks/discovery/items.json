@@ -1,0 +1,3146 @@
+[
+ {
+  "id": "refund:policy HouseRules:8",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "invariant history.clear"
+ },
+ {
+  "id": "refund:policy HouseRules:9",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 2592000 }"
+ },
+ {
+  "id": "refund:allow IssueRefund:19",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require p.line == t.line"
+ },
+ {
+  "id": "refund:allow IssueRefund:20",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require line.owner == t.customer"
+ },
+ {
+  "id": "refund:allow IssueRefund:21",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require p.amount > $0"
+ },
+ {
+  "id": "refund:allow IssueRefund:22",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require p.amount <= line.paid - line.refunded"
+ },
+ {
+  "id": "refund:allow IssueRefund:23",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require p.amount <= Most"
+ },
+ {
+  "id": "refund:allow IssueRefund:24",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require context.businessInstant <= line.delivered + 30d"
+ },
+ {
+  "id": "refund:allow IssueRefund:25",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "require p.payment == line.payment"
+ },
+ {
+  "id": "refund:allow IssueRefund:27",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "allow IssueRefund",
+  "left_out": "confirm history.verified"
+ },
+ {
+  "id": "refund:action IssueRefund:43",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "action IssueRefund",
+  "left_out": "require fresh(Order(p.line), 5m)"
+ },
+ {
+  "id": "refund:action IssueRefund:44",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "action IssueRefund",
+  "left_out": "approval Manager when p.amount > AskAbove { bind all expires 30m uses 1 }"
+ },
+ {
+  "id": "refund:action IssueRefund:45",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "action IssueRefund",
+  "left_out": "acquire Once(p.line)"
+ },
+ {
+  "id": "refund:action IssueRefund:46",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "action IssueRefund",
+  "left_out": "confirm Refunded(p, r)"
+ },
+ {
+  "id": "refund:evidence Refunded:52",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "require r.line == p.line"
+ },
+ {
+  "id": "refund:evidence Refunded:53",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "require r.amount == p.amount"
+ },
+ {
+  "id": "refund:evidence Refunded:54",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "require r.payment == p.payment"
+ },
+ {
+  "id": "refund:evidence Refunded:55",
+  "agent": "refund",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "confirm r.posted and not r.reversed"
+ },
+ {
+  "id": "refund:evidence Refunded:55.1",
+  "agent": "refund",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "r.posted",
+  "of": "confirm r.posted and not r.reversed"
+ },
+ {
+  "id": "refund:evidence Refunded:55.2",
+  "agent": "refund",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "not r.reversed",
+  "of": "confirm r.posted and not r.reversed"
+ },
+ {
+  "id": "trip:policy HouseRules:16",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "invariant settled: history.clear because \"An earlier booking for this trip is still unsettled.\""
+ },
+ {
+  "id": "trip:policy HouseRules:17",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 }"
+ },
+ {
+  "id": "trip:allow BookFlight:28",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require sameTrip: f.trip == t.trip because \"It was offered for another trip.\""
+ },
+ {
+  "id": "trip:allow BookFlight:29",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require rightLeg: leg(f, t) because \"It isn't the flight there or the flight back on your dates.\""
+ },
+ {
+  "id": "trip:allow BookFlight:31",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require seatsAll: f.travelers == t.travelers because \"It doesn't seat everyone.\""
+ },
+ {
+  "id": "trip:allow BookFlight:32",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require addsUp: added(f.base, f.fees, f.total) because \"The price doesn't add up.\""
+ },
+ {
+  "id": "trip:allow BookFlight:33",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require withinLimit: f.total <= t.limit because \"It costs more than you said to spend.\""
+ },
+ {
+  "id": "trip:allow BookFlight:34",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require budgetKnown: fresh(Wallet(t.traveler), 10m) because \"The household budget is out of date.\""
+ },
+ {
+  "id": "trip:allow BookFlight:36",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require affordable: f.total <= cash because \"There isn't enough left in the household budget.\""
+ },
+ {
+  "id": "trip:allow BookFlight:38",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require passportValid: passport >= f.arrives + PassportMargin when f.international because \"Your passport expires within six months of this trip.\""
+ },
+ {
+  "id": "trip:allow BookFlight:40",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "require notLeft: f.departs > context.businessInstant because \"It has already left.\""
+ },
+ {
+  "id": "trip:allow BookFlight:43",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookFlight",
+  "left_out": "budget { spend: MostSpent }"
+ },
+ {
+  "id": "trip:allow BookStay:47",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require sameTrip: r.trip == t.trip because \"It was offered for another trip.\""
+ },
+ {
+  "id": "trip:allow BookStay:48",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require rightCity: r.city == t.destination because \"It's in another city.\""
+ },
+ {
+  "id": "trip:allow BookStay:49",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require rightNights: r.checkIn == t.depart and r.checkOut == t.back because \"It's for other nights.\""
+ },
+ {
+  "id": "trip:allow BookStay:49.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "allow BookStay",
+  "left_out": "r.checkIn == t.depart",
+  "of": "require rightNights: r.checkIn == t.depart and r.checkOut == t.back because \"It's for other nights.\""
+ },
+ {
+  "id": "trip:allow BookStay:49.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "allow BookStay",
+  "left_out": "r.checkOut == t.back",
+  "of": "require rightNights: r.checkIn == t.depart and r.checkOut == t.back because \"It's for other nights.\""
+ },
+ {
+  "id": "trip:allow BookStay:51",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require sleepsAll: r.sleeps >= t.travelers because \"It doesn't sleep everyone.\""
+ },
+ {
+  "id": "trip:allow BookStay:52",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require addsUp: added(r.base, r.fees, r.total) because \"The price doesn't add up.\""
+ },
+ {
+  "id": "trip:allow BookStay:53",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require withinLimit: r.total <= t.limit because \"It costs more than you said to spend.\""
+ },
+ {
+  "id": "trip:allow BookStay:54",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require budgetKnown: fresh(Wallet(t.traveler), 10m) because \"The household budget is out of date.\""
+ },
+ {
+  "id": "trip:allow BookStay:56",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "require affordable: r.total <= cash because \"There isn't enough left in the household budget.\""
+ },
+ {
+  "id": "trip:allow BookStay:60",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow BookStay",
+  "left_out": "budget { spend: MostSpent }"
+ },
+ {
+  "id": "trip:allow CancelFlight:64",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelFlight",
+  "left_out": "require sameTrip: c.trip == t.trip because \"It's about another trip.\""
+ },
+ {
+  "id": "trip:allow CancelFlight:65",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelFlight",
+  "left_out": "require addsUp: added(c.refund, c.fee, c.paid) because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "trip:allow CancelFlight:66",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelFlight",
+  "left_out": "require inTime: context.businessInstant < c.until because \"The time to cancel has passed.\""
+ },
+ {
+  "id": "trip:allow CancelStay:69",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelStay",
+  "left_out": "require sameTrip: c.trip == t.trip because \"It's about another trip.\""
+ },
+ {
+  "id": "trip:allow CancelStay:70",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelStay",
+  "left_out": "require addsUp: added(c.refund, c.fee, c.paid) because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "trip:allow CancelStay:71",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelStay",
+  "left_out": "require inTime: context.businessInstant < c.until because \"The time to cancel has passed.\""
+ },
+ {
+  "id": "trip:allow CancelStay:73",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "allow CancelStay",
+  "left_out": "confirm history.verified"
+ },
+ {
+  "id": "trip:plan WholeTrip:82",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "plan WholeTrip",
+  "left_out": "budget { spend: t.limit }"
+ },
+ {
+  "id": "trip:plan WholeTrip:83",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "plan WholeTrip",
+  "left_out": "approval Traveler { expires 30m }"
+ },
+ {
+  "id": "trip:action BookFlight:115",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookFlight",
+  "left_out": "require fareKnown: fresh(Fares(f.trip), 10m) because \"The fare is out of date.\""
+ },
+ {
+  "id": "trip:action BookFlight:116",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookFlight",
+  "left_out": "approval Traveler when f.total > AskAbove or not f.refundable { bind contract FareTerms expires 30m uses 1 }"
+ },
+ {
+  "id": "trip:action BookFlight:116.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "action BookFlight",
+  "left_out": "f.total > AskAbove",
+  "of": "approval Traveler when f.total > AskAbove or not f.refundable { bind contract FareTerms expires 30m uses 1 }"
+ },
+ {
+  "id": "trip:action BookFlight:116.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "action BookFlight",
+  "left_out": "not f.refundable",
+  "of": "approval Traveler when f.total > AskAbove or not f.refundable { bind contract FareTerms expires 30m uses 1 }"
+ },
+ {
+  "id": "trip:action BookFlight:120",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookFlight",
+  "left_out": "acquire OneFlight(f.trip, f.day)"
+ },
+ {
+  "id": "trip:action BookFlight:121",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookFlight",
+  "left_out": "confirm Ticketed(f, b)"
+ },
+ {
+  "id": "trip:action BookStay:126",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookStay",
+  "left_out": "require rateKnown: fresh(Rooms(r.trip), 30m) because \"The room rate is out of date.\""
+ },
+ {
+  "id": "trip:action BookStay:127",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookStay",
+  "left_out": "approval Traveler when r.total > AskAbove or not r.refundable { bind contract RoomTerms expires 2h uses 1 }"
+ },
+ {
+  "id": "trip:action BookStay:127.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "action BookStay",
+  "left_out": "r.total > AskAbove",
+  "of": "approval Traveler when r.total > AskAbove or not r.refundable { bind contract RoomTerms expires 2h uses 1 }"
+ },
+ {
+  "id": "trip:action BookStay:127.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "action BookStay",
+  "left_out": "not r.refundable",
+  "of": "approval Traveler when r.total > AskAbove or not r.refundable { bind contract RoomTerms expires 2h uses 1 }"
+ },
+ {
+  "id": "trip:action BookStay:131",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookStay",
+  "left_out": "acquire OneStay(r.trip)"
+ },
+ {
+  "id": "trip:action BookStay:132",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action BookStay",
+  "left_out": "confirm Reserved(r, b)"
+ },
+ {
+  "id": "trip:action CancelFlight:137",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelFlight",
+  "left_out": "require termsKnown: fresh(Terms(c.trip), 15m) because \"The refund terms are out of date.\""
+ },
+ {
+  "id": "trip:action CancelFlight:138",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelFlight",
+  "left_out": "approval Traveler { bind all expires 1h uses 1 }"
+ },
+ {
+  "id": "trip:action CancelFlight:139",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelFlight",
+  "left_out": "acquire OneCancel(c.trip, c.booking)"
+ },
+ {
+  "id": "trip:action CancelFlight:140",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelFlight",
+  "left_out": "confirm Refunded(c, r)"
+ },
+ {
+  "id": "trip:action CancelStay:145",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelStay",
+  "left_out": "require termsKnown: fresh(Terms(c.trip), 15m) because \"The refund terms are out of date.\""
+ },
+ {
+  "id": "trip:action CancelStay:146",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelStay",
+  "left_out": "approval Traveler { bind all expires 1h uses 1 }"
+ },
+ {
+  "id": "trip:action CancelStay:147",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelStay",
+  "left_out": "acquire OneCancel(c.trip, c.booking)"
+ },
+ {
+  "id": "trip:action CancelStay:148",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "action CancelStay",
+  "left_out": "confirm Refunded(c, r)"
+ },
+ {
+  "id": "trip:evidence Ticketed:153",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "evidence Ticketed",
+  "left_out": "require b.trip == f.trip and b.offer == f.id"
+ },
+ {
+  "id": "trip:evidence Ticketed:153.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Ticketed",
+  "left_out": "b.trip == f.trip",
+  "of": "require b.trip == f.trip and b.offer == f.id"
+ },
+ {
+  "id": "trip:evidence Ticketed:153.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Ticketed",
+  "left_out": "b.offer == f.id",
+  "of": "require b.trip == f.trip and b.offer == f.id"
+ },
+ {
+  "id": "trip:evidence Ticketed:154",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "evidence Ticketed",
+  "left_out": "confirm b.confirmed and b.charged == f.total"
+ },
+ {
+  "id": "trip:evidence Ticketed:154.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Ticketed",
+  "left_out": "b.confirmed",
+  "of": "confirm b.confirmed and b.charged == f.total"
+ },
+ {
+  "id": "trip:evidence Ticketed:154.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Ticketed",
+  "left_out": "b.charged == f.total",
+  "of": "confirm b.confirmed and b.charged == f.total"
+ },
+ {
+  "id": "trip:evidence Reserved:158",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "evidence Reserved",
+  "left_out": "require b.trip == r.trip and b.offer == r.id"
+ },
+ {
+  "id": "trip:evidence Reserved:158.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Reserved",
+  "left_out": "b.trip == r.trip",
+  "of": "require b.trip == r.trip and b.offer == r.id"
+ },
+ {
+  "id": "trip:evidence Reserved:158.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Reserved",
+  "left_out": "b.offer == r.id",
+  "of": "require b.trip == r.trip and b.offer == r.id"
+ },
+ {
+  "id": "trip:evidence Reserved:159",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "evidence Reserved",
+  "left_out": "confirm b.confirmed and b.charged == r.total"
+ },
+ {
+  "id": "trip:evidence Reserved:159.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Reserved",
+  "left_out": "b.confirmed",
+  "of": "confirm b.confirmed and b.charged == r.total"
+ },
+ {
+  "id": "trip:evidence Reserved:159.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Reserved",
+  "left_out": "b.charged == r.total",
+  "of": "confirm b.confirmed and b.charged == r.total"
+ },
+ {
+  "id": "trip:evidence Refunded:164",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "require r.trip == c.trip and r.booking == c.booking"
+ },
+ {
+  "id": "trip:evidence Refunded:164.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "r.trip == c.trip",
+  "of": "require r.trip == c.trip and r.booking == c.booking"
+ },
+ {
+  "id": "trip:evidence Refunded:164.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "r.booking == c.booking",
+  "of": "require r.trip == c.trip and r.booking == c.booking"
+ },
+ {
+  "id": "trip:evidence Refunded:165",
+  "agent": "trip",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "confirm r.posted and r.net == c.refund"
+ },
+ {
+  "id": "trip:evidence Refunded:165.1",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "r.posted",
+  "of": "confirm r.posted and r.net == c.refund"
+ },
+ {
+  "id": "trip:evidence Refunded:165.2",
+  "agent": "trip",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "r.net == c.refund",
+  "of": "confirm r.posted and r.net == c.refund"
+ },
+ {
+  "id": "trip:decision Disruption:171",
+  "agent": "trip",
+  "kind": "row",
+  "where": "decision Disruption",
+  "left_out": "when s.cancelled => Rebook"
+ },
+ {
+  "id": "trip:decision Disruption:172",
+  "agent": "trip",
+  "kind": "row",
+  "where": "decision Disruption",
+  "left_out": "when s.slack <= s.delay => Rebook"
+ },
+ {
+  "id": "trip:decision Disruption:173",
+  "agent": "trip",
+  "kind": "row",
+  "where": "decision Disruption",
+  "left_out": "when not s.cancelled and s.delay < s.slack and s.delay >= 30m => Tell"
+ },
+ {
+  "id": "errands:policy HouseRules:9",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "invariant settled: history.clear because \"An earlier order for this is still unsettled.\""
+ },
+ {
+  "id": "errands:policy HouseRules:10",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 spend: $500 }"
+ },
+ {
+  "id": "errands:allow PlaceOrder:20",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require sameErrand: c.errand == t.errand because \"It was put together for something else.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:21",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require nothingExtra: size(c.lines) == size(wanted) because \"It has more or fewer things than you asked for.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:23",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require nothingMissing: all(i in wanted, any(l in c.lines, l.item == i)) because \"It leaves out something you asked for.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:25",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require oneOfEach: all(l in c.lines, l.quantity == 1 and l.price >= $0) because \"It has the wrong quantity of something.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:27",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require addsUp: c.shipping >= $0 and c.tax >= $0 and goods(c) + c.shipping + c.tax == c.total because \"The price doesn't add up.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:27.1",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "allow PlaceOrder",
+  "left_out": "c.shipping >= $0",
+  "of": "require addsUp: c.shipping >= $0 and c.tax >= $0 and goods(c) + c.shipping + c.tax == c.total because \"The price doesn't add up.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:27.2",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "allow PlaceOrder",
+  "left_out": "c.tax >= $0",
+  "of": "require addsUp: c.shipping >= $0 and c.tax >= $0 and goods(c) + c.shipping + c.tax == c.total because \"The price doesn't add up.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:27.3",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "allow PlaceOrder",
+  "left_out": "goods(c) + c.shipping + c.tax == c.total",
+  "of": "require addsUp: c.shipping >= $0 and c.tax >= $0 and goods(c) + c.shipping + c.tax == c.total because \"The price doesn't add up.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:29",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require noSubscription: not c.subscription because \"It would sign you up for repeat deliveries.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:31",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require wellRated: c.rating >= 3.5 because \"The seller's rating is too low.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:32",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require inTime: c.arrives <= t.needBy because \"It would arrive too late.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:33",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require withinLimit: c.total <= t.limit because \"It costs more than you said to spend.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:34",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require budgetKnown: fresh(Wallet(t.buyer), 10m) because \"The household budget is out of date.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:36",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "require affordable: c.total <= Wallet(t.buyer).remaining because \"There isn't enough left in the household budget.\""
+ },
+ {
+  "id": "errands:allow PlaceOrder:40",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "allow PlaceOrder",
+  "left_out": "confirm history.verified"
+ },
+ {
+  "id": "errands:action PlaceOrder:58",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "action PlaceOrder",
+  "left_out": "require priceKnown: fresh(Carts(c.errand), 15m) because \"The price is out of date.\""
+ },
+ {
+  "id": "errands:action PlaceOrder:59",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "action PlaceOrder",
+  "left_out": "approval Buyer when c.total > AskAbove or not c.known { bind all expires 1h uses 1 }"
+ },
+ {
+  "id": "errands:action PlaceOrder:59.1",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "action PlaceOrder",
+  "left_out": "c.total > AskAbove",
+  "of": "approval Buyer when c.total > AskAbove or not c.known { bind all expires 1h uses 1 }"
+ },
+ {
+  "id": "errands:action PlaceOrder:59.2",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "action PlaceOrder",
+  "left_out": "not c.known",
+  "of": "approval Buyer when c.total > AskAbove or not c.known { bind all expires 1h uses 1 }"
+ },
+ {
+  "id": "errands:action PlaceOrder:63",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "action PlaceOrder",
+  "left_out": "acquire Once(c.errand)"
+ },
+ {
+  "id": "errands:action PlaceOrder:64",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "action PlaceOrder",
+  "left_out": "confirm Placed(c, o)"
+ },
+ {
+  "id": "errands:evidence Placed:69",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "evidence Placed",
+  "left_out": "require o.errand == c.errand and o.cart == c.id"
+ },
+ {
+  "id": "errands:evidence Placed:69.1",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "evidence Placed",
+  "left_out": "o.errand == c.errand",
+  "of": "require o.errand == c.errand and o.cart == c.id"
+ },
+ {
+  "id": "errands:evidence Placed:69.2",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "evidence Placed",
+  "left_out": "o.cart == c.id",
+  "of": "require o.errand == c.errand and o.cart == c.id"
+ },
+ {
+  "id": "errands:evidence Placed:70",
+  "agent": "errands",
+  "kind": "rule",
+  "where": "evidence Placed",
+  "left_out": "confirm o.accepted and o.charged == c.total"
+ },
+ {
+  "id": "errands:evidence Placed:70.1",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "evidence Placed",
+  "left_out": "o.accepted",
+  "of": "confirm o.accepted and o.charged == c.total"
+ },
+ {
+  "id": "errands:evidence Placed:70.2",
+  "agent": "errands",
+  "kind": "condition",
+  "where": "evidence Placed",
+  "left_out": "o.charged == c.total",
+  "of": "confirm o.accepted and o.charged == c.total"
+ },
+ {
+  "id": "calendar:policy HouseRules:11",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "invariant settled: history.clear because \"An earlier change to this event is still unsettled.\""
+ },
+ {
+  "id": "calendar:policy HouseRules:12",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 }"
+ },
+ {
+  "id": "calendar:allow AddEvent:22",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow AddEvent",
+  "left_out": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow AddEvent:22.1",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "allow AddEvent",
+  "left_out": "s.event == t.event",
+  "of": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow AddEvent:22.2",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "allow AddEvent",
+  "left_out": "s.owner == t.owner",
+  "of": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow AddEvent:22.3",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "allow AddEvent",
+  "left_out": "s.title == t.title",
+  "of": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow AddEvent:24",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow AddEvent",
+  "left_out": "require sameGuests: s.guests == t.guests because \"It has a different guest list.\""
+ },
+ {
+  "id": "calendar:allow AddEvent:25",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow AddEvent",
+  "left_out": "require inWindow: fits(s, t) because \"It's outside the times you gave.\""
+ },
+ {
+  "id": "calendar:allow AddEvent:26",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow AddEvent",
+  "left_out": "require free: all(b in Agenda(t.owner).blocks, apart(s, b)) when not t.fixed because \"You're busy then.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:30",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:30.1",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "allow MoveEvent",
+  "left_out": "s.event == t.event",
+  "of": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:30.2",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "allow MoveEvent",
+  "left_out": "s.owner == t.owner",
+  "of": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:30.3",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "allow MoveEvent",
+  "left_out": "s.title == t.title",
+  "of": "require sameEvent: s.event == t.event and s.owner == t.owner and s.title == t.title because \"It's a different event.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:32",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "require sameGuests: s.guests == t.guests because \"It has a different guest list.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:33",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "require movable: not t.fixed because \"That one can't be moved.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:34",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "require inWindow: fits(s, t) because \"It's outside the times you gave.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:35",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "require exists: any(b in Agenda(t.owner).blocks, b.event == s.id) because \"It isn't on your calendar.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:37",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "require free: all(b in Agenda(t.owner).blocks, b.event == s.id or apart(s, b)) because \"You're busy then.\""
+ },
+ {
+  "id": "calendar:allow MoveEvent:40",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "allow MoveEvent",
+  "left_out": "confirm history.verified"
+ },
+ {
+  "id": "calendar:action AddEvent:57",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action AddEvent",
+  "left_out": "require calendarKnown: fresh(Agenda(s.owner), 5m) because \"The calendar is out of date.\""
+ },
+ {
+  "id": "calendar:action AddEvent:58",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action AddEvent",
+  "left_out": "approval Owner when size(s.guests) > 0 { bind all expires 12h uses 1 }"
+ },
+ {
+  "id": "calendar:action AddEvent:62",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action AddEvent",
+  "left_out": "acquire OneChange(s.event, s.starts)"
+ },
+ {
+  "id": "calendar:action AddEvent:63",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action AddEvent",
+  "left_out": "confirm Saved(s, e)"
+ },
+ {
+  "id": "calendar:action MoveEvent:68",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action MoveEvent",
+  "left_out": "require calendarKnown: fresh(Agenda(s.owner), 5m) because \"The calendar is out of date.\""
+ },
+ {
+  "id": "calendar:action MoveEvent:69",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action MoveEvent",
+  "left_out": "approval Owner { bind all expires 12h uses 1 }"
+ },
+ {
+  "id": "calendar:action MoveEvent:73",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action MoveEvent",
+  "left_out": "acquire OneChange(s.event, s.starts)"
+ },
+ {
+  "id": "calendar:action MoveEvent:74",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "action MoveEvent",
+  "left_out": "confirm Saved(s, e)"
+ },
+ {
+  "id": "calendar:evidence Saved:79",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "evidence Saved",
+  "left_out": "require e.event == s.event"
+ },
+ {
+  "id": "calendar:evidence Saved:80",
+  "agent": "calendar",
+  "kind": "rule",
+  "where": "evidence Saved",
+  "left_out": "confirm e.saved and e.starts == s.starts and e.ends == s.ends and e.guests == s.guests"
+ },
+ {
+  "id": "calendar:evidence Saved:80.1",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "evidence Saved",
+  "left_out": "e.saved",
+  "of": "confirm e.saved and e.starts == s.starts and e.ends == s.ends and e.guests == s.guests"
+ },
+ {
+  "id": "calendar:evidence Saved:80.2",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "evidence Saved",
+  "left_out": "e.starts == s.starts",
+  "of": "confirm e.saved and e.starts == s.starts and e.ends == s.ends and e.guests == s.guests"
+ },
+ {
+  "id": "calendar:evidence Saved:80.3",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "evidence Saved",
+  "left_out": "e.ends == s.ends",
+  "of": "confirm e.saved and e.starts == s.starts and e.ends == s.ends and e.guests == s.guests"
+ },
+ {
+  "id": "calendar:evidence Saved:80.4",
+  "agent": "calendar",
+  "kind": "condition",
+  "where": "evidence Saved",
+  "left_out": "e.guests == s.guests",
+  "of": "confirm e.saved and e.starts == s.starts and e.ends == s.ends and e.guests == s.guests"
+ },
+ {
+  "id": "aftercare:policy HouseRules:5",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "invariant settled: history.clear because \"An earlier request about this purchase is still unsettled.\""
+ },
+ {
+  "id": "aftercare:policy HouseRules:7",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "policy HouseRules",
+  "left_out": "budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 2592000 }"
+ },
+ {
+  "id": "aftercare:allow CancelBooking:16",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow CancelBooking",
+  "left_out": "require samePurchase: r.purchase == t.purchase because \"It's about another purchase.\""
+ },
+ {
+  "id": "aftercare:allow CancelBooking:17",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow CancelBooking",
+  "left_out": "require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "aftercare:allow CancelBooking:17.1",
+  "agent": "aftercare",
+  "kind": "condition",
+  "where": "allow CancelBooking",
+  "left_out": "r.fee >= $0",
+  "of": "require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "aftercare:allow CancelBooking:17.2",
+  "agent": "aftercare",
+  "kind": "condition",
+  "where": "allow CancelBooking",
+  "left_out": "r.refund + r.fee == r.paid",
+  "of": "require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "aftercare:allow CancelBooking:19",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow CancelBooking",
+  "left_out": "require feeAccepted: r.fee <= t.feeLimit because \"The fee is higher than you said you would pay.\""
+ },
+ {
+  "id": "aftercare:allow CancelBooking:21",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow CancelBooking",
+  "left_out": "require inTime: context.businessInstant < r.until because \"The time to cancel has passed.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:24",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow ReturnItem",
+  "left_out": "require samePurchase: r.purchase == t.purchase because \"It's about another purchase.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:25",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow ReturnItem",
+  "left_out": "require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:25.1",
+  "agent": "aftercare",
+  "kind": "condition",
+  "where": "allow ReturnItem",
+  "left_out": "r.fee >= $0",
+  "of": "require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:25.2",
+  "agent": "aftercare",
+  "kind": "condition",
+  "where": "allow ReturnItem",
+  "left_out": "r.refund + r.fee == r.paid",
+  "of": "require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid because \"The refund doesn't add up.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:27",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow ReturnItem",
+  "left_out": "require feeAccepted: r.fee <= t.feeLimit because \"The fee is higher than you said you would pay.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:29",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow ReturnItem",
+  "left_out": "require inTime: context.businessInstant < r.until because \"The return window has closed.\""
+ },
+ {
+  "id": "aftercare:allow ReturnItem:31",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "allow ReturnItem",
+  "left_out": "confirm history.verified"
+ },
+ {
+  "id": "aftercare:action CancelBooking:50",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action CancelBooking",
+  "left_out": "require termsKnown: fresh(Terms(r.purchase), 15m) because \"The refund terms are out of date.\""
+ },
+ {
+  "id": "aftercare:action CancelBooking:51",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action CancelBooking",
+  "left_out": "approval Owner { bind all expires 1h uses 1 }"
+ },
+ {
+  "id": "aftercare:action CancelBooking:52",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action CancelBooking",
+  "left_out": "acquire Once(r.purchase)"
+ },
+ {
+  "id": "aftercare:action CancelBooking:53",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action CancelBooking",
+  "left_out": "confirm Refunded(r, c)"
+ },
+ {
+  "id": "aftercare:action ReturnItem:58",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action ReturnItem",
+  "left_out": "require termsKnown: fresh(Terms(r.purchase), 15m) because \"The refund terms are out of date.\""
+ },
+ {
+  "id": "aftercare:action ReturnItem:59",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action ReturnItem",
+  "left_out": "approval Owner { bind all expires 24h uses 1 }"
+ },
+ {
+  "id": "aftercare:action ReturnItem:60",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action ReturnItem",
+  "left_out": "acquire Once(r.purchase)"
+ },
+ {
+  "id": "aftercare:action ReturnItem:61",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "action ReturnItem",
+  "left_out": "confirm Refunded(r, c)"
+ },
+ {
+  "id": "aftercare:evidence Refunded:67",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "require c.purchase == r.purchase"
+ },
+ {
+  "id": "aftercare:evidence Refunded:68",
+  "agent": "aftercare",
+  "kind": "rule",
+  "where": "evidence Refunded",
+  "left_out": "confirm c.posted and c.net == r.refund"
+ },
+ {
+  "id": "aftercare:evidence Refunded:68.1",
+  "agent": "aftercare",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "c.posted",
+  "of": "confirm c.posted and c.net == r.refund"
+ },
+ {
+  "id": "aftercare:evidence Refunded:68.2",
+  "agent": "aftercare",
+  "kind": "condition",
+  "where": "evidence Refunded",
+  "left_out": "c.net == r.refund",
+  "of": "confirm c.posted and c.net == r.refund"
+ },
+ {
+  "id": "headphones:policy Protection:5",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "policy Protection",
+  "left_out": "invariant history.clear"
+ },
+ {
+  "id": "headphones:policy Protection:6",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "policy Protection",
+  "left_out": "invariant history.complete"
+ },
+ {
+  "id": "headphones:policy Protection:7",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "policy Protection",
+  "left_out": "budget { elapsedSeconds: 7200 activeSeconds: 300 steps: 64 reads: 40 interruptions: 2 writes: 1 disclosures: 1 contacts: 1 clarifications: 1 replans: 0 tokens: 0 inferenceCost: $0 lookups: 3 refreshes: 1 candidateChecks: 2 updates: 16 spend: $300 }"
+ },
+ {
+  "id": "headphones:allow Checkout:22",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.intent == t.subject"
+ },
+ {
+  "id": "headphones:allow Checkout:27",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.newItem"
+ },
+ {
+  "id": "headphones:allow Checkout:28",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.approved"
+ },
+ {
+  "id": "headphones:allow Checkout:29",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.inStock"
+ },
+ {
+  "id": "headphones:allow Checkout:30",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.noiseCanceling"
+ },
+ {
+  "id": "headphones:allow Checkout:31",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.quantity == 1"
+ },
+ {
+  "id": "headphones:allow Checkout:32",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "require p.total <= $300"
+ },
+ {
+  "id": "headphones:allow Checkout:35",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "allow Checkout",
+  "left_out": "confirm history.verified"
+ },
+ {
+  "id": "headphones:evidence Proof:48",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "evidence Proof",
+  "left_out": "require e.intent == p.intent"
+ },
+ {
+  "id": "headphones:evidence Proof:49",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "evidence Proof",
+  "left_out": "require e.version == p.version"
+ },
+ {
+  "id": "headphones:evidence Proof:50",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "evidence Proof",
+  "left_out": "require e.id == p.id"
+ },
+ {
+  "id": "headphones:evidence Proof:51",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "evidence Proof",
+  "left_out": "require e.complete and e.unique"
+ },
+ {
+  "id": "headphones:evidence Proof:51.1",
+  "agent": "headphones",
+  "kind": "condition",
+  "where": "evidence Proof",
+  "left_out": "e.complete",
+  "of": "require e.complete and e.unique"
+ },
+ {
+  "id": "headphones:evidence Proof:51.2",
+  "agent": "headphones",
+  "kind": "condition",
+  "where": "evidence Proof",
+  "left_out": "e.unique",
+  "of": "require e.complete and e.unique"
+ },
+ {
+  "id": "headphones:evidence Proof:52",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "evidence Proof",
+  "left_out": "confirm e.accepted and e.commitment == p.total and e.quantity == 1"
+ },
+ {
+  "id": "headphones:evidence Proof:52.1",
+  "agent": "headphones",
+  "kind": "condition",
+  "where": "evidence Proof",
+  "left_out": "e.accepted",
+  "of": "confirm e.accepted and e.commitment == p.total and e.quantity == 1"
+ },
+ {
+  "id": "headphones:evidence Proof:52.2",
+  "agent": "headphones",
+  "kind": "condition",
+  "where": "evidence Proof",
+  "left_out": "e.commitment == p.total",
+  "of": "confirm e.accepted and e.commitment == p.total and e.quantity == 1"
+ },
+ {
+  "id": "headphones:evidence Proof:52.3",
+  "agent": "headphones",
+  "kind": "condition",
+  "where": "evidence Proof",
+  "left_out": "e.quantity == 1",
+  "of": "confirm e.accepted and e.commitment == p.total and e.quantity == 1"
+ },
+ {
+  "id": "headphones:action Checkout:58",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "action Checkout",
+  "left_out": "require fresh(Current(p.intent), 60m)"
+ },
+ {
+  "id": "headphones:action Checkout:59",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "action Checkout",
+  "left_out": "approval Principal when p.total > $250 { bind all expires 30m uses 1 }"
+ },
+ {
+  "id": "headphones:action Checkout:63",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "action Checkout",
+  "left_out": "acquire Once(p.intent)"
+ },
+ {
+  "id": "headphones:action Checkout:64",
+  "agent": "headphones",
+  "kind": "rule",
+  "where": "action Checkout",
+  "left_out": "confirm Proof(p, e)"
+ },
+ {
+  "id": "headphones:search.selected",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step search (compute)",
+  "left_out": "selected, which goes to review"
+ },
+ {
+  "id": "headphones:search.empty",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step search (compute)",
+  "left_out": "empty, which goes to stop"
+ },
+ {
+  "id": "headphones:search.invalid",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step search (compute)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "headphones:search.blocked",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step search (compute)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "headphones:search.expired",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step search (compute)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "headphones:review.verified",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "verified, which goes to approval"
+ },
+ {
+  "id": "headphones:review.revise",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "revise, which goes to search"
+ },
+ {
+  "id": "headphones:review.invalid",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "headphones:review.blocked",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "headphones:review.expired",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "headphones:approval.approved",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step approval (approval)",
+  "left_out": "approved, which goes to submit"
+ },
+ {
+  "id": "headphones:approval.declined",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step approval (approval)",
+  "left_out": "declined, which goes to stop"
+ },
+ {
+  "id": "headphones:approval.pending",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step approval (approval)",
+  "left_out": "pending, which goes to wait"
+ },
+ {
+  "id": "headphones:approval.invalid",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step approval (approval)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "headphones:approval.blocked",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step approval (approval)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "headphones:approval.expired",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step approval (approval)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "headphones:submit.sent",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step submit (effect)",
+  "left_out": "sent, which goes to verify"
+ },
+ {
+  "id": "headphones:submit.uncertain",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step submit (effect)",
+  "left_out": "uncertain, which goes to verify"
+ },
+ {
+  "id": "headphones:submit.no_effect",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step submit (effect)",
+  "left_out": "no_effect, which goes to report"
+ },
+ {
+  "id": "headphones:submit.invalid",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step submit (effect)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "headphones:submit.blocked",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step submit (effect)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "headphones:submit.expired",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step submit (effect)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "headphones:verify.confirmed",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "confirmed, which goes to report"
+ },
+ {
+  "id": "headphones:verify.pending",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "pending, which goes to wait"
+ },
+ {
+  "id": "headphones:verify.unresolved",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "unresolved, which goes to reconcile"
+ },
+ {
+  "id": "headphones:verify.invalid",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "invalid, which goes to reconcile"
+ },
+ {
+  "id": "headphones:verify.blocked",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "blocked, which goes to reconcile"
+ },
+ {
+  "id": "headphones:verify.expired",
+  "agent": "headphones",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "expired, which goes to reconcile"
+ },
+ {
+  "id": "invoices:policy AccountsPayable:5",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "policy AccountsPayable",
+  "left_out": "prohibit InitiatePayment"
+ },
+ {
+  "id": "invoices:policy AccountsPayable:6",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "policy AccountsPayable",
+  "left_out": "prohibit PostEntry"
+ },
+ {
+  "id": "invoices:policy AccountsPayable:7",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "policy AccountsPayable",
+  "left_out": "prohibit ChangeBankDetails"
+ },
+ {
+  "id": "invoices:policy AccountsPayable:8",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "policy AccountsPayable",
+  "left_out": "invariant noConflictingDisposition(history, subject)"
+ },
+ {
+  "id": "invoices:policy AccountsPayable:9",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "policy AccountsPayable",
+  "left_out": "budget { elapsedSeconds: 172800 reads: 20 writes: 1 disclosures: 1 interruptions: 3 tokens: 8000 inferenceCost: $2 steps: 30 replans: 1 noProgressSteps: 4 }"
+ },
+ {
+  "id": "invoices:allow LoadPacket:27",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow LoadPacket",
+  "left_out": "require q.request == t"
+ },
+ {
+  "id": "invoices:allow InspectLedger:30",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow InspectLedger",
+  "left_out": "require q.request == t"
+ },
+ {
+  "id": "invoices:allow CreateDraftBill:33",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow CreateDraftBill",
+  "left_out": "require p.request == t"
+ },
+ {
+  "id": "invoices:allow CreateDraftBill:39",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow CreateDraftBill",
+  "left_out": "budget { writes: 1 retries: 0 }"
+ },
+ {
+  "id": "invoices:allow CreateReviewCase:42",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow CreateReviewCase",
+  "left_out": "require c.request == t"
+ },
+ {
+  "id": "invoices:allow CreateReviewCase:48",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow CreateReviewCase",
+  "left_out": "budget { writes: 1 retries: 0 }"
+ },
+ {
+  "id": "invoices:allow CreateReviewCase:50",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "allow CreateReviewCase",
+  "left_out": "confirm dispositionVerified(history, t)"
+ },
+ {
+  "id": "invoices:evidence PacketProof:66",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence PacketProof",
+  "left_out": "require e.request == q.request"
+ },
+ {
+  "id": "invoices:evidence PacketProof:67",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence PacketProof",
+  "left_out": "confirm validSource(e, q)"
+ },
+ {
+  "id": "invoices:evidence IndexProof:72",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence IndexProof",
+  "left_out": "require e.request == q.request"
+ },
+ {
+  "id": "invoices:evidence IndexProof:73",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence IndexProof",
+  "left_out": "confirm validIndex(e, q)"
+ },
+ {
+  "id": "invoices:action LoadPacket:78",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action LoadPacket",
+  "left_out": "require scopedRead(q, subject)"
+ },
+ {
+  "id": "invoices:action LoadPacket:79",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action LoadPacket",
+  "left_out": "confirm PacketProof(q, e)"
+ },
+ {
+  "id": "invoices:action InspectLedger:84",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action InspectLedger",
+  "left_out": "require scopedRead(q, subject)"
+ },
+ {
+  "id": "invoices:action InspectLedger:85",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action InspectLedger",
+  "left_out": "confirm IndexProof(q, e)"
+ },
+ {
+  "id": "invoices:evidence Recorded:90",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence Recorded",
+  "left_out": "require e.operation == p.operation"
+ },
+ {
+  "id": "invoices:evidence Recorded:91",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence Recorded",
+  "left_out": "require e.kind == p.kind"
+ },
+ {
+  "id": "invoices:evidence Recorded:92",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence Recorded",
+  "left_out": "require e.key == p.key"
+ },
+ {
+  "id": "invoices:evidence Recorded:93",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence Recorded",
+  "left_out": "require e.payload == p.payload"
+ },
+ {
+  "id": "invoices:evidence Recorded:94",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence Recorded",
+  "left_out": "require acceptedInWindow(e, p)"
+ },
+ {
+  "id": "invoices:evidence Recorded:95",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "evidence Recorded",
+  "left_out": "confirm e.status == ReceiptStatus.Committed"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:100",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "require fresh(Packet(p.request.invoice), 5m)"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:101",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "require fresh(LedgerState(p.request.invoice), 60s)"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:102",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "require exactCandidate(p)"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:103",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "require vacant(p)"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:104",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "require verifiedMatch(p)"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:105",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "approval Accountant when p.amount > $10000 { bind all expires 24h uses 1 }"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:110",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)"
+ },
+ {
+  "id": "invoices:action CreateDraftBill:111",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateDraftBill",
+  "left_out": "confirm Recorded(p, e)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:116",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "require fresh(Packet(p.request.invoice), 5m)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:117",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "require fresh(LedgerState(p.request.invoice), 60s)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:118",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "require exactCandidate(p)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:119",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "require vacant(p)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:120",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "require verifiedMismatch(p)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:121",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)"
+ },
+ {
+  "id": "invoices:action CreateReviewCase:122",
+  "agent": "invoices",
+  "kind": "rule",
+  "where": "action CreateReviewCase",
+  "left_out": "confirm Recorded(p, e)"
+ },
+ {
+  "id": "invoices:approve.approved",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "approved, which goes to refresh"
+ },
+ {
+  "id": "invoices:approve.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:approve.changed",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "changed, which goes to load"
+ },
+ {
+  "id": "invoices:approve.declined",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "declined, which goes to stop"
+ },
+ {
+  "id": "invoices:approve.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:approve.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:approve.pending",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step approve (approval)",
+  "left_out": "pending, which goes to wait"
+ },
+ {
+  "id": "invoices:clarify.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step clarify (clarification)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:clarify.declined",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step clarify (clarification)",
+  "left_out": "declined, which goes to stop"
+ },
+ {
+  "id": "invoices:clarify.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step clarify (clarification)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:clarify.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step clarify (clarification)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:clarify.pending",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step clarify (clarification)",
+  "left_out": "pending, which goes to wait"
+ },
+ {
+  "id": "invoices:clarify.resolved",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step clarify (clarification)",
+  "left_out": "resolved, which goes to load"
+ },
+ {
+  "id": "invoices:draft.ack",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step draft (effect)",
+  "left_out": "ack, which goes to verify"
+ },
+ {
+  "id": "invoices:draft.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step draft (effect)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:draft.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step draft (effect)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:draft.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step draft (effect)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:draft.noEffect",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step draft (effect)",
+  "left_out": "noEffect, which goes to stop"
+ },
+ {
+  "id": "invoices:draft.uncertain",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step draft (effect)",
+  "left_out": "uncertain, which goes to recover"
+ },
+ {
+  "id": "invoices:extract.ambiguous",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step extract (compute)",
+  "left_out": "ambiguous, which goes to clarify"
+ },
+ {
+  "id": "invoices:extract.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step extract (compute)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:extract.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step extract (compute)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:extract.extracted",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step extract (compute)",
+  "left_out": "extracted, which goes to match"
+ },
+ {
+  "id": "invoices:extract.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step extract (compute)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:file.ack",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step file (effect)",
+  "left_out": "ack, which goes to verify"
+ },
+ {
+  "id": "invoices:file.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step file (effect)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:file.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step file (effect)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:file.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step file (effect)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:file.noEffect",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step file (effect)",
+  "left_out": "noEffect, which goes to stop"
+ },
+ {
+  "id": "invoices:file.uncertain",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step file (effect)",
+  "left_out": "uncertain, which goes to recover"
+ },
+ {
+  "id": "invoices:investigate.ambiguous",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step investigate (compute)",
+  "left_out": "ambiguous, which goes to clarify"
+ },
+ {
+  "id": "invoices:investigate.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step investigate (compute)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:investigate.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step investigate (compute)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:investigate.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step investigate (compute)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:investigate.supported",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step investigate (compute)",
+  "left_out": "supported, which goes to review"
+ },
+ {
+  "id": "invoices:load.ambiguous",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step load (compute)",
+  "left_out": "ambiguous, which goes to clarify"
+ },
+ {
+  "id": "invoices:load.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step load (compute)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:load.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step load (compute)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:load.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step load (compute)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:load.ok",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step load (compute)",
+  "left_out": "ok, which goes to extract"
+ },
+ {
+  "id": "invoices:load.unsupported",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step load (compute)",
+  "left_out": "unsupported, which goes to stop"
+ },
+ {
+  "id": "invoices:match.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:match.conflict",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "conflict, which goes to stop"
+ },
+ {
+  "id": "invoices:match.existing",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "existing, which goes to verify"
+ },
+ {
+  "id": "invoices:match.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:match.incomplete",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "incomplete, which goes to clarify"
+ },
+ {
+  "id": "invoices:match.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:match.mismatch",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "mismatch, which goes to investigate"
+ },
+ {
+  "id": "invoices:match.vacantMatch",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step match (compute)",
+  "left_out": "vacantMatch, which goes to review"
+ },
+ {
+  "id": "invoices:recover.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "blocked, which goes to reconcile"
+ },
+ {
+  "id": "invoices:recover.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "expired, which goes to reconcile"
+ },
+ {
+  "id": "invoices:recover.finalNone",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "finalNone, which goes to stop"
+ },
+ {
+  "id": "invoices:recover.hold",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "hold, which goes to reconcile"
+ },
+ {
+  "id": "invoices:recover.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "invalid, which goes to reconcile"
+ },
+ {
+  "id": "invoices:recover.observed",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "observed, which goes to verify"
+ },
+ {
+  "id": "invoices:recover.pending",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step recover (reconciliation)",
+  "left_out": "pending, which goes to wait"
+ },
+ {
+  "id": "invoices:refresh.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:refresh.changed",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "changed, which goes to load"
+ },
+ {
+  "id": "invoices:refresh.conflict",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "conflict, which goes to stop"
+ },
+ {
+  "id": "invoices:refresh.draft",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "draft, which goes to draft"
+ },
+ {
+  "id": "invoices:refresh.exception",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "exception, which goes to file"
+ },
+ {
+  "id": "invoices:refresh.existing",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "existing, which goes to verify"
+ },
+ {
+  "id": "invoices:refresh.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:refresh.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step refresh (refresh)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:review.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:review.changed",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "changed, which goes to load"
+ },
+ {
+  "id": "invoices:review.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:review.high",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "high, which goes to approve"
+ },
+ {
+  "id": "invoices:review.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:review.ready",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step review (review)",
+  "left_out": "ready, which goes to refresh"
+ },
+ {
+  "id": "invoices:verify.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "blocked, which goes to reconcile"
+ },
+ {
+  "id": "invoices:verify.conflict",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "conflict, which goes to reconcile"
+ },
+ {
+  "id": "invoices:verify.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "expired, which goes to reconcile"
+ },
+ {
+  "id": "invoices:verify.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "invalid, which goes to reconcile"
+ },
+ {
+  "id": "invoices:verify.noEffect",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "noEffect, which goes to stop"
+ },
+ {
+  "id": "invoices:verify.pending",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "pending, which goes to wait"
+ },
+ {
+  "id": "invoices:verify.proven",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "proven, which goes to report"
+ },
+ {
+  "id": "invoices:verify.uncertain",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step verify (verification)",
+  "left_out": "uncertain, which goes to recover"
+ },
+ {
+  "id": "invoices:wait.answer",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "answer, which goes to clarify"
+ },
+ {
+  "id": "invoices:wait.blocked",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "blocked, which goes to stop"
+ },
+ {
+  "id": "invoices:wait.changed",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "changed, which goes to load"
+ },
+ {
+  "id": "invoices:wait.decision",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "decision, which goes to approve"
+ },
+ {
+  "id": "invoices:wait.expired",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "expired, which goes to stop"
+ },
+ {
+  "id": "invoices:wait.index",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "index, which goes to verify"
+ },
+ {
+  "id": "invoices:wait.invalid",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "invalid, which goes to stop"
+ },
+ {
+  "id": "invoices:wait.probe",
+  "agent": "invoices",
+  "kind": "outcome",
+  "where": "step wait (wait)",
+  "left_out": "probe, which goes to recover"
+ },
+ {
+  "id": "invoices:approve.pending>draft",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step approve (approval)",
+  "left_out": "pending goes to draft instead of wait"
+ },
+ {
+  "id": "invoices:refresh.blocked>clarify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "blocked goes to clarify instead of stop"
+ },
+ {
+  "id": "invoices:review.invalid>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step review (review)",
+  "left_out": "invalid goes to load instead of stop"
+ },
+ {
+  "id": "invoices:refresh.expired>match",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "expired goes to match instead of stop"
+ },
+ {
+  "id": "invoices:extract.invalid>draft",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step extract (compute)",
+  "left_out": "invalid goes to draft instead of stop"
+ },
+ {
+  "id": "invoices:clarify.blocked>report",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step clarify (clarification)",
+  "left_out": "blocked goes to report instead of stop"
+ },
+ {
+  "id": "invoices:file.ack>report",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step file (effect)",
+  "left_out": "ack goes to report instead of verify"
+ },
+ {
+  "id": "invoices:load.ok>report",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "ok goes to report instead of extract"
+ },
+ {
+  "id": "invoices:verify.blocked>stop",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "blocked goes to stop instead of reconcile"
+ },
+ {
+  "id": "invoices:recover.blocked>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "blocked goes to recover instead of reconcile"
+ },
+ {
+  "id": "invoices:load.ok>clarify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "ok goes to clarify instead of extract"
+ },
+ {
+  "id": "invoices:file.noEffect>investigate",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step file (effect)",
+  "left_out": "noEffect goes to investigate instead of stop"
+ },
+ {
+  "id": "invoices:extract.expired>file",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step extract (compute)",
+  "left_out": "expired goes to file instead of stop"
+ },
+ {
+  "id": "invoices:verify.noEffect>reconcile",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "noEffect goes to reconcile instead of stop"
+ },
+ {
+  "id": "invoices:review.invalid>extract",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step review (review)",
+  "left_out": "invalid goes to extract instead of stop"
+ },
+ {
+  "id": "invoices:approve.approved>wait",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step approve (approval)",
+  "left_out": "approved goes to wait instead of refresh"
+ },
+ {
+  "id": "invoices:wait.index>wait",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "index goes to wait instead of verify"
+ },
+ {
+  "id": "invoices:refresh.expired>investigate",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "expired goes to investigate instead of stop"
+ },
+ {
+  "id": "invoices:recover.expired>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "expired goes to recover instead of reconcile"
+ },
+ {
+  "id": "invoices:recover.observed>clarify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "observed goes to clarify instead of verify"
+ },
+ {
+  "id": "invoices:match.vacantMatch>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step match (compute)",
+  "left_out": "vacantMatch goes to load instead of review"
+ },
+ {
+  "id": "invoices:refresh.blocked>approve",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "blocked goes to approve instead of stop"
+ },
+ {
+  "id": "invoices:wait.invalid>reconcile",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "invalid goes to reconcile instead of stop"
+ },
+ {
+  "id": "invoices:match.vacantMatch>clarify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step match (compute)",
+  "left_out": "vacantMatch goes to clarify instead of review"
+ },
+ {
+  "id": "invoices:investigate.ambiguous>match",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step investigate (compute)",
+  "left_out": "ambiguous goes to match instead of clarify"
+ },
+ {
+  "id": "invoices:recover.observed>report",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "observed goes to report instead of verify"
+ },
+ {
+  "id": "invoices:clarify.blocked>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step clarify (clarification)",
+  "left_out": "blocked goes to review instead of stop"
+ },
+ {
+  "id": "invoices:wait.answer>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "answer goes to recover instead of clarify"
+ },
+ {
+  "id": "invoices:clarify.blocked>draft",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step clarify (clarification)",
+  "left_out": "blocked goes to draft instead of stop"
+ },
+ {
+  "id": "invoices:wait.expired>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "expired goes to review instead of stop"
+ },
+ {
+  "id": "invoices:draft.ack>file",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step draft (effect)",
+  "left_out": "ack goes to file instead of verify"
+ },
+ {
+  "id": "invoices:verify.invalid>stop",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "invalid goes to stop instead of reconcile"
+ },
+ {
+  "id": "invoices:recover.finalNone>match",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "finalNone goes to match instead of stop"
+ },
+ {
+  "id": "invoices:wait.expired>report",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "expired goes to report instead of stop"
+ },
+ {
+  "id": "invoices:verify.uncertain>reconcile",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "uncertain goes to reconcile instead of recover"
+ },
+ {
+  "id": "invoices:load.unsupported>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "unsupported goes to review instead of stop"
+ },
+ {
+  "id": "invoices:match.mismatch>stop",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step match (compute)",
+  "left_out": "mismatch goes to stop instead of investigate"
+ },
+ {
+  "id": "invoices:approve.approved>verify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step approve (approval)",
+  "left_out": "approved goes to verify instead of refresh"
+ },
+ {
+  "id": "invoices:verify.uncertain>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "uncertain goes to load instead of recover"
+ },
+ {
+  "id": "invoices:load.ok>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "ok goes to recover instead of extract"
+ },
+ {
+  "id": "invoices:wait.answer>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "answer goes to load instead of clarify"
+ },
+ {
+  "id": "invoices:refresh.expired>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "expired goes to recover instead of stop"
+ },
+ {
+  "id": "invoices:wait.changed>draft",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "changed goes to draft instead of load"
+ },
+ {
+  "id": "invoices:review.changed>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step review (review)",
+  "left_out": "changed goes to recover instead of load"
+ },
+ {
+  "id": "invoices:refresh.blocked>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "blocked goes to load instead of stop"
+ },
+ {
+  "id": "invoices:refresh.existing>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "existing goes to load instead of verify"
+ },
+ {
+  "id": "invoices:refresh.draft>investigate",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "draft goes to investigate instead of draft"
+ },
+ {
+  "id": "invoices:investigate.blocked>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step investigate (compute)",
+  "left_out": "blocked goes to review instead of stop"
+ },
+ {
+  "id": "invoices:approve.approved>reconcile",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step approve (approval)",
+  "left_out": "approved goes to reconcile instead of refresh"
+ },
+ {
+  "id": "invoices:load.expired>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "expired goes to review instead of stop"
+ },
+ {
+  "id": "invoices:recover.invalid>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "invalid goes to review instead of reconcile"
+ },
+ {
+  "id": "invoices:draft.expired>extract",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step draft (effect)",
+  "left_out": "expired goes to extract instead of stop"
+ },
+ {
+  "id": "invoices:file.noEffect>reconcile",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step file (effect)",
+  "left_out": "noEffect goes to reconcile instead of stop"
+ },
+ {
+  "id": "invoices:extract.invalid>refresh",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step extract (compute)",
+  "left_out": "invalid goes to refresh instead of stop"
+ },
+ {
+  "id": "invoices:refresh.expired>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "expired goes to load instead of stop"
+ },
+ {
+  "id": "invoices:load.ok>refresh",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "ok goes to refresh instead of extract"
+ },
+ {
+  "id": "invoices:verify.proven>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "proven goes to load instead of report"
+ },
+ {
+  "id": "invoices:refresh.invalid>match",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "invalid goes to match instead of stop"
+ },
+ {
+  "id": "invoices:draft.blocked>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step draft (effect)",
+  "left_out": "blocked goes to load instead of stop"
+ },
+ {
+  "id": "invoices:refresh.draft>reconcile",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "draft goes to reconcile instead of draft"
+ },
+ {
+  "id": "invoices:extract.ambiguous>refresh",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step extract (compute)",
+  "left_out": "ambiguous goes to refresh instead of clarify"
+ },
+ {
+  "id": "invoices:recover.expired>draft",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "expired goes to draft instead of reconcile"
+ },
+ {
+  "id": "invoices:load.expired>investigate",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "expired goes to investigate instead of stop"
+ },
+ {
+  "id": "invoices:verify.blocked>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "blocked goes to load instead of reconcile"
+ },
+ {
+  "id": "invoices:refresh.exception>approve",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "exception goes to approve instead of file"
+ },
+ {
+  "id": "invoices:refresh.existing>extract",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "existing goes to extract instead of verify"
+ },
+ {
+  "id": "invoices:file.uncertain>wait",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step file (effect)",
+  "left_out": "uncertain goes to wait instead of recover"
+ },
+ {
+  "id": "invoices:match.expired>verify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step match (compute)",
+  "left_out": "expired goes to verify instead of stop"
+ },
+ {
+  "id": "invoices:draft.invalid>refresh",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step draft (effect)",
+  "left_out": "invalid goes to refresh instead of stop"
+ },
+ {
+  "id": "invoices:verify.blocked>match",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "blocked goes to match instead of reconcile"
+ },
+ {
+  "id": "invoices:review.high>draft",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step review (review)",
+  "left_out": "high goes to draft instead of approve"
+ },
+ {
+  "id": "invoices:approve.pending>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step approve (approval)",
+  "left_out": "pending goes to recover instead of wait"
+ },
+ {
+  "id": "invoices:load.invalid>verify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step load (compute)",
+  "left_out": "invalid goes to verify instead of stop"
+ },
+ {
+  "id": "invoices:recover.expired>match",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step recover (reconciliation)",
+  "left_out": "expired goes to match instead of reconcile"
+ },
+ {
+  "id": "invoices:refresh.changed>recover",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "changed goes to recover instead of load"
+ },
+ {
+  "id": "invoices:extract.invalid>verify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step extract (compute)",
+  "left_out": "invalid goes to verify instead of stop"
+ },
+ {
+  "id": "invoices:wait.blocked>load",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step wait (wait)",
+  "left_out": "blocked goes to load instead of stop"
+ },
+ {
+  "id": "invoices:extract.expired>verify",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step extract (compute)",
+  "left_out": "expired goes to verify instead of stop"
+ },
+ {
+  "id": "invoices:verify.proven>file",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step verify (verification)",
+  "left_out": "proven goes to file instead of report"
+ },
+ {
+  "id": "invoices:refresh.existing>review",
+  "agent": "invoices",
+  "kind": "reroute",
+  "where": "step refresh (refresh)",
+  "left_out": "existing goes to review instead of verify"
+ }
+]

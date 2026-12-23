@@ -1,0 +1,42 @@
+language 2.0
+import agent.core
+
+policy HouseRules {
+    invariant history.clear
+    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 }
+}
+
+goal MakeChange for t: Request {
+    subject t.item
+    apply HouseRules
+    allow Look
+    allow Lookup
+    allow Change as p {
+        require p.item == t.item
+    }
+    confirm history.verified
+}
+
+strategy Steps for MakeChange {
+    use LookAskAct version 1 {
+        look Current
+        act Change
+    }
+}
+
+fact Current for item: EntityRef<Item> returns ItemRecord from Directory
+
+claim Once(item: EntityRef<Item>) { suppress 1h }
+
+action Change for p: Proposal observes r: Receipt {
+    authority Act
+    require fresh(Current(p.item), 1h)
+    acquire Once(p.item)
+    confirm Done(p, r)
+}
+
+evidence Done for p: Proposal observes r: Receipt {
+    issuer Service
+    require r.item == p.item
+    confirm r.done
+}

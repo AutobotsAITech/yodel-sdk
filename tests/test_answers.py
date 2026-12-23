@@ -9,6 +9,7 @@ from yodel import describe, review
 from yodel.builder import Action, Approval, Field, Record
 from yodel.policy import sources
 
+REFUND = y.ROOT / "benchmarks/safety_mutations/yodel_arm/policy"
 PURCHASE = y.ROOT / "examples/purchase"
 SHOPPING = y.ROOT / "examples/concierge/shopping"
 AFTERCARE = y.ROOT / "examples/concierge/aftercare"
@@ -67,6 +68,31 @@ class Fields(unittest.TestCase):
                 self.asks(warned(root, edit), where, names, record)
         for root in (AFTERCARE, SHOPPING, PURCHASE):
             self.assertEqual(warned(root), {})
+
+    def test_a_forgotten_refund_rule_leaves_a_field_that_nothing_reads(self):
+        # What each rule was, where the question comes up and what it is about.
+        for rule, where, names, record in [
+            ("require line.owner == t.customer", "RefundLine", "customer", "Request"),
+            ("require line.owner == t.customer", "Order", "owner", "LineRecord"),
+            (
+                "require p.amount <= line.paid - line.refunded",
+                "Order",
+                "paid, refunded",
+                "LineRecord",
+            ),
+            (
+                "require context.businessInstant <= line.delivered + 30d",
+                "Order",
+                "delivered",
+                "LineRecord",
+            ),
+            ("require p.payment == line.payment", "IssueRefund", "payment", "Credit"),
+            ("require r.amount == p.amount", "IssueRefund", "amount", "Receipt"),
+        ]:
+            with self.subTest(rule=rule, record=record):
+                found = warned(REFUND, (rule + "\n", "\n"))
+                self.asks(found, where, names, record)
+        self.assertEqual(warned(REFUND), {})
 
     def test_policies_that_read_everything_are_asked_nothing(self):
         for name in ("dinner", "shopping", "returns", "refund", "inquiry"):

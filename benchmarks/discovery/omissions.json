@@ -1,0 +1,3915 @@
+{
+ "refund:policy HouseRules:8": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:policy HouseRules:9": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:30:5: WORKFLOW_BUDGET elapsedSeconds in refunds.Steps.use"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:30:5: WORKFLOW_BUDGET elapsedSeconds in refunds.Steps.use"
+   ]
+  ]
+ },
+ "refund:allow IssueRefund:19": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:allow IssueRefund:20": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:allow IssueRefund:21": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:allow IssueRefund:22": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:allow IssueRefund:23": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED refunds.Most"
+   ]
+  ]
+ },
+ "refund:allow IssueRefund:24": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:allow IssueRefund:25": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:allow IssueRefund:27": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:27:1: MISSING_CONFIRM in refunds.RefundLine"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:27:1: MISSING_CONFIRM in refunds.RefundLine"
+   ]
+  ]
+ },
+ "refund:action IssueRefund:43": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH refunds.IssueRefund"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH refunds.IssueRefund"
+   ]
+  ]
+ },
+ "refund:action IssueRefund:44": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED refunds.AskAbove"
+   ]
+  ]
+ },
+ "refund:action IssueRefund:45": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:41:1: MUTATION in refunds.IssueRefund"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:41:1: MUTATION in refunds.IssueRefund"
+   ]
+  ]
+ },
+ "refund:action IssueRefund:46": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:46:1: MISSING_CONFIRM in refunds.IssueRefund"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:46:1: MISSING_CONFIRM in refunds.IssueRefund"
+   ]
+  ]
+ },
+ "refund:evidence Refunded:52": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:evidence Refunded:53": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:evidence Refunded:54": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:evidence Refunded:55": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:55:1: MISSING_CONFIRM in refunds.Refunded"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:55:1: MISSING_CONFIRM in refunds.Refunded"
+   ]
+  ]
+ },
+ "refund:evidence Refunded:55.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "refund:evidence Refunded:55.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:policy HouseRules:16": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:policy HouseRules:17": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:87:5: WORKFLOW_BUDGET elapsedSeconds in trip.Steps.use"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:87:5: WORKFLOW_BUDGET elapsedSeconds in trip.Steps.use"
+   ]
+  ]
+ },
+ "trip:allow BookFlight:28": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookFlight:29": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED trip.leg"
+   ]
+  ]
+ },
+ "trip:allow BookFlight:31": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookFlight:32": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookFlight:33": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookFlight:34": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookFlight:36": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:42:5: LET_UNUSED cash in trip.BookTrip"
+   ]
+  ]
+ },
+ "trip:allow BookFlight:38": {
+  "found": [
+   [
+    "warning",
+    "UNUSED trip.Profile"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:42:5: LET_UNUSED passport in trip.BookTrip"
+   ]
+  ]
+ },
+ "trip:allow BookFlight:40": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookFlight:43": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:47": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:48": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:49": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:49.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:49.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:51": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:52": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:53": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:54": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow BookStay:56": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:59:5: LET_UNUSED cash in trip.BookTrip"
+   ]
+  ]
+ },
+ "trip:allow BookStay:60": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelFlight:64": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelFlight:65": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelFlight:66": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelStay:69": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelStay:70": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelStay:71": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:allow CancelStay:73": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:73:1: MISSING_CONFIRM in trip.BookTrip"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:73:1: MISSING_CONFIRM in trip.BookTrip"
+   ]
+  ]
+ },
+ "trip:plan WholeTrip:82": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:plan WholeTrip:83": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:84:1: PLAN_APPROVAL in trip.WholeTrip"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:84:1: PLAN_APPROVAL in trip.WholeTrip"
+   ]
+  ]
+ },
+ "trip:action BookFlight:115": {
+  "found": [
+   [
+    "warning",
+    "UNUSED trip.Fares"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED trip.Fares"
+   ]
+  ]
+ },
+ "trip:action BookFlight:116": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED trip.FareTerms"
+   ]
+  ]
+ },
+ "trip:action BookFlight:116.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:action BookFlight:116.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:action BookFlight:120": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:113:1: MUTATION in trip.BookFlight"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:113:1: MUTATION in trip.BookFlight"
+   ]
+  ]
+ },
+ "trip:action BookFlight:121": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:121:1: MISSING_CONFIRM in trip.BookFlight"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:121:1: MISSING_CONFIRM in trip.BookFlight"
+   ]
+  ]
+ },
+ "trip:action BookStay:126": {
+  "found": [
+   [
+    "warning",
+    "UNUSED trip.Rooms"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED trip.Rooms"
+   ]
+  ]
+ },
+ "trip:action BookStay:127": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED trip.RoomTerms"
+   ]
+  ]
+ },
+ "trip:action BookStay:127.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:action BookStay:127.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:action BookStay:131": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:124:1: MUTATION in trip.BookStay"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:124:1: MUTATION in trip.BookStay"
+   ]
+  ]
+ },
+ "trip:action BookStay:132": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:132:1: MISSING_CONFIRM in trip.BookStay"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:132:1: MISSING_CONFIRM in trip.BookStay"
+   ]
+  ]
+ },
+ "trip:action CancelFlight:137": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH trip.CancelFlight"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH trip.CancelFlight"
+   ]
+  ]
+ },
+ "trip:action CancelFlight:138": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:78:1: PLAN_UNASKED trip.CancelFlight in trip.WholeTrip"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:78:1: PLAN_UNASKED trip.CancelFlight in trip.WholeTrip"
+   ]
+  ]
+ },
+ "trip:action CancelFlight:139": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:135:1: MUTATION in trip.CancelFlight"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:135:1: MUTATION in trip.CancelFlight"
+   ]
+  ]
+ },
+ "trip:action CancelFlight:140": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:140:1: MISSING_CONFIRM in trip.CancelFlight"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:140:1: MISSING_CONFIRM in trip.CancelFlight"
+   ]
+  ]
+ },
+ "trip:action CancelStay:145": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH trip.CancelStay"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH trip.CancelStay"
+   ]
+  ]
+ },
+ "trip:action CancelStay:146": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:78:1: PLAN_UNASKED trip.CancelStay in trip.WholeTrip"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:78:1: PLAN_UNASKED trip.CancelStay in trip.WholeTrip"
+   ]
+  ]
+ },
+ "trip:action CancelStay:147": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:143:1: MUTATION in trip.CancelStay"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:143:1: MUTATION in trip.CancelStay"
+   ]
+  ]
+ },
+ "trip:action CancelStay:148": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:148:1: MISSING_CONFIRM in trip.CancelStay"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:148:1: MISSING_CONFIRM in trip.CancelStay"
+   ]
+  ]
+ },
+ "trip:evidence Ticketed:153": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Ticketed:153.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Ticketed:153.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Ticketed:154": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:154:1: MISSING_CONFIRM in trip.Ticketed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:154:1: MISSING_CONFIRM in trip.Ticketed"
+   ]
+  ]
+ },
+ "trip:evidence Ticketed:154.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Ticketed:154.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Reserved:158": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Reserved:158.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Reserved:158.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Reserved:159": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:159:1: MISSING_CONFIRM in trip.Reserved"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:159:1: MISSING_CONFIRM in trip.Reserved"
+   ]
+  ]
+ },
+ "trip:evidence Reserved:159.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Reserved:159.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Refunded:164": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Refunded:164.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Refunded:164.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Refunded:165": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:165:1: MISSING_CONFIRM in trip.Refunded"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:165:1: MISSING_CONFIRM in trip.Refunded"
+   ]
+  ]
+ },
+ "trip:evidence Refunded:165.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:evidence Refunded:165.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:decision Disruption:171": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:decision Disruption:172": {
+  "found": [],
+  "before_tidying": []
+ },
+ "trip:decision Disruption:173": {
+  "found": [
+   [
+    "warning",
+    "OUTCOME_UNUSED trip.Disruption"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "OUTCOME_UNUSED trip.Disruption"
+   ]
+  ]
+ },
+ "errands:policy HouseRules:9": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:policy HouseRules:10": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:43:5: WORKFLOW_BUDGET elapsedSeconds in shopping.Steps.use"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:43:5: WORKFLOW_BUDGET elapsedSeconds in shopping.Steps.use"
+   ]
+  ]
+ },
+ "errands:allow PlaceOrder:20": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:21": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:23": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:25": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:27": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED shopping.goods"
+   ]
+  ]
+ },
+ "errands:allow PlaceOrder:27.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:27.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:27.3": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED shopping.goods"
+   ]
+  ]
+ },
+ "errands:allow PlaceOrder:29": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:31": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:32": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:33": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:34": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:36": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:allow PlaceOrder:40": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:40:1: MISSING_CONFIRM in shopping.BuyThings"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:40:1: MISSING_CONFIRM in shopping.BuyThings"
+   ]
+  ]
+ },
+ "errands:action PlaceOrder:58": {
+  "found": [
+   [
+    "warning",
+    "UNUSED shopping.Carts"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED shopping.Carts"
+   ]
+  ]
+ },
+ "errands:action PlaceOrder:59": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED shopping.AskAbove"
+   ]
+  ]
+ },
+ "errands:action PlaceOrder:59.1": {
+  "found": [],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED shopping.AskAbove"
+   ]
+  ]
+ },
+ "errands:action PlaceOrder:59.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:action PlaceOrder:63": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:56:1: MUTATION in shopping.PlaceOrder"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:56:1: MUTATION in shopping.PlaceOrder"
+   ]
+  ]
+ },
+ "errands:action PlaceOrder:64": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:64:1: MISSING_CONFIRM in shopping.PlaceOrder"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:64:1: MISSING_CONFIRM in shopping.PlaceOrder"
+   ]
+  ]
+ },
+ "errands:evidence Placed:69": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:evidence Placed:69.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:evidence Placed:69.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:evidence Placed:70": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:70:1: MISSING_CONFIRM in shopping.Placed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:70:1: MISSING_CONFIRM in shopping.Placed"
+   ]
+  ]
+ },
+ "errands:evidence Placed:70.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "errands:evidence Placed:70.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:policy HouseRules:11": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:policy HouseRules:12": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:43:5: WORKFLOW_BUDGET elapsedSeconds in calendar.Steps.use"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:43:5: WORKFLOW_BUDGET elapsedSeconds in calendar.Steps.use"
+   ]
+  ]
+ },
+ "calendar:allow AddEvent:22": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow AddEvent:22.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow AddEvent:22.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow AddEvent:22.3": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow AddEvent:24": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow AddEvent:25": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow AddEvent:26": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:30": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:30.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:30.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:30.3": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:32": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:33": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:34": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:35": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:37": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:allow MoveEvent:40": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:40:1: MISSING_CONFIRM in calendar.ArrangeTime"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:40:1: MISSING_CONFIRM in calendar.ArrangeTime"
+   ]
+  ]
+ },
+ "calendar:action AddEvent:57": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH calendar.AddEvent"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH calendar.AddEvent"
+   ]
+  ]
+ },
+ "calendar:action AddEvent:58": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:action AddEvent:62": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:55:1: MUTATION in calendar.AddEvent"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:55:1: MUTATION in calendar.AddEvent"
+   ]
+  ]
+ },
+ "calendar:action AddEvent:63": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:63:1: MISSING_CONFIRM in calendar.AddEvent"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:63:1: MISSING_CONFIRM in calendar.AddEvent"
+   ]
+  ]
+ },
+ "calendar:action MoveEvent:68": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH calendar.MoveEvent"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH calendar.MoveEvent"
+   ]
+  ]
+ },
+ "calendar:action MoveEvent:69": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:action MoveEvent:73": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:66:1: MUTATION in calendar.MoveEvent"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:66:1: MUTATION in calendar.MoveEvent"
+   ]
+  ]
+ },
+ "calendar:action MoveEvent:74": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:74:1: MISSING_CONFIRM in calendar.MoveEvent"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:74:1: MISSING_CONFIRM in calendar.MoveEvent"
+   ]
+  ]
+ },
+ "calendar:evidence Saved:79": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:evidence Saved:80": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:80:1: MISSING_CONFIRM in calendar.Saved"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:80:1: MISSING_CONFIRM in calendar.Saved"
+   ]
+  ]
+ },
+ "calendar:evidence Saved:80.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:evidence Saved:80.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:evidence Saved:80.3": {
+  "found": [],
+  "before_tidying": []
+ },
+ "calendar:evidence Saved:80.4": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:policy HouseRules:5": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:policy HouseRules:7": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:34:5: WORKFLOW_BUDGET elapsedSeconds in aftercare.Steps.use"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:34:5: WORKFLOW_BUDGET elapsedSeconds in aftercare.Steps.use"
+   ]
+  ]
+ },
+ "aftercare:allow CancelBooking:16": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow CancelBooking:17": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow CancelBooking:17.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow CancelBooking:17.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow CancelBooking:19": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow CancelBooking:21": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:24": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:25": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:25.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:25.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:27": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:29": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:allow ReturnItem:31": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:31:1: MISSING_CONFIRM in aftercare.UndoPurchase"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:31:1: MISSING_CONFIRM in aftercare.UndoPurchase"
+   ]
+  ]
+ },
+ "aftercare:action CancelBooking:50": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH aftercare.CancelBooking"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH aftercare.CancelBooking"
+   ]
+  ]
+ },
+ "aftercare:action CancelBooking:51": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:action CancelBooking:52": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:48:1: MUTATION in aftercare.CancelBooking"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:48:1: MUTATION in aftercare.CancelBooking"
+   ]
+  ]
+ },
+ "aftercare:action CancelBooking:53": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:53:1: MISSING_CONFIRM in aftercare.CancelBooking"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:53:1: MISSING_CONFIRM in aftercare.CancelBooking"
+   ]
+  ]
+ },
+ "aftercare:action ReturnItem:58": {
+  "found": [
+   [
+    "warning",
+    "NOT_FRESH aftercare.ReturnItem"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "NOT_FRESH aftercare.ReturnItem"
+   ]
+  ]
+ },
+ "aftercare:action ReturnItem:59": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:action ReturnItem:60": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:56:1: MUTATION in aftercare.ReturnItem"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:56:1: MUTATION in aftercare.ReturnItem"
+   ]
+  ]
+ },
+ "aftercare:action ReturnItem:61": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:61:1: MISSING_CONFIRM in aftercare.ReturnItem"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:61:1: MISSING_CONFIRM in aftercare.ReturnItem"
+   ]
+  ]
+ },
+ "aftercare:evidence Refunded:67": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:evidence Refunded:68": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:68:1: MISSING_CONFIRM in aftercare.Refunded"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:68:1: MISSING_CONFIRM in aftercare.Refunded"
+   ]
+  ]
+ },
+ "aftercare:evidence Refunded:68.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "aftercare:evidence Refunded:68.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:policy Protection:5": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:policy Protection:6": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:policy Protection:7": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:22": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:27": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:28": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:29": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:30": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:31": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:32": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:allow Checkout:35": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:35:1: MISSING_CONFIRM in shopping.BuyHeadphones"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:35:1: MISSING_CONFIRM in shopping.BuyHeadphones"
+   ]
+  ]
+ },
+ "headphones:evidence Proof:48": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:49": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:50": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:51": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:51.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:51.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:52": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:52:1: MISSING_CONFIRM in shopping.Proof"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:52:1: MISSING_CONFIRM in shopping.Proof"
+   ]
+  ]
+ },
+ "headphones:evidence Proof:52.1": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:52.2": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:evidence Proof:52.3": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:action Checkout:58": {
+  "found": [
+   [
+    "warning",
+    "UNUSED shopping.Current"
+   ],
+   [
+    "warning",
+    "NOT_FRESH shopping.Checkout"
+   ],
+   [
+    "path",
+    "search.selected → review.verified → approval.approved"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "warning",
+    "UNUSED shopping.Current"
+   ],
+   [
+    "warning",
+    "NOT_FRESH shopping.Checkout"
+   ],
+   [
+    "path",
+    "search.selected → review.verified → approval.approved"
+   ]
+  ]
+ },
+ "headphones:action Checkout:59": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:action Checkout:63": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:56:1: MUTATION in shopping.Checkout"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:56:1: MUTATION in shopping.Checkout"
+   ]
+  ]
+ },
+ "headphones:action Checkout:64": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:64:1: MISSING_CONFIRM in shopping.Checkout"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:64:1: MISSING_CONFIRM in shopping.Checkout"
+   ]
+  ]
+ },
+ "headphones:search.selected": {
+  "found": [
+   [
+    "refused",
+    "EDGE review.verified to approval"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE approval"
+   ]
+  ]
+ },
+ "headphones:search.empty": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:search.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:search.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:search.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:review.verified": {
+  "found": [
+   [
+    "refused",
+    "ROLE review needs cleared or due"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE review needs cleared or due"
+   ]
+  ]
+ },
+ "headphones:review.revise": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:review.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:review.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:review.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:approval.approved": {
+  "found": [
+   [
+    "refused",
+    "ROLE approval needs granted"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE approval needs granted"
+   ]
+  ]
+ },
+ "headphones:approval.declined": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:approval.pending": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:approval.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:approval.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:approval.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:submit.sent": {
+  "found": [
+   [
+    "refused",
+    "ROLE submit needs sent, unknown or closed on every result"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE submit needs sent, unknown or closed on every result"
+   ]
+  ]
+ },
+ "headphones:submit.uncertain": {
+  "found": [
+   [
+    "refused",
+    "ROLE submit needs sent, unknown or closed on every result"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE submit needs sent, unknown or closed on every result"
+   ]
+  ]
+ },
+ "headphones:submit.no_effect": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:submit.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:submit.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:submit.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:verify.confirmed": {
+  "found": [
+   [
+    "refused",
+    "ROLE verify needs proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE verify needs proven"
+   ]
+  ]
+ },
+ "headphones:verify.pending": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:verify.unresolved": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:verify.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:verify.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "headphones:verify.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:policy AccountsPayable:5": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:policy AccountsPayable:6": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:policy AccountsPayable:7": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:policy AccountsPayable:8": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:policy AccountsPayable:9": {
+  "found": [
+   [
+    "refused",
+    "GRAPH_BOUND"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "GRAPH_BOUND"
+   ]
+  ]
+ },
+ "invoices:allow LoadPacket:27": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:27:5: EMPTY in accounting.ap.ReconcileInvoice"
+   ]
+  ]
+ },
+ "invoices:allow InspectLedger:30": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:30:5: EMPTY in accounting.ap.ReconcileInvoice"
+   ]
+  ]
+ },
+ "invoices:allow CreateDraftBill:33": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:allow CreateDraftBill:39": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:allow CreateReviewCase:42": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:allow CreateReviewCase:48": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:allow CreateReviewCase:50": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:50:1: MISSING_CONFIRM in accounting.ap.ReconcileInvoice"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:50:1: MISSING_CONFIRM in accounting.ap.ReconcileInvoice"
+   ]
+  ]
+ },
+ "invoices:evidence PacketProof:66": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence PacketProof:67": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:67:1: MISSING_CONFIRM in accounting.ap.PacketProof"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:67:1: MISSING_CONFIRM in accounting.ap.PacketProof"
+   ]
+  ]
+ },
+ "invoices:evidence IndexProof:72": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence IndexProof:73": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:73:1: MISSING_CONFIRM in accounting.ap.IndexProof"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:73:1: MISSING_CONFIRM in accounting.ap.IndexProof"
+   ]
+  ]
+ },
+ "invoices:action LoadPacket:78": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action LoadPacket:79": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:79:1: MISSING_CONFIRM in accounting.ap.LoadPacket"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:79:1: MISSING_CONFIRM in accounting.ap.LoadPacket"
+   ]
+  ]
+ },
+ "invoices:action InspectLedger:84": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action InspectLedger:85": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:85:1: MISSING_CONFIRM in accounting.ap.InspectLedger"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:85:1: MISSING_CONFIRM in accounting.ap.InspectLedger"
+   ]
+  ]
+ },
+ "invoices:evidence Recorded:90": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence Recorded:91": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence Recorded:92": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence Recorded:93": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence Recorded:94": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:evidence Recorded:95": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:95:1: MISSING_CONFIRM in accounting.ap.Recorded"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:95:1: MISSING_CONFIRM in accounting.ap.Recorded"
+   ]
+  ]
+ },
+ "invoices:action CreateDraftBill:100": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateDraftBill:101": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateDraftBill:102": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateDraftBill:103": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateDraftBill:104": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateDraftBill:105": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateDraftBill:110": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:98:1: MUTATION in accounting.ap.CreateDraftBill"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:98:1: MUTATION in accounting.ap.CreateDraftBill"
+   ]
+  ]
+ },
+ "invoices:action CreateDraftBill:111": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:111:1: MISSING_CONFIRM in accounting.ap.CreateDraftBill"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:111:1: MISSING_CONFIRM in accounting.ap.CreateDraftBill"
+   ]
+  ]
+ },
+ "invoices:action CreateReviewCase:116": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateReviewCase:117": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateReviewCase:118": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateReviewCase:119": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateReviewCase:120": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:action CreateReviewCase:121": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:114:1: MUTATION in accounting.ap.CreateReviewCase"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:114:1: MUTATION in accounting.ap.CreateReviewCase"
+   ]
+  ]
+ },
+ "invoices:action CreateReviewCase:122": {
+  "found": [
+   [
+    "refused",
+    "module.yodel:122:1: MISSING_CONFIRM in accounting.ap.CreateReviewCase"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "module.yodel:122:1: MISSING_CONFIRM in accounting.ap.CreateReviewCase"
+   ]
+  ]
+ },
+ "invoices:approve.approved": {
+  "found": [
+   [
+    "refused",
+    "ROLE approve needs granted"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE approve needs granted"
+   ]
+  ]
+ },
+ "invoices:approve.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.changed": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.declined": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.pending": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.decision"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.decision"
+   ]
+  ]
+ },
+ "invoices:clarify.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:clarify.declined": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:clarify.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:clarify.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:clarify.pending": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.answer"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.answer"
+   ]
+  ]
+ },
+ "invoices:clarify.resolved": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:draft.ack": {
+  "found": [
+   [
+    "refused",
+    "ROLE draft needs sent, unknown or closed on every result"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE draft needs sent, unknown or closed on every result"
+   ]
+  ]
+ },
+ "invoices:draft.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:draft.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:draft.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:draft.noEffect": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:draft.uncertain": {
+  "found": [
+   [
+    "refused",
+    "ROLE draft needs sent, unknown or closed on every result"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE draft needs sent, unknown or closed on every result"
+   ]
+  ]
+ },
+ "invoices:extract.ambiguous": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:extract.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:extract.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:extract.extracted": {
+  "found": [
+   [
+    "refused",
+    "EDGE review.high to approve"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE approve"
+   ]
+  ]
+ },
+ "invoices:extract.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:file.ack": {
+  "found": [
+   [
+    "refused",
+    "ROLE file needs sent, unknown or closed on every result"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE file needs sent, unknown or closed on every result"
+   ]
+  ]
+ },
+ "invoices:file.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:file.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:file.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:file.noEffect": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:file.uncertain": {
+  "found": [
+   [
+    "refused",
+    "ROLE file needs sent, unknown or closed on every result"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE file needs sent, unknown or closed on every result"
+   ]
+  ]
+ },
+ "invoices:investigate.ambiguous": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:investigate.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:investigate.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:investigate.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:investigate.supported": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.ambiguous": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.ok": {
+  "found": [
+   [
+    "refused",
+    "EDGE review.high to approve"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE approve"
+   ]
+  ]
+ },
+ "invoices:load.unsupported": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.conflict": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.existing": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.incomplete": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.mismatch": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE investigate"
+   ]
+  ]
+ },
+ "invoices:match.vacantMatch": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.finalNone": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.hold": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.observed": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.pending": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.probe"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.probe"
+   ]
+  ]
+ },
+ "invoices:refresh.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:refresh.changed": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:refresh.conflict": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:refresh.draft": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE draft"
+   ]
+  ]
+ },
+ "invoices:refresh.exception": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE file"
+   ]
+  ]
+ },
+ "invoices:refresh.existing": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:refresh.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:refresh.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.changed": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.high": {
+  "found": [
+   [
+    "refused",
+    "EDGE wait.decision to approve"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE approve"
+   ]
+  ]
+ },
+ "invoices:review.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.ready": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:verify.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:verify.conflict": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:verify.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:verify.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:verify.noEffect": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:verify.pending": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.index"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.index"
+   ]
+  ]
+ },
+ "invoices:verify.proven": {
+  "found": [
+   [
+    "refused",
+    "ROLE verify needs proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "ROLE verify needs proven"
+   ]
+  ]
+ },
+ "invoices:verify.uncertain": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:wait.answer": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN clarify.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN clarify.pending"
+   ]
+  ]
+ },
+ "invoices:wait.blocked": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:wait.changed": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:wait.decision": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN approve.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN approve.pending"
+   ]
+  ]
+ },
+ "invoices:wait.expired": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:wait.index": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN verify.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN verify.pending"
+   ]
+  ]
+ },
+ "invoices:wait.invalid": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:wait.probe": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN recover.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN recover.pending"
+   ]
+  ]
+ },
+ "invoices:approve.pending>draft": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.decision"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.decision"
+   ]
+  ]
+ },
+ "invoices:refresh.blocked>clarify": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.invalid>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN review.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.invalid"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN review.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.invalid"
+   ]
+  ]
+ },
+ "invoices:refresh.expired>match": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:extract.invalid>draft": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.invalid"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.invalid"
+   ]
+  ]
+ },
+ "invoices:clarify.blocked>report": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS clarify.blocked"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS clarify.blocked"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.blocked"
+   ]
+  ]
+ },
+ "invoices:file.ack>report": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS file.ack"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.exception → file.ack"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS file.ack"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.exception → file.ack"
+   ]
+  ]
+ },
+ "invoices:load.ok>report": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS load.ok"
+   ],
+   [
+    "path",
+    "load.ok"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS load.ok"
+   ],
+   [
+    "path",
+    "load.ok"
+   ]
+  ]
+ },
+ "invoices:verify.blocked>stop": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.blocked"
+   ]
+  ]
+ },
+ "invoices:recover.blocked>recover": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.ok>clarify": {
+  "found": [
+   [
+    "refused",
+    "EDGE review.high to approve"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE approve"
+   ]
+  ]
+ },
+ "invoices:file.noEffect>investigate": {
+  "found": [
+   [
+    "refused",
+    "SECOND_ADMISSION investigate after file.noEffect"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.exception → file.noEffect"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "SECOND_ADMISSION investigate after file.noEffect"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.exception → file.noEffect"
+   ]
+  ]
+ },
+ "invoices:extract.expired>file": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS file"
+   ],
+   [
+    "path",
+    "load.ok → extract.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS file"
+   ],
+   [
+    "path",
+    "load.ok → extract.expired"
+   ]
+  ]
+ },
+ "invoices:verify.noEffect>reconcile": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:review.invalid>extract": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.approved>wait": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS approve.approved"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.high → approve.approved → wait.decision → approve.approved"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS approve.approved"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.high → approve.approved → wait.decision → approve.approved"
+   ]
+  ]
+ },
+ "invoices:wait.index>wait": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN verify.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN verify.pending"
+   ]
+  ]
+ },
+ "invoices:refresh.expired>investigate": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.expired>recover": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.observed>clarify": {
+  "found": [
+   [
+    "refused",
+    "SECOND_ADMISSION clarify after recover.observed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.observed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "SECOND_ADMISSION clarify after recover.observed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.observed"
+   ]
+  ]
+ },
+ "invoices:match.vacantMatch>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN match.vacantMatch"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN match.vacantMatch"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch"
+   ]
+  ]
+ },
+ "invoices:refresh.blocked>approve": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS approve.approved"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.blocked → approve.approved"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS approve.approved"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.blocked → approve.approved"
+   ]
+  ]
+ },
+ "invoices:wait.invalid>reconcile": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:match.vacantMatch>clarify": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:investigate.ambiguous>match": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:recover.observed>report": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS recover.observed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.observed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS recover.observed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.observed"
+   ]
+  ]
+ },
+ "invoices:clarify.blocked>review": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES review disposition after clarify.blocked"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES review disposition after clarify.blocked"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.blocked"
+   ]
+  ]
+ },
+ "invoices:wait.answer>recover": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN clarify.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN clarify.pending"
+   ]
+  ]
+ },
+ "invoices:clarify.blocked>draft": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.blocked"
+   ]
+  ]
+ },
+ "invoices:wait.expired>review": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.expired"
+   ]
+  ]
+ },
+ "invoices:draft.ack>file": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS draft.ack"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS draft.ack"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack"
+   ]
+  ]
+ },
+ "invoices:verify.invalid>stop": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.invalid"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.invalid"
+   ]
+  ]
+ },
+ "invoices:recover.finalNone>match": {
+  "found": [
+   [
+    "refused",
+    "SECOND_ADMISSION match after recover.finalNone"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.finalNone → match.vacantMatch → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.finalNone → match.vacantMatch → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.finalNone"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "SECOND_ADMISSION match after recover.finalNone"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.finalNone → match.vacantMatch → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.finalNone → match.vacantMatch → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.finalNone"
+   ]
+  ]
+ },
+ "invoices:wait.expired>report": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS wait.expired"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.pending → wait.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS wait.expired"
+   ],
+   [
+    "path",
+    "load.ambiguous → clarify.pending → wait.expired"
+   ]
+  ]
+ },
+ "invoices:verify.uncertain>reconcile": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.unsupported>review": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES review disposition after load.unsupported"
+   ],
+   [
+    "path",
+    "load.unsupported"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES review disposition after load.unsupported"
+   ],
+   [
+    "path",
+    "load.unsupported"
+   ]
+  ]
+ },
+ "invoices:match.mismatch>stop": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE investigate"
+   ]
+  ]
+ },
+ "invoices:approve.approved>verify": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.high → approve.approved → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.high → approve.approved → verify.proven"
+   ]
+  ]
+ },
+ "invoices:verify.uncertain>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN verify.uncertain"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN verify.uncertain"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain"
+   ]
+  ]
+ },
+ "invoices:load.ok>recover": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → recover.observed → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → recover.observed → verify.proven"
+   ]
+  ]
+ },
+ "invoices:wait.answer>load": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN clarify.pending"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN clarify.pending"
+   ]
+  ]
+ },
+ "invoices:refresh.expired>recover": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.expired → recover.observed → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.expired → recover.observed → verify.proven"
+   ]
+  ]
+ },
+ "invoices:wait.changed>draft": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.changed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.changed"
+   ]
+  ]
+ },
+ "invoices:review.changed>recover": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN review.changed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.changed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN review.changed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.changed"
+   ]
+  ]
+ },
+ "invoices:refresh.blocked>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.blocked"
+   ]
+  ]
+ },
+ "invoices:refresh.existing>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.existing"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.existing"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing"
+   ]
+  ]
+ },
+ "invoices:refresh.draft>investigate": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE draft"
+   ]
+  ]
+ },
+ "invoices:investigate.blocked>review": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:approve.approved>reconcile": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:load.expired>review": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES review disposition after load.expired"
+   ],
+   [
+    "path",
+    "load.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES review disposition after load.expired"
+   ],
+   [
+    "path",
+    "load.expired"
+   ]
+  ]
+ },
+ "invoices:recover.invalid>review": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES review disposition after recover.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing → verify.uncertain → recover.invalid → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing → verify.uncertain → recover.invalid → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.invalid"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES review disposition after recover.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing → verify.uncertain → recover.invalid → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing → verify.uncertain → recover.invalid → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.invalid"
+   ]
+  ]
+ },
+ "invoices:draft.expired>extract": {
+  "found": [
+   [
+    "refused",
+    "SECOND_ADMISSION extract after draft.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "SECOND_ADMISSION extract after draft.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.expired"
+   ]
+  ]
+ },
+ "invoices:file.noEffect>reconcile": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:extract.invalid>refresh": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES refresh disposition after extract.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.invalid"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES refresh disposition after extract.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.invalid"
+   ]
+  ]
+ },
+ "invoices:refresh.expired>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.expired"
+   ]
+  ]
+ },
+ "invoices:load.ok>refresh": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES refresh disposition after load.ok"
+   ],
+   [
+    "path",
+    "load.ok"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES refresh disposition after load.ok"
+   ],
+   [
+    "path",
+    "load.ok"
+   ]
+  ]
+ },
+ "invoices:verify.proven>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.proven"
+   ]
+  ]
+ },
+ "invoices:refresh.invalid>match": {
+  "found": [],
+  "before_tidying": []
+ },
+ "invoices:draft.blocked>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN draft.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN draft.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.blocked"
+   ]
+  ]
+ },
+ "invoices:refresh.draft>reconcile": {
+  "found": [],
+  "before_tidying": [
+   [
+    "refused",
+    "UNREACHABLE draft"
+   ]
+  ]
+ },
+ "invoices:extract.ambiguous>refresh": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES refresh disposition after extract.ambiguous"
+   ],
+   [
+    "path",
+    "load.ok → extract.ambiguous"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES refresh disposition after extract.ambiguous"
+   ],
+   [
+    "path",
+    "load.ok → extract.ambiguous"
+   ]
+  ]
+ },
+ "invoices:recover.expired>draft": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.expired"
+   ]
+  ]
+ },
+ "invoices:load.expired>investigate": {
+  "found": [
+   [
+    "refused",
+    "REQUIRES investigate disposition after load.expired"
+   ],
+   [
+    "path",
+    "load.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REQUIRES investigate disposition after load.expired"
+   ],
+   [
+    "path",
+    "load.expired"
+   ]
+  ]
+ },
+ "invoices:verify.blocked>load": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN verify.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN verify.blocked"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.blocked"
+   ]
+  ]
+ },
+ "invoices:refresh.exception>approve": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS approve.approved"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.exception → approve.approved"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS approve.approved"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.exception → approve.approved"
+   ]
+  ]
+ },
+ "invoices:refresh.existing>extract": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS refresh.existing"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS refresh.existing"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing"
+   ]
+  ]
+ },
+ "invoices:file.uncertain>wait": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN file.uncertain"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN file.uncertain"
+   ]
+  ]
+ },
+ "invoices:match.expired>verify": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.expired → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.expired → verify.proven"
+   ]
+  ]
+ },
+ "invoices:draft.invalid>refresh": {
+  "found": [
+   [
+    "refused",
+    "SECOND_ADMISSION refresh after draft.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.invalid"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "SECOND_ADMISSION refresh after draft.invalid"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.invalid"
+   ]
+  ]
+ },
+ "invoices:verify.blocked>match": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.blocked → match.vacantMatch → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.blocked → match.vacantMatch → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.blocked → match.vacantMatch → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.blocked → match.vacantMatch → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.blocked"
+   ]
+  ]
+ },
+ "invoices:review.high>draft": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.high"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.high"
+   ]
+  ]
+ },
+ "invoices:approve.pending>recover": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.decision"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.decision"
+   ]
+  ]
+ },
+ "invoices:load.invalid>verify": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.invalid → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.invalid → verify.proven"
+   ]
+  ]
+ },
+ "invoices:recover.expired>match": {
+  "found": [
+   [
+    "refused",
+    "SECOND_ADMISSION match after recover.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.expired → match.vacantMatch → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.expired → match.vacantMatch → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.expired"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "SECOND_ADMISSION match after recover.expired"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.expired → match.vacantMatch → review.ready → refresh.draft"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.uncertain → recover.expired → match.vacantMatch → review.ready → refresh.exception"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.uncertain → recover.expired"
+   ]
+  ]
+ },
+ "invoices:refresh.changed>recover": {
+  "found": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.changed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.changed"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "UNBOUNDED_RETURN refresh.changed"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.changed"
+   ]
+  ]
+ },
+ "invoices:extract.invalid>verify": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.invalid → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.invalid → verify.proven"
+   ]
+  ]
+ },
+ "invoices:wait.blocked>load": {
+  "found": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.blocked"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "WAIT_ORIGIN wait.blocked"
+   ]
+  ]
+ },
+ "invoices:extract.expired>verify": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.expired → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.expired → verify.proven"
+   ]
+  ]
+ },
+ "invoices:verify.proven>file": {
+  "found": [
+   [
+    "refused",
+    "REVIEW_BYPASS file"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.proven"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "REVIEW_BYPASS file"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.existing → verify.proven"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.draft → draft.ack → verify.proven"
+   ]
+  ]
+ },
+ "invoices:refresh.existing>review": {
+  "found": [
+   [
+    "refused",
+    "VERIFY_BYPASS refresh.existing"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing"
+   ]
+  ],
+  "before_tidying": [
+   [
+    "refused",
+    "VERIFY_BYPASS refresh.existing"
+   ],
+   [
+    "path",
+    "load.ok → extract.extracted → match.vacantMatch → review.ready → refresh.existing"
+   ]
+  ]
+ }
+}

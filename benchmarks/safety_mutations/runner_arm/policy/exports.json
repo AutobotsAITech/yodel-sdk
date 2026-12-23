@@ -1,0 +1,124 @@
+{
+  "module": "refunds.core",
+  "version": "1.0.0",
+  "entities": [
+    "Line",
+    "Customer"
+  ],
+  "roles": [
+    "Manager"
+  ],
+  "authorities": [
+    "Act",
+    "Read"
+  ],
+  "records": {
+    "Request": {
+      "line": "EntityRef<Line>",
+      "customer": "EntityRef<Customer>"
+    },
+    "Credit": {
+      "id": "Text",
+      "line": "EntityRef<Line>",
+      "amount": "USD",
+      "payment": "Text"
+    },
+    "LineRecord": {
+      "line": "EntityRef<Line>",
+      "owner": "EntityRef<Customer>",
+      "paid": "USD",
+      "refunded": "USD",
+      "payment": "Text",
+      "delivered": "Instant"
+    },
+    "Receipt": {
+      "operation": "Text",
+      "line": "EntityRef<Line>",
+      "amount": "USD",
+      "payment": "Text",
+      "posted": "Bool",
+      "reversed": "Bool"
+    },
+    "History": {
+      "clear": "Bool",
+      "verified": "Bool"
+    }
+  },
+  "issuers": {
+    "OrderSystem": "LineRecord",
+    "Ledger": "Receipt"
+  },
+  "readActions": {
+    "Look": {
+      "input": "EntityRef<Line>",
+      "observes": "State",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Read",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      }
+    },
+    "Lookup": {
+      "input": "EntityRef<Line>",
+      "observes": "State",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Read",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      }
+    }
+  },
+  "connectors": {
+    "IssueRefundProvider": {
+      "mode": "SIMULATION_ONLY",
+      "profile": "SingleAttempt",
+      "effect": [
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "refunds.core.AtomicGuard",
+        "refunds.core.AuthoritativeProof",
+        "refunds.core.IntentCoverage",
+        "refunds.core.OperationLookup"
+      ],
+      "implementations": {
+        "SyntheticIssueRefund": "refunds.IssueRefund"
+      },
+      "costs": {
+        "writes": "1",
+        "steps": "1"
+      },
+      "permittedFields": [
+        "line",
+        "amount",
+        "payment"
+      ]
+    }
+  },
+  "outcomes": {
+    "RefundLine": {
+      "order": [
+        "amount",
+        "id"
+      ]
+    }
+  }
+}

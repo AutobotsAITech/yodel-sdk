@@ -25,15 +25,15 @@ These are defects, not features.
 
 In the order I would do them.
 
-### 1. A workflow runner in the SDK
+### 1. A workflow runner in the SDK (built)
 
-`run.py` is about 400 lines, and most of it knows nothing about travel or shopping. It
-judges, asks, refreshes, holds claims, sends, proves and recovers. The accounting
-application has its own version. This is where a mistake costs the most, because
-`yodel verify` leaves these checks to the host.
+`run.py` was about 400 lines, and most of it knew nothing about travel or shopping. It
+judged, asked, refreshed, held claims, sent, proved and recovered. This is where a mistake
+costs the most, because `yodel verify` leaves these checks to the host.
 
-Ship `yodel.Runner` with one method per role, and let an application supply only
-lookups, options, sending and wording.
+[`yodel.Runner`](../../RUNNER.md) now does all of that, and the application supplies lookups,
+options, sending and wording. `yodel.rehearse` checks those. Accounting still has its own
+version, and there is no PostgreSQL store yet.
 
 ### 2. Names and customer wording on rules (built)
 

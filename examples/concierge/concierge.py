@@ -4,12 +4,12 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from yodel import Data
+from yodel import Data, MemoryStore
 
 from areas import key
 from journey import Journey
 from planner import Planner
-from run import Run, Shared
+from assistant import Job, Shared
 from world import GOODS, TENANT, World, parse, usd
 
 # Used when the customer gives no limit. The policies cap every limit anyway.
@@ -28,22 +28,21 @@ class Concierge:
         planner: Planner,
         person: str = "ana",
         saved: Data | None = None,
+        store: MemoryStore | None = None,
     ):
         self.world, self.planner, self.person = world, planner, person
-        self.shared = Shared(world, planner)
         self.data: Data = saved or dict(
-            tasks=[], runs={}, trips={}, claims={}, unsettled=[], spent=[], said=[]
+            tasks=[], jobs={}, trips={}, spent=[], said=[], store={}
         )
-        self.shared.claims = self.data["claims"]
-        self.shared.unsettled = set(self.data["unsettled"])
+        self.shared = Shared(world, planner, self.data, store)
+        # Every task that has been started, by its ID.
+        self.runs = self.shared.jobs
         self.trips: dict[str, Journey] = {}
-        self.runs = {
-            id: self.start(state["task"], state)
-            for id, state in self.data["runs"].items()
-        }
         for t in self.data["tasks"]:
             if t["id"] in self.data["trips"]:
                 self.journey(t)
+        for saved_job in self.data["jobs"].values():
+            self.open(saved_job)
 
     def __enter__(self) -> "Concierge":
         return self
@@ -53,7 +52,9 @@ class Concierge:
 
     def dump(self) -> Data:
         """Everything needed to go on in another process, as plain JSON."""
-        return self.data | dict(unsettled=sorted(self.shared.unsettled))
+        return self.data | dict(
+            store=self.shared.store.dump(), unsettled=self.shared.unsettled
+        )
 
     # What the customer can do.
 
@@ -83,9 +84,9 @@ class Concierge:
         """What a message may refer to."""
         return dict(
             bought=[
-                run.area.say(self.world, run.state["done"])
+                run.area.say(self.world, run.done)
                 for run in self.runs.values()
-                if "total" in run.state.get("done", {}) and "undone" not in run.state
+                if run.done and "total" in run.done and not run.marked("undone")
             ],
             calendar=sorted({b["event"] for b in self.world.blocks}),
             shops_sell=[*GOODS],
@@ -95,18 +96,20 @@ class Concierge:
     def answer(self, id: str, word: str, terms: str) -> list[str]:
         """Answer the question that showed these terms: yes, no or another."""
         asked = self.trips.get(id) or self.runs[id]
-        task = asked.task if isinstance(asked, Journey) else asked.state["task"]
         # The policy sees the person who started the task, not who answers.
-        if task["person"] != self.person:
+        if asked.task["person"] != self.person:
             raise ValueError("That question is for somebody else")
         asked.answer(word, terms)
         return self.go()
 
     def settle(self, id: str, happened: bool) -> list[str]:
-        """A person found out whether a step of a trip, or its undo, went through."""
-        trip, step = id.split("/")[:2]
-        self.trips[trip].settle(step, happened)
-        return self.go()
+        """A person found out whether a request that was handed over went through."""
+        trip, step = (*id.split("/"), "")[:2]
+        if trip in self.trips and step in self.trips[trip].plan.undoes:
+            self.trips[trip].settle(step, happened)
+            return self.go()
+        self.runs[id].settle(happened)
+        return [self.ended(self.runs[id]), *self.go()]
 
     def questions(self) -> list[Data]:
         """What is waiting for the customer, with the terms each answer covers."""
@@ -115,16 +118,14 @@ class Concierge:
             for id, trip in self.trips.items()
             if trip.asking
         ] + [
-            dict(id=id, text=run.question(), terms=run.state["terms"])
+            dict(id=id, text=f"{run.verb} this? {q.text}", terms=q.id)
             for id, run in self.runs.items()
-            if run.waits_for == "answer"
+            if (q := run.question)
         ]
 
     def wait(self, **span: int) -> list[str]:
         """Let time pass, then ask providers again about what is still open."""
         self.world.now += timedelta(**span)
-        for run in list(self.runs.values()):
-            run.probe()
         return self.go()
 
     def news(self, id: str, *, cancelled: bool, delay: int, slack: int) -> list[str]:
@@ -134,25 +135,26 @@ class Concierge:
         status = dict(
             cancelled=cancelled, delay=str(delay * minute), slack=str(slack * minute)
         )
-        found = run.policy.decide(
+        found = run.runner.policy.decide(
             "Disruption", status, instant=self.world.now, tenant=TENANT
         )
-        flight = run.state["done"]["flight"]
+        old = run.done
+        if old is None:
+            raise ValueError(f"{id} isn't booked")
+        flight = old["flight"]
         if found["outcome"] == "Tell":
             return [f"{flight} is {delay} minutes late. Your plans still work."]
         if found["outcome"] != "Rebook":
             return []
         # The old booking no longer blocks a new one, but it isn't undone yet.
-        run.release()
-        self.world.held[run.state["sending"]] = Decimal(run.state["done"]["total"])
-        run.state["replaced"] = True
+        run.release("The airline changed it")
+        run.mark("replaced")
         # The yes to the whole trip was for the old flight.
-        plan = ("approvals", "choice", "deadline", "usage")
-        old = {k: v for k, v in run.state["task"].items() if k not in plan}
-        again = self.name(old["trip"] + "/again")
-        skip = [key(run.state["done"])]
+        plan = ("step", "choice", "deadline", "spent")
+        task = {k: v for k, v in run.task.items() if k not in plan}
+        again = self.name(task["trip"] + "/again")
         self.data["tasks"] += [
-            old | dict(id=again, after=None, skip=skip),
+            task | dict(id=again, after=None, skip=[key(old)]),
             self.event(again),
         ]
         what = "was cancelled" if cancelled else "is late enough to spoil your plans"
@@ -224,17 +226,17 @@ class Concierge:
         """Fill in what a task gets from the ones before it, or say what's missing."""
         if t["kind"] in ("flight", "stay"):
             spent = sum(
-                Decimal(run.state["done"]["total"])
+                Decimal(run.done["total"])
                 for run in self.runs.values()
-                if run.state["task"].get("trip") == t["trip"]
-                and "done" in run.state
-                and not {"replaced", "undone"} & run.state.keys()
-                and "total" in run.state["done"]
+                if run.task.get("trip") == t["trip"]
+                and run.done
+                and "total" in run.done
+                and not run.marked("replaced", "undone")
             )
             left = max(Decimal(t["tripLimit"]) - spent, Decimal(0))
-            return t | dict(limit=usd(left), usage=dict(spend=usd(spent)))
+            return t | dict(limit=usd(left), spent=usd(spent))
         if t["kind"] == "add_event" and "title" not in t:
-            c = self.runs[t["after"]].state["done"]
+            c = self.runs[t["after"]].done or {}
             span = dict(starts=c["departs"], ends=c["arrives"])
             title = "Flight " + c["flight"]
             return t | dict(title=title, windows=[span], length=length(span))
@@ -246,38 +248,39 @@ class Concierge:
             return t | more | dict(guests=[], fixed=False)
         if t["kind"] in ("cancel", "return_item"):
             kinds = ("buy",) if t["kind"] == "return_item" else ("flight", "stay")
-            found = [
-                run.state["sending"]
+            bought = [
+                run.operation
                 for run in self.runs.values()
-                if run.state["task"]["kind"] in kinds
-                and "done" in run.state
-                and "undone" not in run.state
-                and t["what"].lower()
-                in run.area.say(self.world, run.state["done"]).lower()
+                if run.task["kind"] in kinds
+                and run.done
+                and not run.marked("undone")
+                and t["what"].lower() in run.area.say(self.world, run.done).lower()
             ]
-            if len(found) != 1:
-                many = "more than one purchase" if found else "no purchase"
+            if len(bought) != 1:
+                many = "more than one purchase" if bought else "no purchase"
                 return f"I found {many} matching “{t['what']}”."
-            return t | dict(purchase=found[0])
+            return t | dict(purchase=bought[0])
         return t
 
     # Carrying tasks out.
 
-    def start(self, t: Data, state: Data | None = None) -> Run:
-        def save(state: Data) -> None:
-            self.data["runs"][t["id"]] = state
+    def start(self, t: Data, tries: int = 0) -> Job:
+        """Keep the task before its run, so that a crash in between loses nothing."""
+        key = f"{t['id']}#{tries}" if tries else t["id"]
+        saved: Data = dict(task=t, key=key, marks=[])
+        self.data["jobs"][t["id"]] = saved
+        return self.open(saved)
 
-        def covers(snapshot: Data) -> list[Data]:
-            trip, step, undo = (*t["id"].split("/"), "", "")[:3]
-            if undo != "undo":
-                return []
-            return self.trips[trip].covers(step, snapshot)
-
-        return Run(self.shared, t, state, save, covers)
+    def open(self, saved: Data) -> Job:
+        t = saved["task"]
+        # A step of a trip is covered by the yes to the whole of it.
+        plan = self.trips[t["trip"]].plan if "step" in t else None
+        self.runs[t["id"]] = Job(self.shared, saved, plan)
+        return self.runs[t["id"]]
 
     def journey(self, t: Data) -> Journey:
         state = self.data["trips"].setdefault(t["id"], {})
-        trip = Journey(self.shared, t, state, self.runs, self.start)
+        trip = Journey(self.shared, t, state, self.start)
         self.trips[t["id"]] = trip
         return trip
 
@@ -298,7 +301,7 @@ class Concierge:
                     run = self.runs[t["id"]]
                 elif t["after"] and t["after"] not in self.data["spent"]:
                     continue
-                elif t["after"] and (not before or before.state["result"] != "DONE"):
+                elif t["after"] and (not before or before.result != "DONE"):
                     self.data["spent"].append(t["id"])
                     lines.append(self.skipped(t))
                     moved = True
@@ -309,10 +312,10 @@ class Concierge:
                         self.data["spent"].append(t["id"])
                         lines.append(ready)
                         continue
-                    run = self.runs[t["id"]] = self.start(ready)
-                run.advance()
+                    run = self.start(ready)
+                run.runner.work()
                 lines += self.noted(run)
-                if run.state["result"] != "OPEN":
+                if run.result != "OPEN":
                     self.data["spent"].append(t["id"])
                     lines.append(self.ended(run))
                     moved = True
@@ -338,32 +341,26 @@ class Concierge:
             self.data["tasks"] += [self.event(leg) for leg in legs]
         return True
 
-    def noted(self, run: Run) -> list[str]:
-        """Say once that a provider still has to answer."""
-        if run.waits_for not in ("proof", "trace") or "noted" in run.state:
+    def noted(self, run: Job) -> list[str]:
+        """Say once that a provider still has to answer, or that something broke."""
+        now, label = run.run, LABELS[run.task["kind"]]
+        if now.problem and not run.marked("problem"):
+            run.mark("problem")
+            return [f"{label}: Something went wrong. I'll try again in a while."]
+        if now.waits_for not in PENDING or run.marked("noted"):
             return []
-        run.state["noted"] = True
-        return [f"{LABELS[run.state['task']['kind']]}: {PENDING[run.waits_for]}"]
+        run.mark("noted")
+        return [f"{label}: {PENDING[now.waits_for or '']}"]
 
-    def ended(self, run: Run) -> str:
-        s = run.state
-        if s["result"] == "DONE":
-            self.credit(run)
-            return f"Done: {run.area.say(self.world, s['done'])}."
-        if s["result"] == "UNSETTLED":
-            return f"Not settled yet: {s['said']}"
-        label = LABELS[s["task"]["kind"]]
-        return f"{label}: {s['said']}"
-
-    def credit(self, run: Run) -> None:
-        """Give back what a cancellation or a return refunded."""
-        if run.policy_name != "aftercare":
-            return
-        bought = run.state["task"]["purchase"]
-        self.shared.refunded(bought, run.state["done"]["fee"])
-        for other in self.runs.values():
-            if other.state["sending"] == bought:
-                other.state["undone"] = True
+    def ended(self, run: Job) -> str:
+        if run.done:
+            if run.policy == "aftercare":
+                # Give back what a cancellation or a return refunded.
+                self.shared.refunded(run.task["purchase"], run.done["fee"])
+            return f"Done: {run.area.say(self.world, run.done)}."
+        if run.result == "UNSETTLED":
+            return f"Not settled yet: {run.said}"
+        return f"{LABELS[run.task['kind']]}: {run.said}"
 
     def skipped(self, t: Data) -> str:
         why = "I left this out because the step before it didn't happen."
@@ -383,8 +380,8 @@ LABELS = dict(
 )
 
 PENDING = dict(
-    proof="They have the request. I'll tell you when it's confirmed.",
-    trace="I didn't hear back. I'll find out what happened before I try anything else.",
+    receipt="They have the request. I'll tell you when it's confirmed.",
+    reply="I didn't hear back. I'll find out what happened before I try anything else.",
 )
 
 

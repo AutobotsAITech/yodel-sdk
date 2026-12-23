@@ -15,8 +15,8 @@ from yodel.plan import Plan, sets
 ROOT = y.ROOT / "examples/concierge"
 sys.path.append(str(ROOT))
 
+from assistant import Job, Shared  # noqa: E402
 from planner import Phrases  # noqa: E402
-from run import Run, Shared  # noqa: E402
 from world import World  # noqa: E402
 
 TRIP = ROOT / "trip"
@@ -162,9 +162,10 @@ class Language(unittest.TestCase):
 class Base(unittest.TestCase):
     def setUp(self):
         self.world = World()
-        self.shared = Shared(self.world, Phrases())
+        data = dict(tasks=[], store={})
+        self.shared = Shared(self.world, Phrases(), data)
         self.addCleanup(self.shared.close)
-        self.policy = self.shared.rules["trip"].policy
+        self.policy = self.shared.runners["trip"].policy
         self.plan = Plan(self.policy, "WholeTrip")
         self.task = dict(
             person="ana",
@@ -179,16 +180,18 @@ class Base(unittest.TestCase):
             undoLimit="100",
             deadline="2027-03-03T15:00:00.000Z",
         )
+        data["tasks"].append(self.task | dict(id="T"))
+
+    def preview(self, **task):
+        details = Job.details(self.world, self.task | task)
+        return self.shared.runners["trip"].preview(**details)
 
     def snapshot(self, step, id=None, **task):
         day = dict(out="2027-04-08", back="2027-04-12").get(step)
-        run = Run(
-            self.shared, self.task | dict(id=step, kind=STEPS[step], day=day) | task
-        )
-        values = run.look_up()
-        options = run.area.options(run.tool, run.state["request"], values)
+        found = self.preview(**dict(kind=STEPS[step], day=day) | task)
+        options = found.proposals
         c = next((c for c in options if id and c["id"].startswith(id)), options[0])
-        return run.snapshot(values, [c])
+        return found.snapshot(c)
 
     def snapshots(self, **task):
         return {step: self.snapshot(step, **task) for step in STEPS}
@@ -323,9 +326,9 @@ class Deciding(Base):
                 )
             ),
         )
-        run = Run(self.shared, self.task | dict(id="u", kind=UNDO[step], booking="B"))
-        values = run.look_up()
-        return run.snapshot(values, values["terms"])
+        self.shared.bookings = lambda trip: ["B"]
+        found = self.preview(kind=UNDO[step], booking="B")
+        return found.snapshot(found.proposals[0])
 
     def test_undoing_is_covered_up_to_what_was_agreed(self):
         plan = self.agreed()

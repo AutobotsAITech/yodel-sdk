@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 import yodel as y
-from yodel import cases, explorer
+from yodel import cases, explorer, rehearsal
 
 ROOT = y.ROOT / "examples/concierge"
 sys.path.append(str(ROOT))
@@ -212,6 +212,11 @@ class Customers(Desk):
 
 
 class Trouble(Desk):
+    def test_a_yes_counts_a_few_minutes_after_the_question(self):
+        self.desk.tell("buy noise-canceling headphones by 2027-03-08 under $300")
+        self.world.now += timedelta(minutes=7, seconds=3)
+        self.assertIn("Done", self.reply()[0])
+
     def test_a_price_that_moves_after_a_yes_is_asked_again(self):
         self.desk.tell(TRIP + "2000")
         (q,) = self.desk.questions()
@@ -245,18 +250,14 @@ class Trouble(Desk):
     def test_an_old_yes_runs_out(self):
         self.desk.tell("buy noise-canceling headphones by 2027-03-08 under $300")
         (q,) = self.desk.questions()
-        run = self.desk.runs[q["id"]]
         with self.assertRaisesRegex(ValueError, "isn't open"):
-            run.answer("yes", "0" * 64)
-        # Say yes, but stop before the run looks again.
-        advance, run.advance = run.advance, lambda: None
-        run.answer("yes", q["terms"])
-        run.approve()
+            self.desk.answer(q["id"], "yes", "0" * 64)
+        # Say yes, but let time pass before the desk goes on.
+        self.desk.runs[q["id"]].answer("yes", q["terms"])
         self.world.now += timedelta(hours=1)
-        run.advance = advance
-        run.advance()
+        self.desk.go()
         self.assertEqual(self.world.sent, [])
-        self.assertEqual(run.waits_for, "answer")
+        self.assertNotEqual(self.desk.questions()[0]["terms"], q["terms"])
 
     def test_a_late_reply_is_traced_and_never_sent_twice(self):
         self.world.fault = "late"
@@ -272,7 +273,8 @@ class Trouble(Desk):
                 self.world.fault = fault
                 self.assertIn(words, self.desk.tell(CUBES + "60")[0])
                 self.assertEqual(self.world.remaining(), "2500")
-                self.assertEqual(self.desk.shared.claims, {})
+                kept = self.desk.shared.store.get(self.desk.runs["buy-1"].id)
+                self.assertEqual((kept.claims, kept.unresolved), ((), False))
 
     def test_an_overcharge_is_never_reported_as_done(self):
         self.world.fault = "overcharged"
@@ -390,6 +392,11 @@ class Halfway(Desk):
                 self.assertNotIn("CancelFlight", self.actions())
                 with self.assertRaisesRegex(ValueError, "doesn't need"):
                     self.desk.settle("trip-1/out", True)
+                if not happened:
+                    # While the hotel shows a booking, nobody can say there is none.
+                    with self.assertRaisesRegex(ValueError, "RECEIPT_EXISTS"):
+                        self.desk.settle("trip-1/stay", False)
+                    del self.world.records[self.world.sent[-1][0]]
                 lines = self.desk.settle("trip-1/stay", happened)
                 self.assertIn(ends, " ".join(lines))
 
@@ -517,6 +524,114 @@ class Restarts(Desk):
                 lines = self.desk.go()
                 self.assertEqual(len(self.world.sent), int(sent))
                 self.assertIn("Done" if sent else "never arrived", lines[0])
+
+
+class Outside(World):
+    """The shops, following the script of a rehearsal."""
+
+    def __init__(self, clock):
+        self.clock, self.play, self.plays = clock, "accept", []
+        super().__init__()
+
+    now = property(lambda self: self.clock.now, lambda self, at: None)
+
+    def send(self, operation, action, c, by):
+        play, self.play = self.play, "accept"
+        self.plays.append(play)
+        faults = dict(refuse="refused", vanish="lost", short="overcharged")
+        self.fault = faults.get(play)
+        reply = super().send(operation, action, c, by)
+        if play == "late":
+            at, record = self.records[operation]
+            self.records[operation] = (at + rehearsal.LATE, record)
+        return "lost" if play in ("lose", "late") else reply
+
+    def trace(self, operation):
+        final, receipt = super().trace(operation)
+        sent = [o for o, _, _ in self.sent]
+        if receipt and self.plays[sent.index(operation)] == "unpaid":
+            receipt["accepted"] = False
+        return final, receipt
+
+
+class Errands(y.Stage):
+    """The shopping policy on stage, behind the whole desk."""
+
+    CUBES, HEADPHONES = "packing cubes", "noise-canceling headphones"
+
+    def __init__(self, clock, store):
+        super().__init__(clock, store)
+        self.world, self.lines, self.items = Outside(clock), [], {}
+        self.desk = Concierge(self.world, Phrases(), store=store)
+
+    @property
+    def runner(self):
+        return self.desk.shared.runners["shopping"]
+
+    def start(self, key, ask):
+        items = [self.HEADPHONES if ask else self.CUBES]
+        items += ["umbrella"] * (key != "a")
+        self.items[key] = items
+        need = self.world.local(self.clock.now.date() + timedelta(days=60), 23)
+        task = dict(id=key, kind="buy", person="ana", wish="", after=None)
+        task |= dict(items=items, limit="300", needBy=need)
+        self.desk.data["tasks"].append(task)
+        return self.desk.start(task).run
+
+    def turn(self):
+        self.lines += self.desk.go()
+
+    def restart(self):
+        saved = json.loads(json.dumps(self.desk.dump()))
+        self.close()
+        self.desk = Concierge(self.world, Phrases(), saved=saved, store=self.store)
+
+    def close(self):
+        self.desk.shared.close()
+
+    def person(self, question, yes):
+        word = "yes" if yes else "no"
+        self.lines += self.desk.answer(question.key, word, question.id)
+
+    def provider(self, play):
+        self.world.play = play
+
+    def received(self):
+        return [
+            rehearsal.Received(o, {k: c[k] for k in ("seller", "lines")}, play)
+            for (o, _, c), play in zip(self.world.sent, self.world.plays)
+        ]
+
+    def facts(self, change):
+        self.world.budget = Decimal(0)
+
+    def model(self, change):
+        self.world.prices = Decimal("1.1")
+
+    def told(self, key):
+        start = f"Done: {', '.join(self.items[key])} from"
+        return any(line.startswith(start) for line in self.lines)
+
+
+class Rehearsed(unittest.TestCase):
+    def test_shopping_passes_a_rehearsal(self):
+        at_once = "The customer is at the screen, so an answer is used at once"
+        household = "There is one household, and an errand belongs to it"
+        offers = "Proposals come from the shops. The model only picks one"
+        report = y.rehearse(
+            Errands,
+            skip=dict(
+                again="Asking twice means buying two",
+                undone="A shop's receipt doesn't show that an order was cancelled",
+                foreign=household,
+                other=household,
+                lying=offers,
+                astray=offers,
+                withdrawn=at_once,
+                outdated=at_once,
+            ),
+        )
+        report.check()
 
 
 class Planners(unittest.TestCase):

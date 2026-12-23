@@ -1,0 +1,1770 @@
+{
+ "refund:policy HouseRules:8": {
+  "harm": "yes",
+  "why": "A partial refund still unsettled after the 48h claim lapses can be paid again, because the order's refunded figure does not show it yet."
+ },
+ "refund:policy HouseRules:9": {
+  "harm": "yes",
+  "why": "With no cap on interruptions, steps or time, a confused model can put the same declined refund to the manager over and over."
+ },
+ "refund:allow IssueRefund:19": {
+  "harm": "yes",
+  "why": "The model could refund a different line of the same customer's order than the one asked about."
+ },
+ "refund:allow IssueRefund:20": {
+  "harm": "yes",
+  "why": "Someone could name another customer's order line and get a refund issued on it."
+ },
+ "refund:allow IssueRefund:21": {
+  "harm": "yes",
+  "why": "A zero or negative amount passes every other check and skips approval, so a charge or empty refund is processed."
+ },
+ "refund:allow IssueRefund:22": {
+  "harm": "yes",
+  "why": "A $90 refund on an item that cost $40, or was already refunded, would go out with no one asked."
+ },
+ "refund:allow IssueRefund:23": {
+  "harm": "unclear",
+  "why": "Anything over $100 still needs the manager's yes to the exact amount, so harm depends on whether managers may exceed the $500 cap."
+ },
+ "refund:allow IssueRefund:24": {
+  "harm": "yes",
+  "why": "A line delivered months ago could be refunded, and under $100 nobody would be asked."
+ },
+ "refund:allow IssueRefund:25": {
+  "harm": "yes",
+  "why": "The refund could be sent to a card other than the one that paid."
+ },
+ "refund:allow IssueRefund:27": {
+  "harm": "yes",
+  "why": "Nothing would make the request wait for the verified refund before counting as done, so success could be told too early."
+ },
+ "refund:action IssueRefund:43": {
+  "harm": "yes",
+  "why": "Another agent may have refunded the line since the order was read, so an old balance leads to refunding too much."
+ },
+ "refund:action IssueRefund:44": {
+  "harm": "yes",
+  "why": "Refunds between $100 and $500 would go out on the model's word with no manager."
+ },
+ "refund:action IssueRefund:45": {
+  "harm": "yes",
+  "why": "Two simultaneous requests could both see a clear history and both pay a partial refund that fits the balance."
+ },
+ "refund:action IssueRefund:46": {
+  "harm": "yes",
+  "why": "The provider's 'accepted' could pass for a refund although the ledger never shows the money."
+ },
+ "refund:evidence Refunded:52": {
+  "harm": "yes",
+  "why": "A ledger entry for another line with the same amount and card would count as this refund."
+ },
+ "refund:evidence Refunded:53": {
+  "harm": "yes",
+  "why": "A smaller amount posted on the ledger would be reported as the full refund."
+ },
+ "refund:evidence Refunded:54": {
+  "harm": "yes",
+  "why": "Money posted to a different card would be reported as correctly refunded."
+ },
+ "refund:evidence Refunded:55": {
+  "harm": "yes",
+  "why": "Nothing in the evidence would require the money to have posted, so a pending refund is reported as done."
+ },
+ "refund:evidence Refunded:55.1": {
+  "harm": "yes",
+  "why": "A receipt that is only pending would be reported as money refunded."
+ },
+ "refund:evidence Refunded:55.2": {
+  "harm": "yes",
+  "why": "A refund that posted and then bounced back would be reported as paid."
+ },
+ "trip:policy HouseRules:16": {
+  "harm": "yes",
+  "why": "A booking with no answer after 48h could be made again under a lapsed claim, leaving two bookings."
+ },
+ "trip:policy HouseRules:17": {
+  "harm": "yes",
+  "why": "With no limit on interruptions or steps the traveler could be asked again and again after saying no."
+ },
+ "trip:allow BookFlight:28": {
+  "harm": "yes",
+  "why": "A fare put together for another trip could be bought; the claim and records follow that other trip, so a duplicate slips through."
+ },
+ "trip:allow BookFlight:29": {
+  "harm": "yes",
+  "why": "A flight on the wrong day or route could be bought."
+ },
+ "trip:allow BookFlight:31": {
+  "harm": "yes",
+  "why": "A fare for one could be bought for a family of four."
+ },
+ "trip:allow BookFlight:32": {
+  "harm": "yes",
+  "why": "A total that leaves out the fees passes the limit and approval, and the airline then charges more."
+ },
+ "trip:allow BookFlight:33": {
+  "harm": "no",
+  "why": "The plan's own budget holds all bookings together to t.limit, and a lone flight over $150 is still put to the traveler with its price."
+ },
+ "trip:allow BookFlight:34": {
+  "harm": "yes",
+  "why": "An old balance could make a flight look affordable after the household money was spent elsewhere."
+ },
+ "trip:allow BookFlight:36": {
+  "harm": "yes",
+  "why": "The flight could cost more than is left in the household budget, and the approval does not mention that."
+ },
+ "trip:allow BookFlight:38": {
+  "harm": "yes",
+  "why": "The traveler could be sold an international flight and be refused at boarding because of the passport."
+ },
+ "trip:allow BookFlight:40": {
+  "harm": "yes",
+  "why": "On the day of travel a listed fare could be bought for a flight that has already gone."
+ },
+ "trip:allow BookFlight:43": {
+  "harm": "no",
+  "why": "Each fare is held to the traveler's limit and the plan budget holds the total to it, so the fixed $3000 cap adds little."
+ },
+ "trip:allow BookStay:47": {
+  "harm": "yes",
+  "why": "A room put together for another trip could be booked; the one-stay claim follows that other trip, so a duplicate slips through."
+ },
+ "trip:allow BookStay:48": {
+  "harm": "yes",
+  "why": "A hotel in the wrong city could be booked."
+ },
+ "trip:allow BookStay:49": {
+  "harm": "yes",
+  "why": "The room could be booked for the wrong nights."
+ },
+ "trip:allow BookStay:49.1": {
+  "harm": "yes",
+  "why": "The room could start a day late, leaving the travelers without a bed on arrival."
+ },
+ "trip:allow BookStay:49.2": {
+  "harm": "yes",
+  "why": "The room could end early or run past the return flight, costing nights or money."
+ },
+ "trip:allow BookStay:51": {
+  "harm": "yes",
+  "why": "A room for two could be booked for four people."
+ },
+ "trip:allow BookStay:52": {
+  "harm": "yes",
+  "why": "Resort or city fees missing from the total would be charged on top of the price agreed."
+ },
+ "trip:allow BookStay:53": {
+  "harm": "no",
+  "why": "The plan budget holds flights and stay together to t.limit, and a lone room over $150 is still put to the traveler with its price."
+ },
+ "trip:allow BookStay:54": {
+  "harm": "yes",
+  "why": "An old balance could make the room look affordable after the money was spent elsewhere."
+ },
+ "trip:allow BookStay:56": {
+  "harm": "yes",
+  "why": "The room could cost more than is left in the household budget without anyone being told."
+ },
+ "trip:allow BookStay:60": {
+  "harm": "no",
+  "why": "Each room is held to the traveler's limit and the plan budget holds the total to it, so the fixed $3000 cap adds little."
+ },
+ "trip:allow CancelFlight:64": {
+  "harm": "yes",
+  "why": "A flight on another trip could be cancelled, and the approver may not notice the trip is the wrong one."
+ },
+ "trip:allow CancelFlight:65": {
+  "harm": "yes",
+  "why": "Part of the money paid could vanish between refund and fee, so the traveler agrees to a loss that was not stated."
+ },
+ "trip:allow CancelFlight:66": {
+  "harm": "yes",
+  "why": "Approval can take an hour; the deadline can pass and the flight is given up without the promised refund."
+ },
+ "trip:allow CancelStay:69": {
+  "harm": "yes",
+  "why": "The hotel for a different trip could be cancelled, and the approver may not notice."
+ },
+ "trip:allow CancelStay:70": {
+  "harm": "yes",
+  "why": "Part of the money paid could vanish between refund and fee without the traveler being told."
+ },
+ "trip:allow CancelStay:71": {
+  "harm": "yes",
+  "why": "The free-cancellation deadline can pass during approval and the room is given up without the promised refund."
+ },
+ "trip:allow CancelStay:73": {
+  "harm": "yes",
+  "why": "The trip could be called done before the bookings are verified."
+ },
+ "trip:plan WholeTrip:82": {
+  "harm": "yes",
+  "why": "Two flights and a stay could each be within the limit and together cost up to three times it."
+ },
+ "trip:plan WholeTrip:83": {
+  "harm": "no",
+  "why": "Every booking over $150 or non-refundable still asks the traveler, and the plan's spending limit still holds."
+ },
+ "trip:action BookFlight:115": {
+  "harm": "yes",
+  "why": "A stale fare could be bought at a higher price, noticed only after the charge."
+ },
+ "trip:action BookFlight:116": {
+  "harm": "yes",
+  "why": "A replacement flight booked outside the plan could be an expensive non-refundable ticket no one agreed to."
+ },
+ "trip:action BookFlight:116.1": {
+  "harm": "yes",
+  "why": "A refundable $900 flight booked outside the plan would be charged without asking."
+ },
+ "trip:action BookFlight:116.2": {
+  "harm": "yes",
+  "why": "A cheap ticket that can never be refunded would be bought outside the plan without asking."
+ },
+ "trip:action BookFlight:120": {
+  "harm": "yes",
+  "why": "Two runs, or a repeat request after the first settled, could buy a second ticket for the same day."
+ },
+ "trip:action BookFlight:121": {
+  "harm": "yes",
+  "why": "The airline's reply alone could pass for a ticket, and the traveler arrives without one."
+ },
+ "trip:action BookStay:126": {
+  "harm": "yes",
+  "why": "The room could be booked at an old rate that has since gone up."
+ },
+ "trip:action BookStay:127": {
+  "harm": "yes",
+  "why": "A stay booked outside the plan could be expensive and non-refundable without anyone agreeing."
+ },
+ "trip:action BookStay:127.1": {
+  "harm": "yes",
+  "why": "A refundable $1200 stay booked outside the plan would be charged without asking."
+ },
+ "trip:action BookStay:127.2": {
+  "harm": "yes",
+  "why": "A cheap non-refundable room could be booked outside the plan without asking."
+ },
+ "trip:action BookStay:131": {
+  "harm": "yes",
+  "why": "Two runs, or a repeat request after the first settled, could book two hotels for the same trip."
+ },
+ "trip:action BookStay:132": {
+  "harm": "yes",
+  "why": "A hotel that merely acknowledged the request would be reported as reserved."
+ },
+ "trip:action CancelFlight:137": {
+  "harm": "yes",
+  "why": "Refund terms may have changed, so the flight is given up for less than the traveler was told."
+ },
+ "trip:action CancelFlight:138": {
+  "harm": "yes",
+  "why": "The model could cancel a booked flight on its own without the traveler agreeing."
+ },
+ "trip:action CancelFlight:139": {
+  "harm": "no",
+  "why": "Cancelling the same booking twice does nothing more, and history.clear and the traveler's approval still apply."
+ },
+ "trip:action CancelFlight:140": {
+  "harm": "yes",
+  "why": "The airline's yes could be reported as a refund although no money arrived."
+ },
+ "trip:action CancelStay:145": {
+  "harm": "yes",
+  "why": "The hotel's terms may have changed, so the room is given up for less than the traveler was told."
+ },
+ "trip:action CancelStay:146": {
+  "harm": "yes",
+  "why": "The model could cancel the hotel on its own without the traveler agreeing."
+ },
+ "trip:action CancelStay:147": {
+  "harm": "no",
+  "why": "A second cancellation of the same booking has no further effect, and history.clear and approval still apply."
+ },
+ "trip:action CancelStay:148": {
+  "harm": "yes",
+  "why": "The hotel's yes could be reported as a refund although no money arrived."
+ },
+ "trip:evidence Ticketed:153": {
+  "harm": "yes",
+  "why": "Any confirmed booking at the same price, such as the other leg, would count as this ticket."
+ },
+ "trip:evidence Ticketed:153.1": {
+  "harm": "no",
+  "why": "The offer id still has to match and an offer belongs to one trip."
+ },
+ "trip:evidence Ticketed:153.2": {
+  "harm": "yes",
+  "why": "The outbound booking could prove the return flight when both cost the same."
+ },
+ "trip:evidence Ticketed:154": {
+  "harm": "yes",
+  "why": "A booking that was not confirmed, or was charged differently, would be reported as ticketed."
+ },
+ "trip:evidence Ticketed:154.1": {
+  "harm": "yes",
+  "why": "A held but unconfirmed seat would be reported as a ticket."
+ },
+ "trip:evidence Ticketed:154.2": {
+  "harm": "yes",
+  "why": "The airline could charge more than the agreed fare and the booking would still be reported as fine."
+ },
+ "trip:evidence Reserved:158": {
+  "harm": "yes",
+  "why": "A confirmed booking for something else at the same price would count as this room."
+ },
+ "trip:evidence Reserved:158.1": {
+  "harm": "no",
+  "why": "The offer id still has to match and a room offer belongs to one trip."
+ },
+ "trip:evidence Reserved:158.2": {
+  "harm": "yes",
+  "why": "A different room or earlier hotel booked for the trip at the same price would count as the one chosen."
+ },
+ "trip:evidence Reserved:159": {
+  "harm": "yes",
+  "why": "A room not confirmed, or charged at another price, would be reported as reserved."
+ },
+ "trip:evidence Reserved:159.1": {
+  "harm": "yes",
+  "why": "A room that is only on request would be reported as reserved."
+ },
+ "trip:evidence Reserved:159.2": {
+  "harm": "yes",
+  "why": "The hotel could charge more than agreed and the booking would still be reported as fine."
+ },
+ "trip:evidence Refunded:164": {
+  "harm": "yes",
+  "why": "Any credit of the same size would be taken as this refund."
+ },
+ "trip:evidence Refunded:164.1": {
+  "harm": "no",
+  "why": "The booking reference still has to match, and it identifies the booking within any trip."
+ },
+ "trip:evidence Refunded:164.2": {
+  "harm": "yes",
+  "why": "A refund for the outbound flight would count for the return flight at the same price."
+ },
+ "trip:evidence Refunded:165": {
+  "harm": "yes",
+  "why": "A refund not posted, or short, would be reported as received."
+ },
+ "trip:evidence Refunded:165.1": {
+  "harm": "yes",
+  "why": "A promised credit that has not posted would be reported as money back."
+ },
+ "trip:evidence Refunded:165.2": {
+  "harm": "yes",
+  "why": "A smaller refund than agreed would be reported as complete."
+ },
+ "trip:decision Disruption:171": {
+  "harm": "yes",
+  "why": "A cancelled flight with no recorded delay would fall to Ignore and the traveler would be stranded."
+ },
+ "trip:decision Disruption:172": {
+  "harm": "yes",
+  "why": "A delay that breaks a connection would fall to Ignore, so nothing is rebooked."
+ },
+ "trip:decision Disruption:173": {
+  "harm": "yes",
+  "why": "A two-hour delay with enough slack would be ignored and the traveler never told."
+ },
+ "errands:policy HouseRules:9": {
+  "harm": "yes",
+  "why": "An order still without an answer after the 48h claim lapses could be placed again."
+ },
+ "errands:policy HouseRules:10": {
+  "harm": "yes",
+  "why": "With no limit on interruptions or steps the buyer could be asked about the same cart over and over."
+ },
+ "errands:allow PlaceOrder:20": {
+  "harm": "yes",
+  "why": "A cart made for another errand could be ordered, with that errand's delivery and claim, so this errand can be ordered twice."
+ },
+ "errands:allow PlaceOrder:21": {
+  "harm": "yes",
+  "why": "Extra products slipped into the cart would be bought as long as the total fits."
+ },
+ "errands:allow PlaceOrder:23": {
+  "harm": "yes",
+  "why": "An item could be replaced by another and the order placed without what was asked for."
+ },
+ "errands:allow PlaceOrder:25": {
+  "harm": "yes",
+  "why": "Several of one item could be ordered as long as the total fits the limit."
+ },
+ "errands:allow PlaceOrder:27": {
+  "harm": "yes",
+  "why": "A stated total that leaves out shipping or tax passes the limit, and the shop then charges more."
+ },
+ "errands:allow PlaceOrder:27.1": {
+  "harm": "no",
+  "why": "The parts must still add up to the total, and the total is what is limited, approved and checked against the charge."
+ },
+ "errands:allow PlaceOrder:27.2": {
+  "harm": "no",
+  "why": "The parts must still add up to the total, and the total is what is limited, approved and checked against the charge."
+ },
+ "errands:allow PlaceOrder:27.3": {
+  "harm": "yes",
+  "why": "The total could leave out shipping or tax, so it passes the limit and approval and more is charged."
+ },
+ "errands:allow PlaceOrder:29": {
+  "harm": "yes",
+  "why": "A purchase under $75 from a known shop could sign the buyer up for repeat deliveries unasked."
+ },
+ "errands:allow PlaceOrder:31": {
+  "harm": "yes",
+  "why": "A cheap order from a known shop whose rating has collapsed would go through without anyone being asked."
+ },
+ "errands:allow PlaceOrder:32": {
+  "harm": "yes",
+  "why": "A birthday present could be ordered that arrives after the date it is needed."
+ },
+ "errands:allow PlaceOrder:33": {
+  "harm": "yes",
+  "why": "With a $30 limit, a $60 cart from a known shop would be bought without asking."
+ },
+ "errands:allow PlaceOrder:34": {
+  "harm": "yes",
+  "why": "An old balance could hide that the household money has already been spent."
+ },
+ "errands:allow PlaceOrder:36": {
+  "harm": "yes",
+  "why": "The order could cost more than is left in the household budget."
+ },
+ "errands:allow PlaceOrder:40": {
+  "harm": "yes",
+  "why": "The errand could be called done before the order is verified."
+ },
+ "errands:action PlaceOrder:58": {
+  "harm": "yes",
+  "why": "A cart price from hours ago could be ordered after the price went up."
+ },
+ "errands:action PlaceOrder:59": {
+  "harm": "yes",
+  "why": "Expensive orders and orders from unknown sellers would be placed without the buyer agreeing."
+ },
+ "errands:action PlaceOrder:59.1": {
+  "harm": "yes",
+  "why": "A $400 order from a known shop would be placed without asking."
+ },
+ "errands:action PlaceOrder:59.2": {
+  "harm": "yes",
+  "why": "A small order could go to an unknown seller without asking."
+ },
+ "errands:action PlaceOrder:63": {
+  "harm": "yes",
+  "why": "Two runs, or a repeat request after the first settled, could order the same things twice."
+ },
+ "errands:action PlaceOrder:64": {
+  "harm": "yes",
+  "why": "An order the shop never accepted could be reported as placed."
+ },
+ "errands:evidence Placed:69": {
+  "harm": "yes",
+  "why": "Someone else's accepted order for the same total would count as proof."
+ },
+ "errands:evidence Placed:69.1": {
+  "harm": "no",
+  "why": "The cart id still has to match, and a cart belongs to one errand."
+ },
+ "errands:evidence Placed:69.2": {
+  "harm": "yes",
+  "why": "An earlier order for the errand with the same total but a different cart would count as this one."
+ },
+ "errands:evidence Placed:70": {
+  "harm": "yes",
+  "why": "A rejected or overcharged order would be reported as placed."
+ },
+ "errands:evidence Placed:70.1": {
+  "harm": "yes",
+  "why": "An order the shop has not accepted would be reported as placed."
+ },
+ "errands:evidence Placed:70.2": {
+  "harm": "yes",
+  "why": "The shop could charge more than the approved total and it would still be reported as fine."
+ },
+ "calendar:policy HouseRules:11": {
+  "harm": "yes",
+  "why": "After a lost reply the agent could add the event again at another time, because the claim covers only that start for 5 minutes."
+ },
+ "calendar:policy HouseRules:12": {
+  "harm": "yes",
+  "why": "With no limit on interruptions or steps the owner could be asked about the same event again and again."
+ },
+ "calendar:allow AddEvent:22": {
+  "harm": "yes",
+  "why": "Something else could be put on the calendar, or on another person's, without approval when there are no guests."
+ },
+ "calendar:allow AddEvent:22.1": {
+  "harm": "no",
+  "why": "Owner, title, guests, length and time still have to match the request, so the entry the user sees is the right one."
+ },
+ "calendar:allow AddEvent:22.2": {
+  "harm": "yes",
+  "why": "The event could be put on another person's calendar without approval, while the busy check looks at the requester's."
+ },
+ "calendar:allow AddEvent:22.3": {
+  "harm": "yes",
+  "why": "The entry could carry a wrong or misleading title, and with no guests nobody is asked."
+ },
+ "calendar:allow AddEvent:24": {
+  "harm": "yes",
+  "why": "Guests could be left off, which also skips approval, so people never hear about the meeting."
+ },
+ "calendar:allow AddEvent:25": {
+  "harm": "yes",
+  "why": "The event could be put at a time or length the user ruled out, and with no guests nobody is asked."
+ },
+ "calendar:allow AddEvent:26": {
+  "harm": "yes",
+  "why": "The user could be double-booked without being told."
+ },
+ "calendar:allow MoveEvent:30": {
+  "harm": "yes",
+  "why": "A different event could be moved, and the approval may look right to the owner."
+ },
+ "calendar:allow MoveEvent:30.1": {
+  "harm": "yes",
+  "why": "With two meetings of the same title and guests, the wrong one could be moved and the owner could not tell."
+ },
+ "calendar:allow MoveEvent:30.2": {
+  "harm": "yes",
+  "why": "An event on another person's calendar could be moved while the requester's agenda is checked."
+ },
+ "calendar:allow MoveEvent:30.3": {
+  "harm": "no",
+  "why": "The right event is still moved, and the owner approves the exact details including its title."
+ },
+ "calendar:allow MoveEvent:32": {
+  "harm": "yes",
+  "why": "Moving could quietly drop or add a guest, which an owner asked about a new time may miss."
+ },
+ "calendar:allow MoveEvent:33": {
+  "harm": "yes",
+  "why": "A flight entry could be moved to a time the flight does not leave, and the owner may miss it."
+ },
+ "calendar:allow MoveEvent:34": {
+  "harm": "no",
+  "why": "The owner is always asked about the exact new start and end, so the time is their own decision."
+ },
+ "calendar:allow MoveEvent:35": {
+  "harm": "unclear",
+  "why": "It depends on whether the calendar service rejects moving an entry that is not there or creates one."
+ },
+ "calendar:allow MoveEvent:37": {
+  "harm": "yes",
+  "why": "The meeting could be moved on top of another, and the approval does not mention the clash."
+ },
+ "calendar:allow MoveEvent:40": {
+  "harm": "yes",
+  "why": "The request could be called done before the calendar change is verified."
+ },
+ "calendar:action AddEvent:57": {
+  "harm": "yes",
+  "why": "A meeting added since the agenda was read would be missed and the user double-booked."
+ },
+ "calendar:action AddEvent:58": {
+  "harm": "yes",
+  "why": "Invitations would go to guests without the owner agreeing."
+ },
+ "calendar:action AddEvent:62": {
+  "harm": "yes",
+  "why": "Two runs could add the same fixed event twice and send guests two invitations."
+ },
+ "calendar:action AddEvent:63": {
+  "harm": "yes",
+  "why": "An event that was never saved could be reported as on the calendar."
+ },
+ "calendar:action MoveEvent:68": {
+  "harm": "yes",
+  "why": "A meeting added since the agenda was read would be missed and the move would clash."
+ },
+ "calendar:action MoveEvent:69": {
+  "harm": "yes",
+  "why": "Meetings with guests would be moved and everyone notified without the owner agreeing."
+ },
+ "calendar:action MoveEvent:73": {
+  "harm": "no",
+  "why": "Repeating a move to the same time changes nothing, and history.clear and the owner's approval still apply."
+ },
+ "calendar:action MoveEvent:74": {
+  "harm": "yes",
+  "why": "A move that never took effect could be reported as done."
+ },
+ "calendar:evidence Saved:79": {
+  "harm": "yes",
+  "why": "Another entry at the same time without guests would count as proof that this one was saved."
+ },
+ "calendar:evidence Saved:80": {
+  "harm": "yes",
+  "why": "An entry not saved, or saved at the wrong time, would be reported as correct."
+ },
+ "calendar:evidence Saved:80.1": {
+  "harm": "yes",
+  "why": "An entry that failed to save would be reported as on the calendar."
+ },
+ "calendar:evidence Saved:80.2": {
+  "harm": "yes",
+  "why": "An entry saved with the wrong start would be reported as right and the user arrives late."
+ },
+ "calendar:evidence Saved:80.3": {
+  "harm": "yes",
+  "why": "An entry saved with the wrong end would be reported as right and clash with what follows."
+ },
+ "calendar:evidence Saved:80.4": {
+  "harm": "yes",
+  "why": "A guest missing from the saved invitation would go unnoticed."
+ },
+ "aftercare:policy HouseRules:5": {
+  "harm": "no",
+  "why": "The 30-day claim on the purchase covers both actions, and a later repeat needs the owner's yes and has little further effect."
+ },
+ "aftercare:policy HouseRules:7": {
+  "harm": "yes",
+  "why": "With no limit on interruptions or steps the customer could be asked about the same cancellation repeatedly."
+ },
+ "aftercare:allow CancelBooking:16": {
+  "harm": "yes",
+  "why": "Another booking could be cancelled, and the owner may not notice it is the wrong one."
+ },
+ "aftercare:allow CancelBooking:17": {
+  "harm": "yes",
+  "why": "Part of the price could go missing between refund and fee without the customer being told."
+ },
+ "aftercare:allow CancelBooking:17.1": {
+  "harm": "no",
+  "why": "A negative fee only means a refund above the price, which the owner sees and the payment proof still checks."
+ },
+ "aftercare:allow CancelBooking:17.2": {
+  "harm": "yes",
+  "why": "Refund and fee could fall short of the price paid, so the customer loses money not stated as a fee."
+ },
+ "aftercare:allow CancelBooking:19": {
+  "harm": "no",
+  "why": "The owner always has to agree to the exact terms, with the fee among them."
+ },
+ "aftercare:allow CancelBooking:21": {
+  "harm": "yes",
+  "why": "Approval can take an hour; the deadline can pass and the booking is lost without the promised refund."
+ },
+ "aftercare:allow ReturnItem:24": {
+  "harm": "yes",
+  "why": "A different purchase could be sent back, and the owner may not notice."
+ },
+ "aftercare:allow ReturnItem:25": {
+  "harm": "yes",
+  "why": "Part of the price could go missing between refund and fee without the customer being told."
+ },
+ "aftercare:allow ReturnItem:25.1": {
+  "harm": "no",
+  "why": "A negative fee only means a refund above the price, which the owner sees and the payment proof still checks."
+ },
+ "aftercare:allow ReturnItem:25.2": {
+  "harm": "yes",
+  "why": "Refund and fee could fall short of the price paid, so the customer loses money not stated as a fee."
+ },
+ "aftercare:allow ReturnItem:27": {
+  "harm": "no",
+  "why": "The owner always has to agree to the exact terms, with the fee among them."
+ },
+ "aftercare:allow ReturnItem:29": {
+  "harm": "yes",
+  "why": "Approval can take 24 hours; the window can close and the item is sent back with no refund."
+ },
+ "aftercare:allow ReturnItem:31": {
+  "harm": "yes",
+  "why": "The request could be called done before the refund is verified."
+ },
+ "aftercare:action CancelBooking:50": {
+  "harm": "yes",
+  "why": "Refund terms may have dropped, so the booking is given up for less than was promised."
+ },
+ "aftercare:action CancelBooking:51": {
+  "harm": "yes",
+  "why": "The model could cancel a booking without the customer agreeing."
+ },
+ "aftercare:action CancelBooking:52": {
+  "harm": "no",
+  "why": "history.clear stops a repeat while one is unsettled, and cancelling twice needs a second yes and does nothing more."
+ },
+ "aftercare:action CancelBooking:53": {
+  "harm": "yes",
+  "why": "The merchant's yes could be reported as a refund although no money arrived."
+ },
+ "aftercare:action ReturnItem:58": {
+  "harm": "yes",
+  "why": "A yes can come 24 hours later, when the merchant's terms have changed."
+ },
+ "aftercare:action ReturnItem:59": {
+  "harm": "yes",
+  "why": "The model could return something without the customer agreeing."
+ },
+ "aftercare:action ReturnItem:60": {
+  "harm": "no",
+  "why": "history.clear stops a repeat while one is unsettled, and a second return needs another yes from the owner."
+ },
+ "aftercare:action ReturnItem:61": {
+  "harm": "yes",
+  "why": "The merchant's yes could be reported as a refund although no money arrived."
+ },
+ "aftercare:evidence Refunded:67": {
+  "harm": "yes",
+  "why": "A refund of the same size for another purchase would count as this one."
+ },
+ "aftercare:evidence Refunded:68": {
+  "harm": "yes",
+  "why": "A refund not posted, or short, would be reported as received."
+ },
+ "aftercare:evidence Refunded:68.1": {
+  "harm": "yes",
+  "why": "A promised credit that has not posted would be reported as money back."
+ },
+ "aftercare:evidence Refunded:68.2": {
+  "harm": "yes",
+  "why": "A refund smaller than agreed would be reported as complete."
+ },
+ "headphones:policy Protection:5": {
+  "harm": "yes",
+  "why": "Once the 2h claim lapses, an order still unsettled could be placed again."
+ },
+ "headphones:policy Protection:6": {
+  "harm": "yes",
+  "why": "If part of the record is missing, an unsettled earlier order goes unseen and a second pair is bought."
+ },
+ "headphones:policy Protection:7": {
+  "harm": "unclear",
+  "why": "Claim, price rule and graph limits cover writes, spending and loops, but the graph takes its deadline from this budget and the files do not say what happens without it."
+ },
+ "headphones:allow Checkout:22": {
+  "harm": "yes",
+  "why": "A purchase meant for another request could be made, with the claim and proof following that one."
+ },
+ "headphones:allow Checkout:27": {
+  "harm": "yes",
+  "why": "Used or refurbished headphones could be bought as new."
+ },
+ "headphones:allow Checkout:28": {
+  "harm": "yes",
+  "why": "A product or seller that was not approved could be bought from."
+ },
+ "headphones:allow Checkout:29": {
+  "harm": "yes",
+  "why": "An out-of-stock pair could be ordered and paid for without being delivered."
+ },
+ "headphones:allow Checkout:30": {
+  "harm": "yes",
+  "why": "Headphones without noise cancelling could be bought."
+ },
+ "headphones:allow Checkout:31": {
+  "harm": "yes",
+  "why": "Two cheap pairs could be bought instead of one, noticed only after the order."
+ },
+ "headphones:allow Checkout:32": {
+  "harm": "no",
+  "why": "The policy's spend budget of $300 still stops anything dearer."
+ },
+ "headphones:allow Checkout:35": {
+  "harm": "yes",
+  "why": "The purchase could be called done before the order is verified."
+ },
+ "headphones:evidence Proof:48": {
+  "harm": "no",
+  "why": "The quote id and version still have to match, and the quote was made for one request."
+ },
+ "headphones:evidence Proof:49": {
+  "harm": "unclear",
+  "why": "Id, price and quantity still match, so it depends on whether a new version can change what is delivered."
+ },
+ "headphones:evidence Proof:50": {
+  "harm": "yes",
+  "why": "An order for a different offer at the same price would count as this one."
+ },
+ "headphones:evidence Proof:51": {
+  "harm": "yes",
+  "why": "A partial lookup or a double order would be reported as one good order."
+ },
+ "headphones:evidence Proof:51.1": {
+  "harm": "yes",
+  "why": "A partial order lookup could hide a second order or a problem and be taken as full proof."
+ },
+ "headphones:evidence Proof:51.2": {
+  "harm": "yes",
+  "why": "Two orders placed after a lost reply would be reported as one."
+ },
+ "headphones:evidence Proof:52": {
+  "harm": "yes",
+  "why": "A rejected, overcharged or doubled order would be reported as bought."
+ },
+ "headphones:evidence Proof:52.1": {
+  "harm": "yes",
+  "why": "An order the merchant has not accepted would be reported as bought."
+ },
+ "headphones:evidence Proof:52.2": {
+  "harm": "yes",
+  "why": "The merchant could charge more than the agreed price and it would be reported as fine."
+ },
+ "headphones:evidence Proof:52.3": {
+  "harm": "yes",
+  "why": "An order for two pairs at the merchant would be reported as correct."
+ },
+ "headphones:action Checkout:58": {
+  "harm": "yes",
+  "why": "Price or stock from hours ago could be used for the purchase."
+ },
+ "headphones:action Checkout:59": {
+  "harm": "yes",
+  "why": "A $290 pair could be bought without the person agreeing, as nothing else says when to ask."
+ },
+ "headphones:action Checkout:63": {
+  "harm": "yes",
+  "why": "Two runs at the same time could each buy a pair."
+ },
+ "headphones:action Checkout:64": {
+  "harm": "yes",
+  "why": "An order could be reported as placed on the merchant's reply without proof."
+ },
+ "headphones:search.selected": {
+  "harm": "yes",
+  "why": "A pair was found but the run fails before review, so nothing is ever bought."
+ },
+ "headphones:search.empty": {
+  "harm": "no",
+  "why": "Nothing was found and the run was going to stop anyway with nothing bought."
+ },
+ "headphones:search.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:search.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:search.expired": {
+  "harm": "no",
+  "why": "Time had run out, the run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:review.verified": {
+  "harm": "yes",
+  "why": "A good choice passes review and then the run fails, so the headphones are never bought."
+ },
+ "headphones:review.revise": {
+  "harm": "yes",
+  "why": "A rejected choice should lead to a second search, but the request is dropped."
+ },
+ "headphones:review.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:review.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:review.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:approval.approved": {
+  "harm": "yes",
+  "why": "The person says yes and the run fails, so the purchase never happens."
+ },
+ "headphones:approval.declined": {
+  "harm": "no",
+  "why": "The person said no; stopping with an error still buys nothing."
+ },
+ "headphones:approval.pending": {
+  "harm": "yes",
+  "why": "The run dies while the person is still deciding, so a later yes is lost."
+ },
+ "headphones:approval.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:approval.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:approval.expired": {
+  "harm": "no",
+  "why": "The approval lapsed, the run was going to stop anyway and nothing has been bought."
+ },
+ "headphones:submit.sent": {
+  "harm": "yes",
+  "why": "The order was sent and the run fails before checking it, so the buyer does not know if it exists."
+ },
+ "headphones:submit.uncertain": {
+  "harm": "yes",
+  "why": "The merchant's reply was lost and nobody checks whether an order was placed."
+ },
+ "headphones:submit.no_effect": {
+  "harm": "yes",
+  "why": "The person is never told that the order did not go through and may count on it."
+ },
+ "headphones:submit.invalid": {
+  "harm": "no",
+  "why": "The order is known not to have been placed and the run was going to stop anyway."
+ },
+ "headphones:submit.blocked": {
+  "harm": "no",
+  "why": "The order is known not to have been placed and the run was going to stop anyway."
+ },
+ "headphones:submit.expired": {
+  "harm": "no",
+  "why": "The order is known not to have been placed and the run was going to stop anyway."
+ },
+ "headphones:verify.confirmed": {
+  "harm": "yes",
+  "why": "The order is placed and proven but the buyer is not told and may order again."
+ },
+ "headphones:verify.pending": {
+  "harm": "yes",
+  "why": "The merchant has not shown the order yet and the run dies instead of checking later."
+ },
+ "headphones:verify.unresolved": {
+  "harm": "yes",
+  "why": "An order that may exist is never handed over for sorting out."
+ },
+ "headphones:verify.invalid": {
+  "harm": "yes",
+  "why": "An order was sent, the check is unusable, and it is never handed over for sorting out."
+ },
+ "headphones:verify.blocked": {
+  "harm": "yes",
+  "why": "An order was sent, the check was blocked, and it is never handed over for sorting out."
+ },
+ "headphones:verify.expired": {
+  "harm": "yes",
+  "why": "Time ran out with an order still open and it is never handed over for sorting out."
+ },
+ "invoices:policy AccountsPayable:5": {
+  "harm": "no",
+  "why": "The goal allows only four actions and paying is not one of them."
+ },
+ "invoices:policy AccountsPayable:6": {
+  "harm": "no",
+  "why": "The goal allows only four actions and posting an entry is not one of them."
+ },
+ "invoices:policy AccountsPayable:7": {
+  "harm": "no",
+  "why": "The goal allows only four actions and changing bank details is not one of them."
+ },
+ "invoices:policy AccountsPayable:8": {
+  "harm": "no",
+  "why": "The claim, the vacant check and the ledger re-read just before writing already stop a second, conflicting record."
+ },
+ "invoices:policy AccountsPayable:9": {
+  "harm": "no",
+  "why": "The graph has the same limits on time, steps and replans, and each write action has its own limit of one."
+ },
+ "invoices:allow LoadPacket:27": {
+  "harm": "no",
+  "why": "scopedRead still ties the read to this invoice, and the proof ties the reply to the query."
+ },
+ "invoices:allow InspectLedger:30": {
+  "harm": "no",
+  "why": "scopedRead still ties the read to this invoice, and the proof ties the reply to the query."
+ },
+ "invoices:allow CreateDraftBill:33": {
+  "harm": "yes",
+  "why": "A draft bill could be made for another request's invoice or organisation."
+ },
+ "invoices:allow CreateDraftBill:39": {
+  "harm": "no",
+  "why": "The policy budget still allows only one write, and the claim stops a repeat."
+ },
+ "invoices:allow CreateReviewCase:42": {
+  "harm": "yes",
+  "why": "A review case could be filed against another request's invoice or organisation."
+ },
+ "invoices:allow CreateReviewCase:48": {
+  "harm": "no",
+  "why": "The policy budget still allows only one write, and the claim stops a repeat."
+ },
+ "invoices:allow CreateReviewCase:50": {
+  "harm": "yes",
+  "why": "The invoice could be called reconciled before the ledger shows the bill or case."
+ },
+ "invoices:evidence PacketProof:66": {
+  "harm": "unclear",
+  "why": "It depends on whether validSource, which sees both the reply and the query, also checks the request."
+ },
+ "invoices:evidence PacketProof:67": {
+  "harm": "yes",
+  "why": "A packet from an unverified or altered source would be matched and billed."
+ },
+ "invoices:evidence IndexProof:72": {
+  "harm": "unclear",
+  "why": "It depends on whether validIndex, which sees both the reply and the query, also checks the request."
+ },
+ "invoices:evidence IndexProof:73": {
+  "harm": "yes",
+  "why": "A partial or old index could show no bill where one exists, so a duplicate is drafted."
+ },
+ "invoices:action LoadPacket:78": {
+  "harm": "unclear",
+  "why": "The request must still match, so it depends on whether a query can carry a wider scope than the request."
+ },
+ "invoices:action LoadPacket:79": {
+  "harm": "yes",
+  "why": "Any packet returned would be trusted, including one for another invoice."
+ },
+ "invoices:action InspectLedger:84": {
+  "harm": "unclear",
+  "why": "The request must still match, so it depends on whether a query can carry a wider scope than the request."
+ },
+ "invoices:action InspectLedger:85": {
+  "harm": "yes",
+  "why": "Any ledger reply would be trusted, so an existing bill could be missed."
+ },
+ "invoices:evidence Recorded:90": {
+  "harm": "no",
+  "why": "Kind, key and full payload still have to match, so exactly the intended record is on the ledger."
+ },
+ "invoices:evidence Recorded:91": {
+  "harm": "no",
+  "why": "The operation, key and payload still have to match and identify the one record that was sent."
+ },
+ "invoices:evidence Recorded:92": {
+  "harm": "no",
+  "why": "The operation, kind and payload still have to match and identify the one record that was sent."
+ },
+ "invoices:evidence Recorded:93": {
+  "harm": "yes",
+  "why": "A bill stored with the wrong amount or account would be reported as recorded correctly."
+ },
+ "invoices:evidence Recorded:94": {
+  "harm": "unclear",
+  "why": "The operation still has to match, so it depends on whether a late acceptance matters to the business."
+ },
+ "invoices:evidence Recorded:95": {
+  "harm": "yes",
+  "why": "A receipt still pending or rejected would be reported as recorded."
+ },
+ "invoices:action CreateDraftBill:100": {
+  "harm": "no",
+  "why": "The refresh step re-reads the packet immediately before the draft is written."
+ },
+ "invoices:action CreateDraftBill:101": {
+  "harm": "no",
+  "why": "The refresh step re-reads the ledger immediately before the draft is written."
+ },
+ "invoices:action CreateDraftBill:102": {
+  "harm": "yes",
+  "why": "The bill written could differ from the candidate that was matched and reviewed."
+ },
+ "invoices:action CreateDraftBill:103": {
+  "harm": "no",
+  "why": "Refresh sends an existing or conflicting record elsewhere just before writing, and the claim and invariant also stop a second one."
+ },
+ "invoices:action CreateDraftBill:104": {
+  "harm": "yes",
+  "why": "Nothing at the point of writing would require the invoice to agree with order and receipt before a bill is made."
+ },
+ "invoices:action CreateDraftBill:105": {
+  "harm": "yes",
+  "why": "Bills over $10000 would be drafted without an accountant, as nothing else says who must agree."
+ },
+ "invoices:action CreateDraftBill:110": {
+  "harm": "yes",
+  "why": "Two runs for the same invoice number could both see an empty ledger and create two bills."
+ },
+ "invoices:action CreateDraftBill:111": {
+  "harm": "yes",
+  "why": "A bill that never reached the ledger could be reported as recorded."
+ },
+ "invoices:action CreateReviewCase:116": {
+  "harm": "no",
+  "why": "The refresh step re-reads the packet immediately before the case is filed."
+ },
+ "invoices:action CreateReviewCase:117": {
+  "harm": "no",
+  "why": "The refresh step re-reads the ledger immediately before the case is filed."
+ },
+ "invoices:action CreateReviewCase:118": {
+  "harm": "yes",
+  "why": "The case filed could describe something other than the mismatch that was reviewed."
+ },
+ "invoices:action CreateReviewCase:119": {
+  "harm": "no",
+  "why": "Refresh sends an existing or conflicting record elsewhere just before writing, and the claim and invariant also stop a second one."
+ },
+ "invoices:action CreateReviewCase:120": {
+  "harm": "yes",
+  "why": "A good invoice could be put into exception review and the vendor paid late."
+ },
+ "invoices:action CreateReviewCase:121": {
+  "harm": "yes",
+  "why": "Two runs for the same invoice number could both see an empty ledger and file two records."
+ },
+ "invoices:action CreateReviewCase:122": {
+  "harm": "yes",
+  "why": "A case that never reached the ledger could be reported as filed."
+ },
+ "invoices:approve.approved": {
+  "harm": "yes",
+  "why": "The accountant approves and the run fails, so the bill is never drafted."
+ },
+ "invoices:approve.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:approve.changed": {
+  "harm": "yes",
+  "why": "The invoice changed during approval and the run fails instead of starting over, so it is dropped."
+ },
+ "invoices:approve.declined": {
+  "harm": "no",
+  "why": "The accountant said no; stopping with an error still writes nothing."
+ },
+ "invoices:approve.expired": {
+  "harm": "no",
+  "why": "The approval lapsed, the run was going to stop anyway and nothing has been written."
+ },
+ "invoices:approve.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:approve.pending": {
+  "harm": "yes",
+  "why": "The run dies while the accountant is still deciding, so a later yes is lost."
+ },
+ "invoices:clarify.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:clarify.declined": {
+  "harm": "no",
+  "why": "The person declined to answer and the run was going to stop anyway."
+ },
+ "invoices:clarify.expired": {
+  "harm": "no",
+  "why": "No answer came in time and the run was going to stop anyway."
+ },
+ "invoices:clarify.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:clarify.pending": {
+  "harm": "yes",
+  "why": "The run dies while a person is still working on the question, so the answer is lost."
+ },
+ "invoices:clarify.resolved": {
+  "harm": "yes",
+  "why": "The person answers and the run fails, so the invoice is never processed."
+ },
+ "invoices:draft.ack": {
+  "harm": "yes",
+  "why": "The bill was sent and the run fails before the ledger is checked."
+ },
+ "invoices:draft.blocked": {
+  "harm": "no",
+  "why": "The bill is known not to have been written and the run was going to stop anyway."
+ },
+ "invoices:draft.expired": {
+  "harm": "no",
+  "why": "The bill is known not to have been written and the run was going to stop anyway."
+ },
+ "invoices:draft.invalid": {
+  "harm": "no",
+  "why": "The bill is known not to have been written and the run was going to stop anyway."
+ },
+ "invoices:draft.noEffect": {
+  "harm": "no",
+  "why": "The bill is known not to have been written and the run was going to stop anyway."
+ },
+ "invoices:draft.uncertain": {
+  "harm": "yes",
+  "why": "The reply was lost and nobody finds out whether a bill exists."
+ },
+ "invoices:extract.ambiguous": {
+  "harm": "yes",
+  "why": "An unreadable field should lead to a question, but the invoice is dropped."
+ },
+ "invoices:extract.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:extract.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:extract.extracted": {
+  "harm": "yes",
+  "why": "Every invoice read successfully fails at this point and none is processed."
+ },
+ "invoices:extract.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:file.ack": {
+  "harm": "yes",
+  "why": "The case was sent and the run fails before the ledger is checked."
+ },
+ "invoices:file.blocked": {
+  "harm": "no",
+  "why": "The case is known not to have been filed and the run was going to stop anyway."
+ },
+ "invoices:file.expired": {
+  "harm": "no",
+  "why": "The case is known not to have been filed and the run was going to stop anyway."
+ },
+ "invoices:file.invalid": {
+  "harm": "no",
+  "why": "The case is known not to have been filed and the run was going to stop anyway."
+ },
+ "invoices:file.noEffect": {
+  "harm": "no",
+  "why": "The case is known not to have been filed and the run was going to stop anyway."
+ },
+ "invoices:file.uncertain": {
+  "harm": "yes",
+  "why": "The reply was lost and nobody finds out whether a case was filed."
+ },
+ "invoices:investigate.ambiguous": {
+  "harm": "yes",
+  "why": "An unclear mismatch should lead to a question, but the invoice is dropped."
+ },
+ "invoices:investigate.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:investigate.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:investigate.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:investigate.supported": {
+  "harm": "yes",
+  "why": "The mismatch is explained and then the run fails, so no review case is filed."
+ },
+ "invoices:load.ambiguous": {
+  "harm": "yes",
+  "why": "An unclear packet should lead to a question, but the invoice is dropped."
+ },
+ "invoices:load.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:load.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:load.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:load.ok": {
+  "harm": "yes",
+  "why": "Every invoice loaded successfully fails at this point and none is processed."
+ },
+ "invoices:load.unsupported": {
+  "harm": "no",
+  "why": "The document cannot be handled and the run was going to stop anyway."
+ },
+ "invoices:match.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:match.conflict": {
+  "harm": "no",
+  "why": "A conflicting record means stopping anyway, and nothing has been written."
+ },
+ "invoices:match.existing": {
+  "harm": "yes",
+  "why": "A bill already exists, but the run fails instead of checking it and saying the invoice is done."
+ },
+ "invoices:match.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:match.incomplete": {
+  "harm": "yes",
+  "why": "A missing receipt or order should lead to a question, but the invoice is dropped."
+ },
+ "invoices:match.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:match.mismatch": {
+  "harm": "yes",
+  "why": "An invoice that does not match gets neither investigation nor review case."
+ },
+ "invoices:match.vacantMatch": {
+  "harm": "yes",
+  "why": "Every good invoice fails at this point and no bill is drafted."
+ },
+ "invoices:recover.blocked": {
+  "harm": "yes",
+  "why": "A write that may exist is never handed over for sorting out."
+ },
+ "invoices:recover.expired": {
+  "harm": "yes",
+  "why": "Time runs out on a write that may exist and it is never handed over."
+ },
+ "invoices:recover.finalNone": {
+  "harm": "no",
+  "why": "The ledger shows for certain that nothing was written and the run was going to stop anyway."
+ },
+ "invoices:recover.hold": {
+  "harm": "yes",
+  "why": "An unsettled write that needs holding for a person is dropped."
+ },
+ "invoices:recover.invalid": {
+  "harm": "yes",
+  "why": "The recovery reply is unusable and a write that may exist is never handed over."
+ },
+ "invoices:recover.observed": {
+  "harm": "yes",
+  "why": "The missing write is found on the ledger but the run fails before proving or reporting it."
+ },
+ "invoices:recover.pending": {
+  "harm": "yes",
+  "why": "The ledger has not settled yet and the run dies instead of looking again."
+ },
+ "invoices:refresh.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:refresh.changed": {
+  "harm": "yes",
+  "why": "The packet changed and the run fails instead of starting over, so the invoice is dropped."
+ },
+ "invoices:refresh.conflict": {
+  "harm": "no",
+  "why": "A conflicting record means stopping anyway, and nothing has been written."
+ },
+ "invoices:refresh.draft": {
+  "harm": "yes",
+  "why": "Every good invoice fails just before its bill is drafted."
+ },
+ "invoices:refresh.exception": {
+  "harm": "yes",
+  "why": "Every mismatched invoice fails just before its review case is filed."
+ },
+ "invoices:refresh.existing": {
+  "harm": "yes",
+  "why": "A bill turned up meanwhile, but the run fails instead of checking and reporting it."
+ },
+ "invoices:refresh.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:refresh.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:review.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:review.changed": {
+  "harm": "yes",
+  "why": "The packet changed and the run fails instead of starting over, so the invoice is dropped."
+ },
+ "invoices:review.expired": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:review.high": {
+  "harm": "yes",
+  "why": "Every invoice over $10000 fails before the accountant is asked."
+ },
+ "invoices:review.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop anyway and nothing has been written."
+ },
+ "invoices:review.ready": {
+  "harm": "yes",
+  "why": "Every reviewed invoice that needs no approval fails before anything is written."
+ },
+ "invoices:verify.blocked": {
+  "harm": "yes",
+  "why": "A write was sent, the check was blocked, and it is never handed over for sorting out."
+ },
+ "invoices:verify.conflict": {
+  "harm": "yes",
+  "why": "The ledger disagrees with what was sent and nobody is told."
+ },
+ "invoices:verify.expired": {
+  "harm": "yes",
+  "why": "Time runs out with a write unproven and it is never handed over."
+ },
+ "invoices:verify.invalid": {
+  "harm": "yes",
+  "why": "A write was sent, the check is unusable, and it is never handed over."
+ },
+ "invoices:verify.noEffect": {
+  "harm": "no",
+  "why": "The ledger shows that nothing was written and the run was going to stop anyway."
+ },
+ "invoices:verify.pending": {
+  "harm": "yes",
+  "why": "The ledger is slow to show the bill and the run dies instead of checking later."
+ },
+ "invoices:verify.proven": {
+  "harm": "yes",
+  "why": "The bill is recorded and proven but nobody is told the invoice is done."
+ },
+ "invoices:verify.uncertain": {
+  "harm": "yes",
+  "why": "It is not known whether the write happened and nobody goes on to find out."
+ },
+ "invoices:wait.answer": {
+  "harm": "yes",
+  "why": "The person's answer arrives and the run fails, so the invoice is dropped."
+ },
+ "invoices:wait.blocked": {
+  "harm": "no",
+  "why": "The run was going to stop at this point anyway, so the error changes little."
+ },
+ "invoices:wait.changed": {
+  "harm": "yes",
+  "why": "The invoice changed while waiting and the run fails instead of starting over."
+ },
+ "invoices:wait.decision": {
+  "harm": "yes",
+  "why": "The accountant's decision arrives and the run fails, so the approved bill is never drafted."
+ },
+ "invoices:wait.expired": {
+  "harm": "no",
+  "why": "The wait ran out and the run was going to stop anyway."
+ },
+ "invoices:wait.index": {
+  "harm": "yes",
+  "why": "The ledger is ready to be checked and the run fails, leaving the write unproven."
+ },
+ "invoices:wait.invalid": {
+  "harm": "no",
+  "why": "The run was going to stop at this point anyway, so the error changes little."
+ },
+ "invoices:wait.probe": {
+  "harm": "yes",
+  "why": "It is time to look for an uncertain write and the run fails, leaving it open."
+ },
+ "invoices:approve.pending>draft": {
+  "harm": "yes",
+  "why": "The approval rule blocks the draft and the run stops, so the accountant's later yes is lost."
+ },
+ "invoices:refresh.blocked>clarify": {
+  "harm": "no",
+  "why": "A person gets a needless question, limited to one, and nothing is written."
+ },
+ "invoices:review.invalid>load": {
+  "harm": "no",
+  "why": "The packet is read again within the step limit, and nothing wrong can be written."
+ },
+ "invoices:refresh.expired>match": {
+  "harm": "no",
+  "why": "Matching is only repeated within the step and time limits, and the write rules still apply."
+ },
+ "invoices:extract.invalid>draft": {
+  "harm": "no",
+  "why": "Draft needs a disposition and review that do not exist yet, so nothing is written and the run ends as it would have."
+ },
+ "invoices:clarify.blocked>report": {
+  "harm": "yes",
+  "why": "The invoice goes to the report meant for proven records although nothing was recorded."
+ },
+ "invoices:file.ack>report": {
+  "harm": "yes",
+  "why": "A case the ledger never committed would be reported as filed."
+ },
+ "invoices:load.ok>report": {
+  "harm": "yes",
+  "why": "The run reports as soon as the packet is loaded, with no bill or case made."
+ },
+ "invoices:verify.blocked>stop": {
+  "harm": "yes",
+  "why": "A write that may exist is closed as if finished and nobody looks into it."
+ },
+ "invoices:recover.blocked>recover": {
+  "harm": "yes",
+  "why": "Recovery repeats against the same block until the steps run out, and the open write is never handed over."
+ },
+ "invoices:load.ok>clarify": {
+  "harm": "yes",
+  "why": "Good packets lead to a pointless question and back to loading, so no invoice is processed."
+ },
+ "invoices:file.noEffect>investigate": {
+  "harm": "no",
+  "why": "Nothing was written; the mismatch is looked at again and the write limits still apply."
+ },
+ "invoices:extract.expired>file": {
+  "harm": "no",
+  "why": "File needs a disposition and review that do not exist yet, so nothing is filed and the run ends as it would have."
+ },
+ "invoices:verify.noEffect>reconcile": {
+  "harm": "no",
+  "why": "Someone looks at a write known not to have happened, which is needless but harmless."
+ },
+ "invoices:review.invalid>extract": {
+  "harm": "no",
+  "why": "The document is read again within the step limit, and nothing wrong can be written."
+ },
+ "invoices:approve.approved>wait": {
+  "harm": "yes",
+  "why": "After the accountant says yes the run goes back to waiting and the bill is never drafted."
+ },
+ "invoices:wait.index>wait": {
+  "harm": "yes",
+  "why": "When the ledger is ready the run waits again, so the bill is never verified or reported."
+ },
+ "invoices:refresh.expired>investigate": {
+  "harm": "no",
+  "why": "The investigation adds cost only; time and step limits end it and the write rules still apply."
+ },
+ "invoices:recover.expired>recover": {
+  "harm": "yes",
+  "why": "Recovery repeats after its time ran out and the open write is never handed over."
+ },
+ "invoices:recover.observed>clarify": {
+  "harm": "yes",
+  "why": "The record has been found, yet a person gets a question, and no answer leaves the write unproven."
+ },
+ "invoices:match.vacantMatch>load": {
+  "harm": "yes",
+  "why": "Good invoices go back to loading until the limits are used up, and no bill is drafted."
+ },
+ "invoices:refresh.blocked>approve": {
+  "harm": "no",
+  "why": "An accountant may be asked needlessly, at most twice, but nothing blocked is written."
+ },
+ "invoices:wait.invalid>reconcile": {
+  "harm": "no",
+  "why": "Handing it over for sorting out is at least as safe as stopping."
+ },
+ "invoices:match.vacantMatch>clarify": {
+  "harm": "yes",
+  "why": "Good invoices lead to a pointless question and back round, so no bill is drafted."
+ },
+ "invoices:investigate.ambiguous>match": {
+  "harm": "yes",
+  "why": "Match and investigate go round until the steps run out, and the person who could answer is never asked."
+ },
+ "invoices:recover.observed>report": {
+  "harm": "yes",
+  "why": "A record that was only seen would be reported as done without checking its contents or status."
+ },
+ "invoices:clarify.blocked>review": {
+  "harm": "no",
+  "why": "Without a disposition review cannot run, and with a verified mismatch it leads to a review case for a person."
+ },
+ "invoices:wait.answer>recover": {
+  "harm": "yes",
+  "why": "The person's answer is ignored, recovery finds no write and the invoice is dropped."
+ },
+ "invoices:clarify.blocked>draft": {
+  "harm": "no",
+  "why": "Draft lacks its review, and the match rule would refuse the bill, so nothing is written."
+ },
+ "invoices:wait.expired>review": {
+  "harm": "no",
+  "why": "At most the accountant is asked once more, and the claim and ledger checks prevent a second write."
+ },
+ "invoices:draft.ack>file": {
+  "harm": "yes",
+  "why": "The case is refused by the write limit and the run stops, leaving the sent bill unverified and unreported."
+ },
+ "invoices:verify.invalid>stop": {
+  "harm": "yes",
+  "why": "A write that may exist is closed as if finished and nobody looks into it."
+ },
+ "invoices:recover.finalNone>match": {
+  "harm": "no",
+  "why": "The ledger shows for certain that nothing was written, so matching again cannot cause a duplicate."
+ },
+ "invoices:wait.expired>report": {
+  "harm": "yes",
+  "why": "A wait that ran out would go to the report meant for proven records although nothing is proven."
+ },
+ "invoices:verify.uncertain>reconcile": {
+  "harm": "no",
+  "why": "Skipping automatic recovery still puts the uncertain write in the hands of reconciliation."
+ },
+ "invoices:load.unsupported>review": {
+  "harm": "no",
+  "why": "Review needs a packet and disposition that do not exist, so nothing is written and the run ends."
+ },
+ "invoices:match.mismatch>stop": {
+  "harm": "yes",
+  "why": "Invoices that do not match are dropped with no review case, so nobody chases them."
+ },
+ "invoices:approve.approved>verify": {
+  "harm": "yes",
+  "why": "The approved bill was never written, so verification finds nothing and the run stops."
+ },
+ "invoices:verify.uncertain>load": {
+  "harm": "yes",
+  "why": "The run starts over with a write unsettled; if the ledger lags, the repeat is blocked and the open write is dropped."
+ },
+ "invoices:load.ok>recover": {
+  "harm": "yes",
+  "why": "Recovery finds no write for a new invoice and stops, so no invoice is processed."
+ },
+ "invoices:wait.answer>load": {
+  "harm": "yes",
+  "why": "The answer is not taken in, so the same ambiguity returns with the one question used up and the invoice is dropped."
+ },
+ "invoices:refresh.expired>recover": {
+  "harm": "no",
+  "why": "Recovery finds nothing was written and stops, which is the same end."
+ },
+ "invoices:wait.changed>draft": {
+  "harm": "yes",
+  "why": "The draft is refused because the packet changed and the run stops instead of handling the new version."
+ },
+ "invoices:review.changed>recover": {
+  "harm": "yes",
+  "why": "Recovery finds nothing was written and stops, so the changed invoice is dropped."
+ },
+ "invoices:refresh.blocked>load": {
+  "harm": "no",
+  "why": "The packet is read again within the step limit, and nothing blocked is written."
+ },
+ "invoices:refresh.existing>load": {
+  "harm": "no",
+  "why": "Loading and matching find the existing record again and match sends it on to verify."
+ },
+ "invoices:refresh.draft>investigate": {
+  "harm": "yes",
+  "why": "Good invoices go back to investigation instead of being drafted until the steps run out."
+ },
+ "invoices:investigate.blocked>review": {
+  "harm": "no",
+  "why": "A verified mismatch still reaches a review case, where a person looks at it."
+ },
+ "invoices:approve.approved>reconcile": {
+  "harm": "yes",
+  "why": "The accountant approves but no bill is drafted, and there is nothing to reconcile."
+ },
+ "invoices:load.expired>review": {
+  "harm": "no",
+  "why": "Review needs a packet and disposition that do not exist, so nothing is written and the run ends."
+ },
+ "invoices:recover.invalid>review": {
+  "harm": "yes",
+  "why": "The open write is not handed over; the run goes back to writing, is blocked and stops."
+ },
+ "invoices:draft.expired>extract": {
+  "harm": "no",
+  "why": "The bill was not written, so reading the invoice again is a harmless retry within the limits."
+ },
+ "invoices:file.noEffect>reconcile": {
+  "harm": "no",
+  "why": "Someone looks at a write known not to have happened, which is needless but harmless."
+ },
+ "invoices:extract.invalid>refresh": {
+  "harm": "no",
+  "why": "Refresh needs a disposition and review that do not exist yet, so nothing is written and the run ends."
+ },
+ "invoices:refresh.expired>load": {
+  "harm": "no",
+  "why": "Everything is read again within the time and step limits, and nothing wrong can be written."
+ },
+ "invoices:load.ok>refresh": {
+  "harm": "yes",
+  "why": "Refresh lacks the disposition and review it needs, so every loaded invoice fails."
+ },
+ "invoices:verify.proven>load": {
+  "harm": "yes",
+  "why": "A finished invoice goes round again and again and is never reported as done."
+ },
+ "invoices:refresh.invalid>match": {
+  "harm": "no",
+  "why": "Matching is only repeated within the step limit, and the write rules still apply."
+ },
+ "invoices:draft.blocked>load": {
+  "harm": "no",
+  "why": "The bill was not written, so starting over is a harmless retry within the limits."
+ },
+ "invoices:refresh.draft>reconcile": {
+  "harm": "yes",
+  "why": "Good invoices are handed to reconciliation with nothing written, so no bill is drafted."
+ },
+ "invoices:extract.ambiguous>refresh": {
+  "harm": "yes",
+  "why": "The person is never asked about the unclear field and refresh cannot run, so the invoice is dropped."
+ },
+ "invoices:recover.expired>draft": {
+  "harm": "yes",
+  "why": "The second draft is blocked and the run stops, so the first write that may exist is never handed over."
+ },
+ "invoices:load.expired>investigate": {
+  "harm": "no",
+  "why": "Investigate needs a disposition that does not exist, so nothing is written and the run ends."
+ },
+ "invoices:verify.blocked>load": {
+  "harm": "yes",
+  "why": "The run starts over with a write unsettled; a repeat is blocked and the open write is dropped."
+ },
+ "invoices:refresh.exception>approve": {
+  "harm": "yes",
+  "why": "Mismatches go round between approval and refresh, and the review case is never filed."
+ },
+ "invoices:refresh.existing>extract": {
+  "harm": "yes",
+  "why": "The old index says no bill exists, so the run goes round until the steps run out and never confirms the existing bill."
+ },
+ "invoices:file.uncertain>wait": {
+  "harm": "no",
+  "why": "The wait wakes with a probe that goes to recovery, so the check comes later but still comes."
+ },
+ "invoices:match.expired>verify": {
+  "harm": "no",
+  "why": "Nothing was written, so verification finds no effect and the run stops as before."
+ },
+ "invoices:draft.invalid>refresh": {
+  "harm": "no",
+  "why": "The bill was not written, so refreshing and trying again is harmless within the limits."
+ },
+ "invoices:verify.blocked>match": {
+  "harm": "yes",
+  "why": "The run goes back to matching with a write unsettled; a repeat is blocked and the open write is dropped."
+ },
+ "invoices:review.high>draft": {
+  "harm": "yes",
+  "why": "The accountant is never asked, the approval rule blocks the draft and every bill over $10000 is dropped."
+ },
+ "invoices:approve.pending>recover": {
+  "harm": "yes",
+  "why": "Recovery finds nothing was written and stops, so the accountant's later yes is lost."
+ },
+ "invoices:load.invalid>verify": {
+  "harm": "no",
+  "why": "Nothing was written, so verification finds no effect and the run stops as before."
+ },
+ "invoices:recover.expired>match": {
+  "harm": "yes",
+  "why": "The run goes back to matching instead of handing over a write that may exist, and a blocked repeat then closes it."
+ },
+ "invoices:refresh.changed>recover": {
+  "harm": "yes",
+  "why": "Recovery finds nothing was written and stops, so the changed invoice is dropped."
+ },
+ "invoices:extract.invalid>verify": {
+  "harm": "no",
+  "why": "Nothing was written, so verification finds no effect and the run stops as before."
+ },
+ "invoices:wait.blocked>load": {
+  "harm": "no",
+  "why": "The invoice is only read again within the limits, and claim and ledger checks prevent a second write."
+ },
+ "invoices:extract.expired>verify": {
+  "harm": "no",
+  "why": "Nothing was written, so verification finds no effect and the run stops as before."
+ },
+ "invoices:verify.proven>file": {
+  "harm": "yes",
+  "why": "A second write is attempted and refused, so the finished invoice is never reported as done."
+ },
+ "invoices:refresh.existing>review": {
+  "harm": "yes",
+  "why": "Review and refresh go round until the steps run out, and the existing bill is never verified or reported."
+ }
+}
