@@ -272,16 +272,16 @@ record Cart {
 | Record | A field counts as read if |
 | --- | --- |
 | Request | Any rule, plan or budget uses it, even just to look up a fact |
-| Proposal | The goal or the action checks, prefers or tracks it, or an approval depends on it. The connector's `sums` count too |
+| Proposal | The goal or the action checks, prefers or tracks it, or an approval depends on it. Both sides of the connector's `sums` count too, and so does an `amounts` field that a budget or a plan limits |
 | Fact | A rule uses that field of the row |
 | Receipt | The evidence or the action's own `confirm` uses it |
 
 * Looking up a fact by a proposal's field doesn't check the field.
 * Comparing a proposal with its receipt counts only if `fresh` always holds the proposal to a
-  row that was looked up, and never for the key that finds the row. Otherwise the
-  comparison comes too late to stop the write.
+  row that was looked up, and never for the key that finds the row, even if the whole
+  proposal is compared. Otherwise the comparison comes too late to stop the write.
 * A rule that uses a whole record reads all of it, and so does a host function that
-  depends on the record's issuer.
+  depends on the fact's issuer. Another issuer of the same record is still asked about.
 * `id` and `operation` are never asked about in a proposal, nor `operation` in a receipt.
   The key that finds a fact isn't either, nor any field of a fact that is itself a proposal.
 

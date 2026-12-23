@@ -167,6 +167,25 @@ class Customers(Desk):
         self.assertEqual(self.desk.questions(), [])
         self.assertNotIn("ReturnItem", self.actions())
 
+    def test_nobody_can_answer_what_somebody_else_was_asked(self):
+        self.desk.tell(CUBES + "60")
+        self.desk.tell("return packing cubes")
+        self.desk.tell(TRIP + "2000")
+        sent, asked = self.actions(), self.desk.questions()
+        self.assertEqual(len(asked), 2)
+        self.desk.person = "bob"
+        for q in asked:
+            for word in ("yes", "no", "another"):
+                with self.subTest(id=q["id"], word=word):
+                    with self.assertRaisesRegex(ValueError, "somebody else"):
+                        self.desk.answer(q["id"], word, q["terms"])
+        self.assertEqual((self.actions(), self.desk.questions()), (sent, asked))
+        self.desk.person = "ana"
+        for q in asked:
+            self.desk.answer(q["id"], "yes", q["terms"])
+        self.assertIn("ReturnItem", self.actions())
+        self.assertIn("BookStay", self.actions())
+
     def test_a_fee_the_customer_did_not_accept_stops_a_cancellation(self):
         self.desk.tell(TRIP + "900")
         self.reply()

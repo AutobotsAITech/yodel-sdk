@@ -11,6 +11,14 @@ from yodel.policy import sources
 
 REFUND = y.ROOT / "benchmarks/safety_mutations/yodel_arm/policy"
 PURCHASE = y.ROOT / "examples/purchase"
+SHOPPING = y.ROOT / "examples/concierge/shopping"
+AFTERCARE = y.ROOT / "examples/concierge/aftercare"
+TRIP = y.ROOT / "examples/concierge/trip"
+INQUIRY = y.ROOT / "fixtures/inquiry"
+OWNER = 'require sameOwner: r.owner == t.owner because "Somebody else bought it."\n'
+AFFORDABLE = """require affordable: c.total <= Wallet(t.buyer).remaining
+            because "There isn't enough left in the household budget."
+"""
 APPROVAL = """    approval Buyer when p.total > $100 {
         bind all
         expires 30m uses 1
@@ -47,6 +55,21 @@ class Fields(unittest.TestCase):
         self.assertIn(f"No rule reads {names} of {record}.", found["UNREAD", rule])
 
     def test_a_forgotten_rule_leaves_a_field_that_nothing_reads(self):
+        # What was left out, where the question comes up and what it is about.
+        charged = ("o.accepted and o.charged == c.total", "o.accepted")
+        for root, edit, where, names, record in [
+            (AFTERCARE, (OWNER, "\n"), "UndoPurchase", "owner", "Request"),
+            (AFTERCARE, (OWNER, "\n"), "ReturnItem", "owner", "Reversal"),
+            (SHOPPING, (AFFORDABLE, "\n"), "Wallet", "remaining", "Money"),
+            (SHOPPING, charged, "PlaceOrder", "charged", "Order"),
+            (PURCHASE, ("require p.quantity == 1\n", "\n"), "PlaceOrder", "quantity", "Offer"),
+        ]:  # fmt: skip
+            with self.subTest(where=where, names=names, record=record):
+                self.asks(warned(root, edit), where, names, record)
+        for root in (AFTERCARE, SHOPPING, PURCHASE):
+            self.assertEqual(warned(root), {})
+
+    def test_a_forgotten_refund_rule_leaves_a_field_that_nothing_reads(self):
         # What each rule was, where the question comes up and what it is about.
         for rule, where, names, record in [
             ("require line.owner == t.customer", "RefundLine", "customer", "Request"),
@@ -90,6 +113,82 @@ class Fields(unittest.TestCase):
         found = warned(PURCHASE, (rule, ""), (quoted, ""))
         self.asks(found, "PlaceOrder", "item", "Offer")
 
+    def test_comparing_a_whole_proposal_leaves_out_its_key(self):
+        def add(exports):
+            exports["records"]["Order"]["offer"] = "Offer"
+
+        proof = "    require e.intent == p.intent and e.item == p.item\n"
+        whole = (proof, proof.replace("\n", " and e.offer == p\n"))
+        self.assertEqual(warned(PURCHASE, whole, change=add), {})
+        item = ("        require p.item == t.item\n", "")
+        self.assertNotIn(
+            ("UNREAD", "PlaceOrder"), warned(PURCHASE, whole, item, change=add)
+        )
+        key = ("        require p.intent == t.subject\n", "")
+        self.asks(
+            warned(PURCHASE, whole, key, change=add), "PlaceOrder", "intent", "Offer"
+        )
+
+    def test_a_budget_reads_the_amount_it_limits(self):
+        def add(exports):
+            exports["records"]["Offer"]["charge"] = "USD"
+            exports["connectors"]["Shop"]["amounts"]["spend"] = "charge"
+
+        self.assertEqual(warned(PURCHASE, change=add), {})
+        free = ("writes: 1 spend: $300", "writes: 1")
+        found = warned(PURCHASE, free, change=add)
+        self.asks(found, "PlaceOrder", "charge", "Offer")
+        prefer = "        prefer p.delivery <= 3d\n"
+        own = (prefer, prefer + "        budget { spend: $300 }\n")
+        self.assertEqual(warned(PURCHASE, free, own, change=add), {})
+
+    def test_a_plan_reads_the_amounts_it_limits(self):
+        def add(exports):
+            exports["records"]["Fare"]["charge"] = "USD"
+            exports["records"]["Reversal"]["loss"] = "USD"
+            for connector in exports["connectors"].values():
+                for meter, field in connector.get("amounts", {}).items():
+                    if field == "total" and "flight" in connector["permittedFields"]:
+                        connector["amounts"][meter] = "charge"
+                    if field == "fee":
+                        connector["amounts"][meter] = "loss"
+
+        # Leave only the plan's own limits.
+        budget = "        budget { spend: MostSpent }\n"
+        given = [(budget, ""), ("const MostSpent = $3000\n", "")]
+        self.assertEqual(warned(TRIP, *given, change=add), {})
+        plan = ("    budget { spend: t.limit }\n", "")
+        undo = ("    undo within t.undoLimit\n", "")
+        found = warned(TRIP, *given, plan, change=add)
+        self.asks(found, "BookFlight", "charge", "Fare")
+        found = warned(TRIP, *given, undo, change=add)
+        self.asks(found, "CancelFlight", "loss", "Reversal")
+
+    def test_a_connector_sum_checks_its_total_and_its_parts(self):
+        def add(exports):
+            exports["records"]["Offer"] |= dict(base="USD", fee="USD", sum="USD")
+
+        def check(exports):
+            add(exports)
+            exports["connectors"]["Shop"]["sums"] = dict(sum=["base", "fee"])
+
+        self.asks(warned(PURCHASE, change=add), "PlaceOrder", "base, fee, sum", "Offer")
+        self.assertEqual(warned(PURCHASE, change=check), {})
+
+    def test_a_host_function_reads_only_the_issuers_it_depends_on(self):
+        def add(exports):
+            exports["issuers"]["OtherCatalog"] = "OfferSnapshot"
+
+        fresh = "    require fresh(CurrentOffer(p.listing), offerMaxAge)\n"
+        found = warned(
+            INQUIRY,
+            (fresh, fresh + "    require fresh(Other(p.listing), 1h)\n"),
+            extra="\nfact Other for listing: ListingRef returns OfferSnapshot from OtherCatalog\n",
+            change=add,
+        )
+        asked = [rule.split(".")[-1] for code, rule in found if code == "UNREAD"]
+        self.assertEqual(asked, ["Other"])
+
     def test_a_quote_counts_wherever_it_always_holds(self):
         item = ("        require p.item == t.item\n", "")
         old = "    require fresh(Current(p.intent), 15m)\n"
@@ -127,13 +226,11 @@ class Fields(unittest.TestCase):
         self.assertEqual(warned(PURCHASE, (proof, less), both), {})
 
     def test_a_whole_row_reads_every_field(self):
-        line = ("Order(p.line)\n", "Order(p.line)\n        require {}\n")
-        owner = ("        require line.owner == t.customer\n", "")
-        for rule, asked in [("line == Order(t.line)", False), ("known(line)", True)]:
+        row = "Wallet(t.buyer)"
+        for rule, asked in [(f"{row} == {row}", False), (f"known({row})", True)]:
             with self.subTest(rule=rule):
-                edit = (line[0], line[1].format(rule))
-                found = warned(REFUND, owner, edit)
-                self.assertEqual(("UNREAD", "Order") in found, asked)
+                found = warned(SHOPPING, (AFFORDABLE, f"require {rule}\n"))
+                self.assertEqual(("UNREAD", "Wallet") in found, asked)
 
     def test_a_reason_answers_and_stays_outside_the_program(self):
         def add(exports):

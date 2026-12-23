@@ -237,6 +237,26 @@ fn conjuncts(e: &V) -> Vec<&V> {
 fn confirms(d: &V) -> Vec<&V> {
     arr(&d["confirm"]).iter().map(|r| &r[1]).collect()
 }
+/// The meters that some budget limits for an action, in the goal or in a plan.
+fn meters<'a>(id: &str, allow: &'a V, goal: &'a V, decls: &'a V) -> BTreeSet<&'a str> {
+    let applied = arr(&goal["apply"]).iter().map(|p| &decls[s(p)]);
+    let plans = obj(decls).values().filter(|d| d["kind"] == "plan");
+    let steps = plans.flat_map(|p| arr(&p["steps"]).iter().map(move |step| (p, step)));
+    let mut owners: Vec<_> = applied.chain([goal, allow]).collect();
+    let mut found = BTreeSet::new();
+    for (plan, step) in steps {
+        if step[1] == id {
+            owners.push(plan)
+        }
+        // `undo within` limits what taking this step back may cost.
+        if step[2] == id && !plan["undo"].is_null() {
+            found.insert("liability");
+        }
+    }
+    let limits = owners.into_iter().flat_map(|o| obj(&o["budget"]).keys());
+    found.extend(limits.map(String::as_str));
+    found
+}
 struct Questions<'a> {
     ex: &'a V,
     fields: &'a V,
@@ -346,9 +366,16 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
             .find(|d| d["kind"] == "binding" && d["action"] == id)
             .unwrap_or(&V::Null);
         let manifest = short(s(&decls[s(&binding["connector"])]["manifest"]));
-        for parts in obj(&ex["connectors"][manifest]["sums"]).values() {
+        let manifest = &ex["connectors"][manifest];
+        for (total, parts) in obj(&manifest["sums"]) {
+            read.fields.insert(total.clone());
             read.fields
                 .extend(arr(parts).iter().map(|p| s(p).to_owned()))
+        }
+        for meter in meters(id, allow, goal, decls) {
+            if let Some(field) = manifest["amounts"][meter].as_str() {
+                read.fields.insert(field.to_owned());
+            }
         }
         // A proposal that has to equal a row that was looked up can't make up its
         // fields, apart from the key that says which row.
@@ -381,7 +408,10 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
         }
         // A receipt comes after the write, too late to refuse what was made up.
         if let Some(keys) = keys {
-            read.whole |= compared.whole;
+            if compared.whole {
+                let all = obj(&ex["records"][proposal]).keys().cloned();
+                compared.fields.extend(all)
+            }
             let quoted = compared.fields.into_iter();
             read.fields
                 .extend(quoted.filter(|f| !keys.contains(&f.as_str())))
@@ -434,14 +464,14 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
                 }
                 for x in arr(sources) {
                     let issuer = short(s(x).trim_end_matches(".*"));
-                    passed.insert(s(&ex["issuers"][issuer]));
+                    passed.insert(format!("{prefix}{issuer}"));
                 }
             }
         })
     }
     for (id, d) in obj(decls).iter().filter(|(_, d)| d["kind"] == "fact") {
         let record = s(&d["returns"]);
-        if proposals.contains(record) || passed.contains(record) {
+        if proposals.contains(record) || passed.contains(s(&d["from"])) {
             continue;
         }
         let row = rows.remove(id.as_str()).unwrap_or_default();
