@@ -66,8 +66,8 @@ build:
 lint:
 	cargo fmt --check
 	cargo clippy --locked --offline --all-targets -- -D warnings
-	.venv/bin/ruff format --check python tests tools packages fixtures/inquiry benchmarks/workflows
-	.venv/bin/ruff check python tests tools packages fixtures/inquiry benchmarks/workflows
+	.venv/bin/ruff format --check python tests tools packages evals fixtures/inquiry benchmarks/workflows
+	.venv/bin/ruff check python tests tools packages evals fixtures/inquiry benchmarks/workflows
 	.venv/bin/mypy python
 
 test: build

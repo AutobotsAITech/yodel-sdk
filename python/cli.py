@@ -125,6 +125,39 @@ def judge(args: argparse.Namespace) -> Any:
     return text
 
 
+def measure(args: argparse.Namespace) -> Any:
+    """Run an evaluation suite on its recorded answers. Nothing here calls a model."""
+    from yodel import evals
+
+    root = evals.locate(args.suite)
+    suite = evals.load(root, args.recordings)
+    if args.what == "compare":
+        path = root / "baselines" / (args.baseline + ".json")
+        if Path(args.baseline).name != args.baseline:
+            raise ValueError("PATH_ESCAPE")
+        if not path.is_file():
+            raise ValueError(
+                f"BASELINE_MISSING {args.baseline}. Check out the version to compare "
+                f"with and run yodel eval run --suite {root.name} --save {args.baseline}"
+            )
+        old = yodel.decode(yodel.read(path.parent, path.name))
+        report = evals.compare(suite.data, old, evals.run(suite))
+        text = evals.render_comparison(report)
+    else:
+        report = evals.run(suite)
+        text = evals.render(report)
+    if args.json:
+        text = json.dumps(report, indent=2)
+    if not report["passed"]:
+        print(text)
+        raise SystemExit(1)
+    if args.what == "run" and args.save:
+        if Path(args.save).name != args.save:
+            raise ValueError("PATH_ESCAPE")
+        write(root / "baselines" / (args.save + ".json"), report)
+    return text
+
+
 def execute(args: argparse.Namespace) -> Any:
     cmd = args.command
     from yodel import project
@@ -167,6 +200,8 @@ def execute(args: argparse.Namespace) -> Any:
                 else {k: bundle[k] for k in ["semanticDigest", "lockDigest", "checks"]}
             )
         return result
+    if cmd == "eval":
+        return measure(args)
     if cmd == "diff":
         return compare(args)
     if cmd == "verify":
@@ -346,6 +381,20 @@ def main() -> None:
         choices=["looser", "unclear"],
         help="exit with an error if a rule got looser, or might have",
     )
+    p = sub.add_parser("eval", help="measure an agent on labelled cases")
+    kinds = p.add_subparsers(dest="what", required=True)
+    for what, about in [
+        ("run", "score every case and check the gates"),
+        ("compare", "show what changed since a saved run"),
+    ]:
+        p = kinds.add_parser(what, help=about)
+        p.add_argument("--suite", help="a folder in evals, if there are several")
+        p.add_argument("--recordings", type=Path, help="other recorded answers")
+        p.add_argument("--json", action="store_true")
+        if what == "run":
+            p.add_argument("--save", metavar="NAME", help="keep a passing run")
+        else:
+            p.add_argument("--baseline", metavar="NAME", default="main")
     for cmd in ["inspect", "replay", "step", "reset"]:
         sub.add_parser(cmd).add_argument("--run", required=True)
     args = parser.parse_args()

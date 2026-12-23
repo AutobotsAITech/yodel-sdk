@@ -273,3 +273,16 @@ from .deployment import (  # noqa: E402
     ProposedCall as ProposedCall,
     Abstain as Abstain,
 )
+from .agent import Agent as Agent, ModelProfile as ModelProfile  # noqa: E402
+from .recover import (  # noqa: E402
+    Escalate as Escalate,
+    Fallback as Fallback,
+    Recovery as Recovery,
+    Repair as Repair,
+)
+from .validation import (  # noqa: E402
+    AmountsReconcile as AmountsReconcile,
+    CitationsSupported as CitationsSupported,
+    HostCheck as HostCheck,
+    SchemaValid as SchemaValid,
+)
