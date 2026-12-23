@@ -81,6 +81,7 @@ workflow engine. In v0.1 every option runs against synthetic providers.
 | Make the same checks from another language | The `yodel-core` binary, JSON over stdin | [Call the evaluator](#call-the-evaluator-from-another-language) |
 | Do several things or none, with one approval | `plan` and `yodel.plan` | [Plans](LANGUAGE.md#do-several-things-or-none) |
 | Review and test rule changes like code | `yodel check`, `diff` and `test` | [Gate rule changes](#gate-rule-changes-in-ci) |
+| Run a model with checks, bounded recovery and evaluations | `Agent`, `Recovery`, `brief` and `yodel eval` | [Run an agent](SDK.md#run-an-agent) |
 | Build a workflow with typed agents and handoffs | `Package`, `AgentSpec`, `Harness` and `Graph` | [SDK guide](SDK.md) and [accounting builder](packages/accounting.ap/builder.py) |
 | Keep tool credentials away from the model | The gateway's submit, approve, enforce and dispatch steps | [Tool integration](examples/protect.py) |
 | Survive crashes, lost replies and long waits | The PostgreSQL and Temporal host | [Durable workflows](#run-durable-workflows-on-postgresql-and-temporal) |

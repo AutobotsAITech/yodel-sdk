@@ -46,7 +46,9 @@ REFUSED = dict(
     PAUSED="Work is paused.",
     CONFLICTED="Two sources disagree.",
 )
-FAILED = "invalid blocked expired declined conflict uncertain noEffect unsupported".split()
+FAILED = set(
+    "invalid blocked expired declined conflict uncertain noEffect unsupported".split()
+)
 
 
 @dataclass(frozen=True)

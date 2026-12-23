@@ -212,7 +212,8 @@ class Turns(unittest.TestCase):
             self.assertEqual(len(script.asked), 1)
 
     def test_an_interrupted_process_leaves_an_unknown_outcome(self):
-        script, ledger = Script(KeyboardInterrupt(), finish()), MemoryLedger(9000, 10**7)
+        script = Script(KeyboardInterrupt(), finish())
+        ledger = MemoryLedger(9000, 10**7)
         with self.assertRaises(KeyboardInterrupt):
             turn(script, ledger=ledger)
         self.assertEqual(turn(script, ledger=ledger).status, "escalate")
@@ -248,17 +249,20 @@ class Turns(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ID_REUSE"):
             turn(script, ledger=ledger, context="another brief")
 
+    def funded(self, script, limits):
+        return turn(script, ledger=MemoryLedger(*limits)).status
+
     def test_a_budget_is_checked_before_every_request(self):
         script = Script(finish())
-        self.assertEqual(turn(script, ledger=MemoryLedger(7999, 10**7)).status, "escalate")
-        self.assertEqual(turn(script, ledger=MemoryLedger(9000, 39_599)).status, "escalate")
+        self.assertEqual(self.funded(script, (7999, 10**7)), "escalate")
+        self.assertEqual(self.funded(script, (9000, 39_599)), "escalate")
         self.assertEqual(script.asked, [])
         # The first request settles at 150 tokens, and the repair needs 8,000 more.
         script = Script(None, finish())
-        self.assertEqual(turn(script, ledger=MemoryLedger(8149, 10**7)).status, "escalate")
+        self.assertEqual(self.funded(script, (8149, 10**7)), "escalate")
         self.assertEqual(len(script.asked), 1)
         script = Script(None, finish())
-        self.assertEqual(turn(script, ledger=MemoryLedger(8150, 10**7)).status, "finished")
+        self.assertEqual(self.funded(script, (8150, 10**7)), "finished")
 
     def test_an_overrun_or_another_model_is_charged_and_not_used(self):
         for answer, reason in [
@@ -320,7 +324,8 @@ class Turns(unittest.TestCase):
     def test_clarify_and_abstain_are_answers(self):
         ask = dict(tag="Clarify", code="ambiguous", options=["page1"])
         self.assertEqual(turn(Script(ask)).status, "clarify")
-        self.assertEqual(turn(Script(dict(tag="Abstain", reason="x"))).status, "abstain")
+        no = dict(tag="Abstain", reason="x")
+        self.assertEqual(turn(Script(no)).status, "abstain")
         quiet = agent(recovery=y.Recovery(insufficient_context=recover.Abstain()))
         self.assertEqual(turn(Script(ask), quiet).status, "abstain")
 
@@ -364,7 +369,8 @@ class Turns(unittest.TestCase):
             ],
         )
         self.assertTrue(all(e["provisional"] for e in seen if e["event"] == "text"))
-        self.assertEqual(turn(Script(finish()), watch=lambda e: 1 / 0).status, "finished")
+        broken = turn(Script(finish()), watch=lambda e: 1 / 0)
+        self.assertEqual(broken.status, "finished")
 
 
 class Recordings(unittest.TestCase):
@@ -485,9 +491,11 @@ class Rules(unittest.TestCase):
     def test_an_agent_seals_as_data_and_older_agents_keep_their_digest(self):
         spec = agent().spec(("pages",))
         sealed = y.decode(y.canonical(spec.export()))
-        self.assertEqual(sealed["recovery"]["invalid_output"], dict(do="Repair", max_attempts=1))
+        repair = dict(do="Repair", max_attempts=1)
+        self.assertEqual(sealed["recovery"]["invalid_output"], repair)
         fields = dict(sealed, limits=Limits(**sealed["limits"]))
-        self.assertEqual(turn(Script(finish()), y.AgentSpec(**fields)).status, "finished")
+        loaded = turn(Script(finish()), y.AgentSpec(**fields))
+        self.assertEqual(loaded.status, "finished")
         old = replace(spec, validation=None, recovery=None, questions=None)
         self.assertFalse({"validation", "recovery", "questions"} & old.export().keys())
         with self.assertRaisesRegex(ValueError, "AGENT"):

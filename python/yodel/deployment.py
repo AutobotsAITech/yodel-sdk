@@ -3,21 +3,30 @@
 from typing import Any
 from dataclasses import dataclass
 from . import Data, canonical, decode, digest
+from .models import Binding
 
 
 class Registry:
-    def __init__(self, tenant: str, pins: dict[str, str]):
+    def __init__(
+        self, tenant: str, pins: dict[str, str], *, live_models: bool = False
+    ):
+        """`live_models` lets a pinned model be a real one. Everything that can write
+        stays in the sandbox either way."""
         self.tenant = tenant
+        self.live_models = live_models
         self.pins = dict(pins)
         self._entries: dict[str, tuple[str, Any]] = {}
 
     def _add(self, kind: str, name: str, descriptor: Data, implementation: Any) -> None:
         key = kind + "." + name
+        environments = {"sandbox"}
+        if kind == "model" and self.live_models:
+            environments.add("live")
         if (
             set(descriptor) != {"scope", "version", "identity", "digest", "environment"}
             or descriptor["scope"] != self.tenant
-            or descriptor["environment"] != "sandbox"
             or not all(type(x) is str and x for x in descriptor.values())
+            or descriptor["environment"] not in environments
         ):
             raise ValueError("DEPLOYMENT")
         revision = digest(descriptor)
@@ -44,6 +53,13 @@ class Registry:
 
     def runner(self, name: str, descriptor: Data, implementation: Any) -> None:
         self._add("runner", name, descriptor, implementation)
+
+    def model(self, name: str, descriptor: Data, binding: Binding) -> None:
+        """Say which models a profile means. The pin covers each model, its price and
+        the order to try them in."""
+        if descriptor.get("digest") != binding.digest:
+            raise ValueError("DEPLOYMENT")
+        self._add("model", name, descriptor, binding)
 
     def adapter(self, name: str, descriptor: Data, implementation: Any) -> None:
         self._add("adapter", name, descriptor, implementation)

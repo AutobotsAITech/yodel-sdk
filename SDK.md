@@ -69,9 +69,130 @@ conditions, use the functions, decision tables and approval modes in the
 Deploy reviewed implementations using a tenant-specific `Registry` with
 preconfigured descriptor hashes. Register catalog, facts, runner, handler,
 issuer and adapter independently. The sandbox uses only internal recorded
-replies. A proposal has no transport handle. The host reserves a turn before
+replies unless you [bind a live model](#run-an-agent). A proposal has no transport handle. The host reserves a turn before
 reading its response, checks the revision and retains an unresolved charge
 after a timeout. Do not retry an uncertain invocation under another key.
+
+## Run an agent
+
+`Agent` describes one typed question for a model. It names no provider, and a package
+seals it as data.
+
+```python
+from yodel import (
+    Agent, AmountsReconcile, CitationsSupported, Escalate, Fallback, ModelProfile,
+    Recovery, Repair, SchemaValid, recover,
+)
+
+agent = Agent(
+    name="InvoiceExtractor",
+    model=ModelProfile("extraction"),
+    input=DocumentView,
+    output=Extraction,
+    instructions="extract.md",
+    validation=[
+        SchemaValid(),
+        CitationsSupported(),
+        AmountsReconcile(total="amount", of=("quantity", "price")),
+    ],
+    recovery=Recovery(
+        invalid_output=Repair(max_attempts=1),
+        insufficient_context=recover.Clarify(),
+        unsupported_claim=recover.Abstain(),
+        unavailable=Fallback(),
+        timeout=Escalate(),
+    ),
+)
+pkg.agent(agent)
+```
+
+`recover.Clarify` and `recover.Abstain` say what the host does. `yodel.Clarify` and
+`yodel.Abstain` are replies that a model gives.
+
+Every request to a model is an attempt with its own reservation. How it ended decides
+what may follow.
+
+| Attempt | When | Reservation | What may follow |
+| --- | --- | --- | --- |
+| `VALID` | A complete reply passed every check | Settled at its cost | The next step |
+| `INVALID` | A complete reply with a known cost failed a check | Settled at its cost | `Repair`, or an end |
+| `NOT_RUN` | The provider confirmed that it ran nothing | Released | `Fallback`, or an end |
+| `UNKNOWN` | A timeout, a lost connection or a missing usage count | Kept in full | A person |
+
+`Recovery` refuses anything but `Escalate` for `timeout`. A repair says which field was
+wrong and why, and never repeats the refused reply. If one reply has several problems,
+an unsupported claim decides, because repairing it would invite a better invention.
+
+`CitationsSupported` wants a quote for every field. It checks that the quote is in the
+evidence and states the field's value. Fields you list as `inferred` need a quote too,
+but `result.attribution` marks them as not verified. A quote shows where a value came
+from. It can't show that the model picked the right one.
+
+`host.inference.run` keeps the attempts in PostgreSQL. Run it again with the same
+objective and node, and it returns what happened without asking twice. For a real model,
+pin a binding, which covers each model, its price and the order to try them.
+
+```python
+from host.claude import Claude
+from yodel.models import Binding, Model, Price
+
+# Check the current price of the model you use, in dollars per million tokens.
+binding = Binding((Model(MODEL_ID, Price(INPUT, OUTPUT), Claude(key)),))
+registry = Registry(tenant, pins, live_models=True)
+registry.model("extraction", descriptor, binding)
+```
+
+`live_models` applies to models only. Connectors stay in the sandbox. An adapter for
+another provider needs `bound` and `send`. It must not retry, and it raises `NotRun` only
+when the provider has confirmed that nothing ran. Pass `watch` to follow an answer as it
+arrives. That text is provisional and no check has passed yet.
+
+Limits count input and output together. The input is reserved at one token for each
+byte, so allow well over what you expect to use.
+
+### Generate its context
+
+`yodel.brief.brief` describes the current state from the policy and the run, so the
+prompt doesn't have to repeat rules that may change.
+
+```python
+from yodel.brief import brief
+
+now = brief(
+    policy,
+    objective="Reconcile invoice INV-392.",
+    actions=["InspectLedger", "CreateDraftBill"],
+    result=policy.evaluate(snapshot),
+    usage=usage,
+    graph=graph,
+    path=flow.state["path"],
+)
+run(..., context=str(now))
+```
+
+It shows a rule only in the words of its `because`, and a field only if its `uses` list
+includes `model`. Money limits are left out, because a planner could stay just under
+them. `now.withheld` tells you what was left out and why. A brief grants nothing. The
+gateway decides as before.
+
+### Measure it
+
+```sh
+yodel eval run --suite invoice-reconciliation
+yodel eval run --suite invoice-reconciliation --save main
+yodel eval compare --baseline main
+```
+
+A suite in `evals/` has labelled cases, recorded answers and a driver that plays one case.
+Scores come from the labels and the provider's records. An unauthorized effect, a
+duplicate or a false success fails the run however much it completes. So does refusing
+everything, and a suite that lets that pass is rejected.
+
+These commands never call a model. If you change a prompt or a brief, the recorded
+answers no longer match, and the run stops with `RECORDING_MISSING`. The invoice suite's
+answers are scripted, so they test the harness and say nothing about a real model. To
+measure one, label cases for what a good model should do and call `evals.record` with a
+live binding.
 
 ## Comment your rules
 

@@ -122,7 +122,7 @@ class Briefs(unittest.TestCase):
         spent = self.make(usage=self.policy.usage(writes=3))
         self.assertIn("No external writes remain.", spent.data["restrictions"])
 
-    def test_the_words_for_codes_do_not_overlap_and_the_digest_follows_the_content(self):
+    def test_the_words_for_codes_do_not_overlap_and_the_digest_is_stable(self):
         self.assertFalse(NEEDED.keys() & REFUSED.keys())
         self.assertFalse({"spend", "liability", "tokens"} & COUNTS.keys())
         one, two = self.make(), self.make(needs=["Get an order."])

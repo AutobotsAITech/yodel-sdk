@@ -95,7 +95,8 @@ class Suites(unittest.TestCase):
         worse = self.play(shy)
         report = evals.compare(self.suite.data, self.good, worse)
         self.assertFalse(report["gates"]["drop"])
-        self.assertEqual([c["id"] for c in report["cases"]], ["small-match", "one-unit"])
+        named = [c["id"] for c in report["cases"]]
+        self.assertEqual(named, ["small-match", "one-unit"])
         low, high = report["completion"]["interval95Ppm"]
         self.assertLess(low, report["completion"]["changePpm"])
         self.assertLessEqual(high, 0)

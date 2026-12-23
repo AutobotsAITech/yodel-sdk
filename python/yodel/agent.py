@@ -1,7 +1,6 @@
 """Describe an agent once, without naming a provider or a model."""
 
 from dataclasses import dataclass, is_dataclass
-from . import Data
 from .builder import identifier
 from .recover import Clarify, Recovery
 from .sdk import AgentSpec, Limits

@@ -14,16 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 import yodel as y  # noqa: E402
 from yodel import evals  # noqa: E402
-from yodel.models import (  # noqa: E402
-    Answer,
-    Binding,
-    Model,
-    NotRun,
-    Price,
-    Recorder,
-    Tape,
-    Usage,
-)
+from yodel.models import Answer, Model, NotRun, Price, Usage  # noqa: E402
 
 FIELDS = dict(
     number=r"INVOICE (\S+)",
@@ -89,33 +80,14 @@ def scripted(case):
     )
 
 
-def record(models, source, cases, play):
-    kept = {}
-    for case in cases:
-        tape = Tape()
-        play(
-            case,
-            Binding(
-                tuple(
-                    Model(m.id, m.price, Recorder(m.adapter, tape), m.options)
-                    for m in models(case)
-                )
-            ),
-        )
-        kept[case["id"]] = tape.data
-    described = [m.describe() for m in models(cases[0])]
-    return dict(source=source, models=described, cases=kept)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=HERE / "recordings.json")
     args = parser.parse_args()
-    data = y.decode(y.read(HERE, "suite.json"))
     if not args.out.exists():
         args.out.write_text('{"source":"","models":[],"cases":{}}')
     suite = evals.load(HERE, args.out)
-    made = record(scripted, "scripted", data["cases"], suite.driver.play)
+    made = evals.record(suite, scripted, "scripted")
     args.out.write_bytes(y.canonical(made) + b"\n")
     print(f"Recorded {len(made['cases'])} cases in {args.out}")
 

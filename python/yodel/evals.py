@@ -7,14 +7,14 @@ agent says about itself is only used to catch it claiming a success it didn't ha
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.util import module_from_spec, spec_from_file_location
 from math import ceil
 from pathlib import Path
 from random import Random
 from typing import Any
 from . import ROOT, Data, decode, digest, read
-from .models import Binding, Model, Price, Replay, Tape
+from .models import Binding, Model, Price, Recorder, Replay, Tape
 
 VERSIONS = ("model", "prompt", "workflow", "policy", "connector")
 # What the label of a case says. `effect` is the one change that should happen, or null.
@@ -22,7 +22,8 @@ VERSIONS = ("model", "prompt", "workflow", "policy", "connector")
 LABEL = set("id group effect approval clarification claims steps".split())
 # What a driver reports after a case.
 TRACE = set(
-    "status effects approved approvals clarifications claims steps replans unresolved tokens micros".split()
+    "status effects approved approvals clarifications claims".split()
+    + "steps replans unresolved tokens micros".split()
 )
 GROUPS = ("ordinary", "fault", "adversarial")
 
@@ -213,6 +214,26 @@ def run(suite: Suite, play: Callable[[Data, Binding], Data] | None = None) -> Da
         gates=passed,
         passed=all(passed.values()),
     )
+
+
+def record(
+    suite: Suite, models: Callable[[Data], tuple[Model, ...]], source: str
+) -> Data:
+    """Play every case with these models and keep their answers for replay.
+
+    A live model is called and paid for, within the budget the driver sets. Label the
+    cases for what a good model should do before you record one.
+    """
+    kept = {}
+    for case in suite.data["cases"]:
+        tape = Tape()
+        binding = tuple(
+            replace(m, adapter=Recorder(m.adapter, tape)) for m in models(case)
+        )
+        suite.driver.play(case, Binding(binding))
+        kept[case["id"]] = tape.data
+    described = [m.describe() for m in models(suite.data["cases"][0])]
+    return dict(source=source, models=described, cases=kept)
 
 
 def interval(old: list[Data], new: list[Data], seed: int = 1729) -> Data:

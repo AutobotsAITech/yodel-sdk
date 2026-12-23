@@ -392,7 +392,8 @@ def run(
     """Run a turn of an agent that was declared with `yodel.Agent`.
 
     `prompt` is the reviewed digest of `instructions`. `evidence` maps each handle to
-    its text. `scope` says for whom and under which rules this runs. `actions` maps each action the agent may propose now to its input record.
+    its text, and `actions` each action the agent may propose now to its input record.
+    `scope` identifies for whom and under which rules this runs.
     Calling this again with the same `key` picks up where the last call stopped, and
     never repeats a request.
     """
@@ -451,7 +452,9 @@ def run(
             raise ValueError("MODEL_LIMIT The request leaves no room for an answer")
         claim = Claim(
             name,
-            digest([scope, spec.export(), prompt, request.digest, model.describe()]),
+            digest(
+                [scope, spec.export(), prompt, request.digest, model.describe()]
+            ),
             spec.id,
             model.id,
             prompt,

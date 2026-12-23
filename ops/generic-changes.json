@@ -7,9 +7,13 @@
     null,
     "4a4c844d4b52331eca64d6dfe3a891055d0c64a07a8c238cd05751f444fdaeca"
   ],
+  "migrations/006_attempts.sql": [
+    null,
+    "6189fe8c4b66b7fdab0d8699533c535ff93cd7c81f41aece34751f1d655d8702"
+  ],
   "python/cli.py": [
     "74d32a8fb2496deba9416abb13f3a4db7377940f10273abe9084ba52ebf34af7",
-    "ddb042d2de07fd0177c9862b332fb09ac5ec53be863f80cb881fdf1c1269c6b7"
+    "9d85bd870885bb34050556f24dee255c9909d103be86a16f89a9c08b108b59a8"
   ],
   "python/host/adapter.py": [
     "7e96e5ce88b3f6838309e8c7f8d19e43681d81fdf56c66e2447d8ccc0160f00a",
@@ -18,6 +22,10 @@
   "python/host/catalog.py": [
     "11e77255215976c14fc8fa97ba5bff5558bfe0ebe6e942b92545b0cb414345db",
     "1d41c489f35384b48fb4dc2083fc97835bcad842722a1a45827a10ab13d41f08"
+  ],
+  "python/host/claude.py": [
+    null,
+    "0843896cb67e126de24c55b9fa456c9c8159a89c8dcd14ab69bfc72c328a59fd"
   ],
   "python/host/controller.py": [
     "3661217a8483d45cadd9d375f8296d0d813d8d6c83c7ea803266a0a4a97d0223",
@@ -29,7 +37,7 @@
   ],
   "python/host/inference.py": [
     "b79faed6d961726211f161bc8f87c8c825d453c22b5e169942e2387e036b36b9",
-    "ffbc255ea264f98fa193b3589c09683ae8e04338ed5f482b561cb0cae8e4f678"
+    "843b73abc96e8a2e45bee635e046103401783d0d8e80fa11fd9145519cafb9b5"
   ],
   "python/host/monitor.py": [
     null,
@@ -61,7 +69,15 @@
   ],
   "python/yodel/__init__.py": [
     "4f5c031b5476a06872486d67f6517b5eef38687a59cd21551b571e3fec74c54e",
-    "3a45abbc93bba68004faf015e29ffd2b000ff86ac61567d3e7426e7223cb0df8"
+    "2feecbe5148e49b8bc1fc332d5df9e11ff00a03b91ecba10f99e79f2655fffbd"
+  ],
+  "python/yodel/agent.py": [
+    null,
+    "116c8cfefd303d85b0d0438356eaf6133289b4586a5f2b1f6cb1a78fb9183e6e"
+  ],
+  "python/yodel/brief.py": [
+    null,
+    "b25bb3a6e4f4fce71f6228d24496aa580df349967f878ca254df4cdacf09a3e3"
   ],
   "python/yodel/builder.py": [
     "97ff2941ff97b5b3c4b4fddca29cd1a7f7282dab0261791a27a799627ec32809",
@@ -71,9 +87,17 @@
     null,
     "14ecec45f570ecd78ed0e17bfe718c0041c807863e80150004c89c260f223333"
   ],
+  "python/yodel/deployment.py": [
+    "072461317017fdb7949bbf8d700662789de9e79834f754ea0c62f133e49111cc",
+    "315909d7bba102f4ffd1acbc1f3ad87d1c624b0557011fd64f4cbed865ab8e24"
+  ],
   "python/yodel/describe.py": [
     null,
     "9be14000e411002c76d31fba6bfcb6e5ca2a165f71cc7c1725eea2fbea92da0f"
+  ],
+  "python/yodel/evals.py": [
+    null,
+    "822ab94b0bca65e609f80cd7b2d3eb5af9f4298b131325297542bf5b1165eaa7"
   ],
   "python/yodel/explorer.py": [
     null,
@@ -95,6 +119,10 @@
     null,
     "4870a3679d56d6cca872576b76f030b343c86b4fc84ff721131e4811c8faab91"
   ],
+  "python/yodel/models.py": [
+    null,
+    "aad92d17fa6d1982661196d2fee61ac53b21df8bc7ca5ab19983bb712880d97a"
+  ],
   "python/yodel/plan.py": [
     null,
     "9e8e37ca59459299873d096082cdedad90e685511a5acd105d8a903f01e84e43"
@@ -111,13 +139,17 @@
     "5b33c7a64a8d18ab9483d44f817bbbfc4e422c777b212b986c1374566b8baa8d",
     "e4ec6d45f4bff36d0d10489cfec9a68bb97b0e0f58717758adb13c0778d8bdb1"
   ],
+  "python/yodel/recover.py": [
+    null,
+    "c4b1d5d2f6ea1607064c83e612e58af96946a32b1713990f6d8e54f9b55c6c9f"
+  ],
   "python/yodel/review.py": [
     null,
     "a119efa0f711ea51a7108f51f7bed90ef61ace85e7123f8f4cb8d7f11bf761a1"
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "f3aed66a4bb0d5f1494f9c372b048bd9d8c8110f34321c21e96b06822fdc2be7"
+    "d89b334c2d463b9d0a7ae5235f149b14226f8bbc4c7968e767650b6501a75ac3"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
@@ -126,6 +158,14 @@
   "python/yodel/snapshot.py": [
     "3d678de372dd829957e493ebf8d8e39b7aa80587d2fa77f5c7cebaf2bebdd913",
     "6d916b5fc0941ae22c6313d5a4a2ffe79a0f2884d126a6074bf117043dc71895"
+  ],
+  "python/yodel/turn.py": [
+    null,
+    "57b32f2e96fb15d579493f4d58028d80e089c5a51472c6602f2805b35eb0a3cb"
+  ],
+  "python/yodel/validation.py": [
+    null,
+    "ed48aaafd83724fd9ea1d022fdf846969fac309a65f54e3ff846970d9b27f77f"
   ],
   "python/yodel/world.py": [
     "05421624ecc404d829b9dc3d18db2af9f0468e5a0131fbba0fd32a855421e248",
