@@ -14,6 +14,7 @@ goal UndoPurchase for t: Request {
     allow Lookup
     allow CancelBooking as r {
         require samePurchase: r.purchase == t.purchase because "It's about another purchase."
+        require sameOwner: r.owner == t.owner because "Somebody else bought it."
         require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid
             because "The refund doesn't add up."
         require feeAccepted: r.fee <= t.feeLimit
@@ -22,6 +23,7 @@ goal UndoPurchase for t: Request {
     }
     allow ReturnItem as r {
         require samePurchase: r.purchase == t.purchase because "It's about another purchase."
+        require sameOwner: r.owner == t.owner because "Somebody else bought it."
         require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid
             because "The refund doesn't add up."
         require feeAccepted: r.fee <= t.feeLimit
@@ -66,4 +68,8 @@ evidence Refunded for r: Reversal observes c: Credit {
     issuer Payments
     require c.purchase == r.purchase
     confirm c.posted and c.net == r.refund
+}
+
+record Reversal {
+    description unchecked "Only tells the owner what is being undone"
 }

@@ -25,10 +25,10 @@ world today is March 1, 2027.
 
 | Policy | It can | It asks first when | It never |
 | --- | --- | --- | --- |
-| [trip](trip/module.yodel) | Book flights and a room, and cancel them if part of the trip falls through | Before booking a trip, or if cancelling costs more than you accepted | Passes your limit, or flies you on a passport with under six months left |
+| [trip](trip/module.yodel) | Book flights and a room, and cancel them if part of the trip falls through | Before booking a trip, or if cancelling costs more than you accepted | Passes your limit, or flies you abroad on a passport with under six months left or not checked in a day |
 | [shopping](shopping/module.yodel) | Place an order | It costs over $75 or the shop is new to you | Starts a subscription or adds things you didn't ask for |
 | [calendar](calendar/module.yodel) | Add and move events | Somebody is invited, or an event moves | Double-books you, except for a flight you took |
-| [aftercare](aftercare/module.yodel) | Cancel and return | Always | Accepts a fee above the one you gave |
+| [aftercare](aftercare/module.yodel) | Cancel and return | Always | Accepts a fee above the one you gave, or undoes what somebody else bought |
 
 All four share a household budget. Done means that a receipt matched what you agreed
 to. A return is done when the money arrives, not when the shop says yes.

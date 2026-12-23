@@ -27,9 +27,10 @@ def documentation(bundle: Data) -> str:
                 ("unit", "Unit"),
                 ("source", "Source"),
                 ("trust", "Trust"),
+                ("unchecked", "No rule reads it"),
             ]:
                 if key in f:
-                    notes.append(f"{label}: {f[key]}")
+                    notes.append(f"{label}: {f[key]}".rstrip("."))
             if "freshness" in f:
                 notes.append(f"Freshness: under {int(f['freshness']) / 1000:g} s")
             for key, label in [

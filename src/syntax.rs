@@ -94,7 +94,8 @@ pub const LANGUAGE: &str = "2.0";
 /// Words that start a declaration.
 const DECLARATIONS: &str = "goal plan policy strategy fact claim function const record contract decision connector binding evidence action";
 /// Attributes accepted after a record field.
-const ATTRIBUTES: &str = "description unit source trust freshness uses example counterexample";
+const ATTRIBUTES: &str =
+    "description unit unchecked source trust freshness uses example counterexample";
 /// Upper bound on syntax nodes copied while expanding names in one file.
 pub const EXPANSION: usize = 65536;
 
@@ -132,6 +133,8 @@ struct Parser<'a> {
     spans: V,
     /// What each rule tells a customer it refuses. Published beside the program.
     messages: V,
+    /// Why nobody is asked before an action, for whoever reviews the policy.
+    unasked: V,
     rule: String,
     locals: Vec<Local>,
     /// Inside a function, where only parameters and constants resolve.
@@ -453,6 +456,13 @@ impl<'a> Parser<'a> {
             }
             let i = self.i;
             let k = self.pop()?;
+            if k == "approval" && v["kind"] == "action" && self.take("none") {
+                self.want("because")?;
+                ensure(self.unasked.get(id).is_none(), "DUPLICATE")?;
+                self.unasked[id] = json!(self.text()?);
+                self.span(&format!("{id}.approval.none"), i);
+                continue;
+            }
             let ix = arr(&v[k]).len() + 1;
             let named = match k {
                 "require" | "invariant" | "prefer" | "confirm" => true,
@@ -604,7 +614,7 @@ impl<'a> Parser<'a> {
                     f[k].as_array_mut().unwrap().push(value);
                     continue;
                 }
-                "description" | "unit" => json!(self.text()?),
+                "description" | "unit" | "unchecked" => json!(self.text()?),
                 "source" => json!(self.reference()?),
                 "freshness" => literal(self.pop()?)?,
                 "uses" => {
@@ -802,6 +812,9 @@ impl<'a> Parser<'a> {
         let mut ast = json!({"imports":imports,"decls":decls,"sourceMap":self.spans});
         if !obj(&self.messages).is_empty() {
             ast["messages"] = self.messages.clone();
+        }
+        if !obj(&self.unasked).is_empty() {
+            ast["unasked"] = self.unasked.clone();
         }
         Ok(ast)
     }
@@ -1040,6 +1053,10 @@ impl<'a> Parser<'a> {
                     }
                 }
                 ensure(v.get("authority").is_some(), "MISSING_AUTHORITY")?;
+                ensure(
+                    arr(&v["approval"]).is_empty() || self.unasked.get(&id).is_none(),
+                    "APPROVAL_NONE",
+                )?;
             }
             _ => return Err("DECLARATION".into()),
         }
@@ -1122,6 +1139,7 @@ fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>
         source,
         spans: json!({}),
         messages: json!({}),
+        unasked: json!({}),
         rule: module.into(),
         locals: vec![],
         closed: false,

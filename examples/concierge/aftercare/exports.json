@@ -137,6 +137,7 @@
       "description": "Text",
       "fee": "USD",
       "id": "Text",
+      "owner": "EntityRef<Person>",
       "paid": "USD",
       "purchase": "EntityRef<Purchase>",
       "refund": "USD",

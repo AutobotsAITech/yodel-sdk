@@ -26,6 +26,12 @@
           "tenant": "home",
           "catalog": "concierge"
         },
+        "owner": {
+          "id": "ana",
+          "type": "Person",
+          "tenant": "home",
+          "catalog": "concierge"
+        },
         "description": "Corner Goods",
         "paid": "27.18",
         "fee": "0",
@@ -51,6 +57,12 @@
               "purchase": {
                 "id": "e2ccf44a9ccad4ef27a490f66caf054a5dff40e5dbb085b0174095f00bfa1dfa",
                 "type": "Purchase",
+                "tenant": "home",
+                "catalog": "concierge"
+              },
+              "owner": {
+                "id": "ana",
+                "type": "Person",
                 "tenant": "home",
                 "catalog": "concierge"
               },
@@ -90,6 +102,17 @@
         "Owner"
       ],
       "expect": "ALLOW"
+    },
+    {
+      "name": "nobody can undo what somebody else bought",
+      "change": {
+        "request.owner.id": "bob"
+      },
+      "approve": [
+        "Owner"
+      ],
+      "expect": "DENY",
+      "rule": "UndoPurchase.ReturnItem.sameOwner"
     },
     {
       "name": "a surprise fee is refused even if the owner agreed",

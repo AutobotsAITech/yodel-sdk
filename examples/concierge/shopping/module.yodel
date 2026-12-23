@@ -69,3 +69,7 @@ evidence Placed for c: Cart observes o: Order {
     require o.errand == c.errand and o.cart == c.id
     confirm o.accepted and o.charged == c.total
 }
+
+record Cart {
+    seller unchecked "Any shop will do if its rating is good enough. A new one is always asked about."
+}

@@ -252,6 +252,32 @@
       "rule": "BookTrip.BookFlight.passportValid"
     },
     {
+      "name": "a passport checked a day ago has to be looked up again",
+      "change": {
+        "facts.Profile.0.observed": "2027-02-28T15:00:00.000Z"
+      },
+      "expect": "NEEDS_EVIDENCE",
+      "rule": "BookTrip.BookFlight.passportKnown"
+    },
+    {
+      "name": "a passport checked just under a day ago will do",
+      "change": {
+        "facts.Profile.0.observed": "2027-02-28T15:00:00.001Z"
+      },
+      "expect": "NEEDS_APPROVAL",
+      "rule": "BookFlight.approval.1"
+    },
+    {
+      "name": "a domestic flight needs no fresh passport",
+      "change": {
+        "facts.Profile.0.observed": "2027-02-28T15:00:00.000Z",
+        "candidates.0.international": false,
+        "facts.Fares.0.rows.0.international": false
+      },
+      "expect": "NEEDS_APPROVAL",
+      "rule": "BookFlight.approval.1"
+    },
+    {
       "name": "the flight back can't be sold as the flight there",
       "change": {
         "candidates.0.origin": "Lisbon",

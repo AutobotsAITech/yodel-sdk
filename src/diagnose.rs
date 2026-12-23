@@ -102,6 +102,7 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "FRESH_FACT" => "Pass a declared fact to fresh, as in `fresh(Current(p.intent), 60m)`.".into(),
         "FACT_KEY" => "A fact returns a record with a field of its input's type, so the right row can be found.".into(),
         "APPROVAL_TERMS" => format!("A policy asks {last} to approve this action. Add an `approval {last}` block to the action to say what that covers."),
+        "APPROVAL_NONE" => "This action asks for an approval and also says that it needs none. Remove one of them.".into(),
         "BUDGET_UNMETERED" => format!("Add \"amounts\": {{\"{second}\": \"<field>\"}} to the connector's manifest so {second} can be counted."),
         "BUDGET_AMOUNT" => "`amounts` maps spend or liability to a USD field of the proposal.".into(),
         "BINDING_REQUIRED" => "Declare a connector and a binding for this action.".into(),
