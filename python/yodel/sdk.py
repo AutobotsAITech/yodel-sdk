@@ -7,6 +7,7 @@ from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     Generic,
     TypeVar,
@@ -22,6 +23,9 @@ import re
 from . import EXPORTS, Data, canonical, digest, read, decode, call, closure
 from .builder import Descriptor, identifier
 from .primitives import wire
+
+if TYPE_CHECKING:
+    from .agent import Agent
 
 T = TypeVar("T")
 
@@ -129,6 +133,17 @@ class AgentSpec:
     fallback: tuple[str, ...] = ()
     on_invalid: str = "abstain"
     on_timeout: str = "blocked"
+    # Only `yodel.Agent` sets these. They are exported only when it does, so an
+    # agent written before them keeps its digest.
+    validation: list[Data] | None = None
+    recovery: Data | None = None
+    questions: tuple[str, ...] | None = None
+
+    def export(self) -> Data:
+        added = ("validation", "recovery", "questions")
+        return {
+            k: v for k, v in asdict(self).items() if k not in added or v is not None
+        }
 
     def __post_init__(self) -> None:
         if (
@@ -436,9 +451,19 @@ class Package:
     def fixture(self, f: Fixture) -> None:
         self.assets[self.register(f.case)] = asdict(f)
 
-    def agent(self, a: AgentSpec) -> str:
+    def agent(self, a: "AgentSpec | Agent") -> str:
+        a = self.specified(a)
         self.agents[self.register(a.id)] = a
         return a.id
+
+    def specified(self, a: "AgentSpec | Agent") -> AgentSpec:
+        """An agent in the form that is exported. Register its records first."""
+        if isinstance(a, AgentSpec):
+            return a
+        record = a.input if isinstance(a.input, str) else a.input.__name__
+        if record not in self.exports["records"]:
+            raise ValueError("HANDOFF")
+        return a.spec(tuple(self.exports["records"][record]))
 
     def described(self, a: AgentSpec) -> Data:
         """An agent as it is exported, with the prompt it was reviewed with."""
@@ -450,13 +475,14 @@ class Package:
         ):
             raise ValueError("HANDOFF")
         prompt = hashlib.sha256(read(self.root, a.prompt)).hexdigest()
-        return dict(asdict(a), promptDigest=prompt)
+        return dict(a.export(), promptDigest=prompt)
 
-    def staff(self, a: AgentSpec) -> str:
+    def staff(self, a: "AgentSpec | Agent") -> str:
         """Export an agent that a standard workflow can name after `with`.
 
         The compiler fills in the rest of the step, so it needs no harness.
         """
+        a = self.specified(a)
         if a.tools:
             raise ValueError("HANDOFF A standard workflow gives its agent no tools")
         spec = self.described(a)
