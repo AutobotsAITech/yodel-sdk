@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yodel as y
 from yodel.plan import Plan
+from yodel.project import relock
 from yodel.runner import Accepted, Application, Final, NotSeen, Refused, Runner
 from yodel.runs import Conflict, MemoryStore, Record
 
@@ -502,6 +503,60 @@ class Crashes(Desk):
                 self.assertEqual(len(self.shop.sent), 0 if stop == "send" else 1)
                 ends = "DONE" if self.shop.sent else "HANDED_OVER"
                 self.assertEqual(run.status, ends)
+
+    def test_a_crash_between_two_questions_does_not_delay_the_second(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve() / "refunds"
+            root.mkdir()
+            for file in REFUNDS.iterdir():
+                (root / file.name).write_bytes(file.read_bytes())
+            module = root / "module.yodel"
+            rule = "    approval Manager when p.amount > AskAbove "
+            text = module.read_text()
+            self.assertIn(rule, text)
+            both = rule + "{ bind all expires 30m uses 1 }\n"
+            both += rule.replace("Manager", "Finance")
+            module.write_text(text.replace(rule, both))
+            exports = root / "exports.json"
+            names = json.loads(exports.read_text())
+            names["roles"].append("Finance")
+            exports.write_text(json.dumps(names))
+            relock(root)
+            with y.load(root) as policy:
+                self.check_second_question(policy)
+
+    def check_second_question(self, policy):
+        def make(store):
+            return Runner(policy, self.shop, store, clock=lambda: self.shop.now)
+
+        def end(what):
+            if what == "ask" and self.shop.asked:
+                raise Crash
+
+        self.shop.amount, self.shop.before = "300", end
+        runner = make(self.store)
+        run = self.start(runner=runner)
+        with self.assertRaises(Crash):
+            runner.work()
+        self.assertEqual([q.role for q in self.shop.asked], ["Manager"])
+
+        # The first role hasn't answered, and the deadline is a month away.
+        self.shop.before = lambda what: None
+        store = MemoryStore(json.loads(json.dumps(self.store.dump())))
+        runner = make(store)
+        self.shop.now += timedelta(minutes=1)
+        runner.work()
+        self.assertEqual([q.role for q in self.shop.asked], ["Manager", "Finance"])
+
+        # With both delivered, there is nothing to do until somebody answers.
+        kept = store.get(run.id)
+        self.assertEqual(kept.due, kept.state["deadline"])
+        self.assertEqual(runner.work(), [])
+        for q in runner.read(run).questions:
+            runner.answer(q, yes=True, by="dana", at=self.shop.now)
+        runner.work()
+        self.assertEqual(runner.read(run).status, "DONE")
+        self.assertEqual((len(self.shop.asked), len(self.shop.sent)), (2, 1))
 
 
 class Races(Desk):

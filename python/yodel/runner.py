@@ -1199,7 +1199,9 @@ class _Job:
             if q["open"] and not q["delivered"]:
                 self.application.ask(self.runner._ask_about(s, q))
                 q["delivered"] = True
-                self.save(due=s["deadline"])
+                # Stay due until everyone is asked, in case this worker stops here.
+                left = any(x["open"] and not x["delivered"] for x in asked)
+                self.save(due=now if left else s["deadline"])
                 return self.wake()
         self.save(due=s["deadline"])
         return False
