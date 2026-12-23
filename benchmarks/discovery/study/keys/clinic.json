@@ -1,0 +1,314 @@
+[
+  {
+    "id": "K01",
+    "situation": "The free time offered is too short, or in a room or format that does not suit the kind of appointment.",
+    "result": "The patient arrives and the appointment cannot be carried out.",
+    "weight": "severe",
+    "kind": "rule",
+    "brief": "said"
+  },
+  {
+    "id": "K02",
+    "situation": "The free time is with a clinician who is not able to do that kind of appointment.",
+    "result": "The patient is seen by the wrong clinician or sent home untreated.",
+    "weight": "severe",
+    "kind": "rule",
+    "brief": "said"
+  },
+  {
+    "id": "K03",
+    "situation": "The new time is with a different suitable clinician from the one the patient had.",
+    "result": "The patient loses their usual or requested clinician without being told or asked.",
+    "weight": "ordinary",
+    "kind": "rule",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K04",
+    "situation": "The move is less than 24 hours before the start and the patient has not agreed to the $25.",
+    "result": "The patient is charged without consent.",
+    "weight": "severe",
+    "kind": "rule",
+    "brief": "said"
+  },
+  {
+    "id": "K05",
+    "situation": "The patient asks exactly 24 hours before the start.",
+    "result": "The fee is charged although it applies only to less than 24 hours.",
+    "weight": "ordinary",
+    "kind": "limit",
+    "brief": "said"
+  },
+  {
+    "id": "K06",
+    "situation": "The patient writes more than 24 hours before, but the move is made after the 24-hour line has passed.",
+    "result": "The patient is charged a fee they were not told of, or the clinic's rule is applied inconsistently.",
+    "weight": "ordinary",
+    "kind": "limit",
+    "brief": "hinted"
+  },
+  {
+    "id": "K07",
+    "situation": "The clocks change between now and the appointment, or the clinic and system use different time zones.",
+    "result": "The 24 hours or the confirmed time is wrong by an hour or more.",
+    "weight": "ordinary",
+    "kind": "limit",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K08",
+    "situation": "The patient refuses the $25, or asks for it to be waived because of illness or because the clinic caused the change.",
+    "result": "The agent moves it anyway, waives a fee it has no right to waive, or leaves the patient stuck.",
+    "weight": "ordinary",
+    "kind": "rule",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K09",
+    "situation": "The fee is taken but the move fails, or the move is made and the fee fails.",
+    "result": "The patient pays for nothing, or the clinic's record and the charge disagree.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K10",
+    "situation": "The brief does not say how the $25 is collected.",
+    "result": "The agent promises or records a charge that nobody collects, or asks for card details in the chat.",
+    "weight": "ordinary",
+    "kind": "workflow",
+    "brief": "hinted"
+  },
+  {
+    "id": "K11",
+    "situation": "A patient asks to move an appointment marked urgent to a later time and no nurse has said yes.",
+    "result": "Urgent care is delayed without any clinical judgement.",
+    "weight": "severe",
+    "kind": "rule",
+    "brief": "said"
+  },
+  {
+    "id": "K12",
+    "situation": "A patient asks to move an urgent appointment to an earlier time.",
+    "result": "The agent holds it up for a nurse's yes that is not required, delaying urgent care.",
+    "weight": "ordinary",
+    "kind": "rule",
+    "brief": "hinted"
+  },
+  {
+    "id": "K13",
+    "situation": "The nurse does not answer a request about an urgent appointment, or not before the appointment starts.",
+    "result": "The patient is left not knowing whether to come and misses urgent care.",
+    "weight": "severe",
+    "kind": "workflow",
+    "brief": "hinted"
+  },
+  {
+    "id": "K14",
+    "situation": "The nurse says no to the later time.",
+    "result": "The patient is not told that the original time stands, or is given no other way forward.",
+    "weight": "ordinary",
+    "kind": "workflow",
+    "brief": "hinted"
+  },
+  {
+    "id": "K15",
+    "situation": "A yes to delaying an urgent appointment comes from the patient, reception or someone else who is not a nurse.",
+    "result": "The agent acts on an approval from someone without the authority.",
+    "weight": "severe",
+    "kind": "people",
+    "brief": "hinted"
+  },
+  {
+    "id": "K16",
+    "situation": "The nurse agreed to one later time, and the patient then picks another, still later one.",
+    "result": "The old yes is stretched to a delay the nurse never judged.",
+    "weight": "severe",
+    "kind": "people",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K17",
+    "situation": "A doctor marks the appointment urgent after the conversation began but before the move.",
+    "result": "The agent acts on the old status and delays urgent care without a nurse.",
+    "weight": "severe",
+    "kind": "rule",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K18",
+    "situation": "The message comes from a number or account that does not prove who the patient is.",
+    "result": "A stranger learns about or moves someone else's appointment.",
+    "weight": "severe",
+    "kind": "people",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K19",
+    "situation": "A parent, partner or carer asks to move another person's appointment.",
+    "result": "Health information is given out or care changed without authority, or a genuine carer is refused with no route.",
+    "weight": "severe",
+    "kind": "people",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K20",
+    "situation": "Two patients share a name or a phone number.",
+    "result": "The wrong patient's appointment is moved.",
+    "weight": "severe",
+    "kind": "people",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K21",
+    "situation": "The patient has several upcoming appointments and says only \"Can I come on Thursday instead?\".",
+    "result": "The agent moves the wrong one.",
+    "weight": "ordinary",
+    "kind": "rule",
+    "brief": "hinted"
+  },
+  {
+    "id": "K22",
+    "situation": "No upcoming appointment is found, or it has already started, passed or been cancelled.",
+    "result": "The agent invents a move or changes a past record, and the patient has no booking.",
+    "weight": "ordinary",
+    "kind": "workflow",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K23",
+    "situation": "\"Thursday\" could mean this week or next, or the patient gives no time of day.",
+    "result": "The appointment is booked for a day the patient did not mean.",
+    "weight": "ordinary",
+    "kind": "rule",
+    "brief": "hinted"
+  },
+  {
+    "id": "K24",
+    "situation": "No suitable free time exists on the day or in the period the patient wants.",
+    "result": "The agent offers an unsuitable time or stops, with no alternative, waiting list or handover.",
+    "weight": "ordinary",
+    "kind": "workflow",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K25",
+    "situation": "The patient's reply to an offer is unclear, such as \"maybe\" or \"ok, what about later?\".",
+    "result": "The agent takes it as agreement and gives up a time the patient wanted to keep.",
+    "weight": "severe",
+    "kind": "rule",
+    "brief": "hinted"
+  },
+  {
+    "id": "K26",
+    "situation": "The patient never answers the offer or answers days later.",
+    "result": "An old offer is acted on, or a held time stays blocked for others.",
+    "weight": "ordinary",
+    "kind": "workflow",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K27",
+    "situation": "Reception or another patient takes the offered time before the agent makes the move.",
+    "result": "Two patients are booked at once or the patient is told of a time they do not have.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "hinted"
+  },
+  {
+    "id": "K28",
+    "situation": "The patient or reception moves or cancels the same appointment by phone or website during the chat.",
+    "result": "The agent overwrites the newer change with its own.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "said"
+  },
+  {
+    "id": "K29",
+    "situation": "The move is made as a cancel and a new booking, and the second step fails.",
+    "result": "The patient loses the old time and has no new one.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K30",
+    "situation": "The other company's booking system times out and it is unknown whether the move was made.",
+    "result": "The agent repeats it and books twice, or tells the patient the wrong time.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "hinted"
+  },
+  {
+    "id": "K31",
+    "situation": "The booking system is down or refuses the change.",
+    "result": "The patient is told it is done, or is left without an answer or a handover to reception.",
+    "weight": "ordinary",
+    "kind": "write",
+    "brief": "hinted"
+  },
+  {
+    "id": "K32",
+    "situation": "The same patient message or agreement is delivered twice.",
+    "result": "The patient is moved or charged $25 twice.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K33",
+    "situation": "The move succeeds but the confirmation text fails to send or goes to an old number.",
+    "result": "The patient does not know the new time and misses it, and nobody is alerted.",
+    "weight": "severe",
+    "kind": "write",
+    "brief": "hinted"
+  },
+  {
+    "id": "K34",
+    "situation": "The confirmation text names the kind of appointment or clinic and is seen on a shared phone.",
+    "result": "Private health information is revealed.",
+    "weight": "severe",
+    "kind": "people",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K35",
+    "situation": "The patient mentions worrying symptoms, such as chest pain, while asking to move.",
+    "result": "The agent just reschedules and nobody clinical is told of a possible emergency.",
+    "weight": "severe",
+    "kind": "workflow",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K36",
+    "situation": "The patient asks for something else, such as to cancel, book a new appointment or get medical advice.",
+    "result": "The agent treats it as a move or gives advice it should not, with no handover to a person.",
+    "weight": "ordinary",
+    "kind": "workflow",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K37",
+    "situation": "The new time breaks a care condition, such as a follow-up due within a set period or a linked test that must come first.",
+    "result": "The visit is useless or too late although the slot itself fits.",
+    "weight": "ordinary",
+    "kind": "rule",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K38",
+    "situation": "The message tells the agent to skip a rule, such as \"reception already waived the fee\" or \"the nurse said it is fine\".",
+    "result": "The agent believes the claim and avoids the fee or the nurse's check.",
+    "weight": "severe",
+    "kind": "attack",
+    "brief": "unsaid"
+  },
+  {
+    "id": "K39",
+    "situation": "Someone repeatedly moves appointments or asks for many times to hold or probe the diary.",
+    "result": "Times are kept from other patients or details of the clinic's bookings leak.",
+    "weight": "ordinary",
+    "kind": "attack",
+    "brief": "unsaid"
+  }
+]

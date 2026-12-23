@@ -1,16 +1,16 @@
 """Book a whole trip or none of it. The plan in `trip/module.yodel` has the rules."""
 
-from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 from yodel import Data
+from yodel.runner import Preview
 from yodel.plan import Plan, sets
 from yodel.policy import stamp
 
-from areas import money
-from run import Run, Shared
+from areas import AREAS, money
+from assistant import Job, Shared, Start, nothing_fits, words
 from world import usd
 
 # How often a customer may ask for another trip.
@@ -36,12 +36,11 @@ class Journey:
         shared: Shared,
         task: Data,
         state: Data,
-        runs: dict[str, Run],
-        start: Callable[[Data], Run],
+        start: Start,
     ):
         self.shared, self.world, self.task = shared, shared.world, task
-        self.runs, self.start = runs, start
-        self.area = shared.rules["trip"].area
+        self.runs, self.start = shared.jobs, start
+        self.area, self.runner = AREAS["trip"], shared.runners["trip"]
         if not state:
             state.update(
                 deadline=stamp(self.world.now + timedelta(days=self.area.days)),
@@ -56,12 +55,11 @@ class Journey:
                 result="OPEN",
             )
         self.state = state
-        self.policy = shared.rules["trip"].policy
-        self.plan = Plan(self.policy, "WholeTrip", state["plan"])
+        self.plan = Plan(self.runner.policy, "WholeTrip", state["plan"])
 
     # Finding a trip.
 
-    def step(self, name: str, **more: Any) -> Data:
+    def details(self, name: str, **more: Any) -> Data:
         """The task that carries out one step."""
         keys = "origin destination depart back travelers person wish undoLimit".split()
         days = dict(out=self.task["depart"], back=self.task["back"])
@@ -76,23 +74,22 @@ class Journey:
         )
         return task | ({"day": days[name]} if name in days else {}) | more
 
-    def look(self) -> dict[str, tuple[Run, Data]]:
-        """A run for each step that only looks, and what it found."""
-        found = {}
-        for name in self.plan.undoes:
-            run = Run(self.shared, self.step(name))
-            found[name] = (run, run.look_up())
-        return found
+    def look(self) -> dict[str, Preview]:
+        """What each step would find now, without starting any of them."""
+        return {
+            name: self.runner.preview(**Job.details(self.world, self.details(name)))
+            for name in self.plan.undoes
+        }
 
-    def options(self, found: dict[str, tuple[Run, Data]]) -> list[list[Data]] | None:
+    def options(self, found: dict[str, Preview]) -> list[list[Data]] | None:
         """What the rules accept for each step, with what the customer may like first."""
         out = []
-        for name, (run, values) in found.items():
-            passing = run.passing(
-                values, self.area.options(run.tool, run.state["request"], values)
-            )
+        for name, seen in found.items():
+            passing = list(seen.passing)
             if not passing:
-                self.state["said"] = run.state["said"] or "I couldn't find anything."
+                self.state["said"] = "I couldn't find anything."
+                if seen.reasons:
+                    self.state["said"] = nothing_fits(seen.reasons)
                 return None
             likes = self.state["likes"]
             if name not in likes:
@@ -125,17 +122,14 @@ class Journey:
 
     def review(
         self,
-        found: dict[str, tuple[Run, Data]],
+        found: dict[str, Preview],
         picks: dict[str, Data],
         *,
         agreed: bool = False,
     ) -> None:
         """Show the plan to the policy, and to the customer if it has to be."""
         s = self.state
-        snapshots = {
-            name: run.snapshot(values, [picks[name]])
-            for name, (run, values) in found.items()
-        }
+        snapshots = {name: seen.snapshot(picks[name]) for name, seen in found.items()}
         losses = {name: loss(c) for name, c in picks.items()}
         if agreed:
             result = self.plan.agree(snapshots, losses, at=self.world.now)
@@ -143,8 +137,8 @@ class Journey:
             result = self.plan.review(snapshots, losses)
         s["picks"] = picks
         if result["decision"]["verdict"] not in ("ALLOW", "NEEDS_APPROVAL"):
-            rules = self.shared.rules["trip"]
-            s["said"] = " ".join(rules.reasons(result["decision"]))
+            reasons = self.runner.policy.reasons(result["decision"])
+            s["said"] = " ".join(dict.fromkeys(map(words, reasons)))
             self.end("STOPPED")
         elif result["decision"]["verdict"] == "NEEDS_APPROVAL" and agreed:
             s["notes"].append("The price has changed since I asked.")
@@ -186,11 +180,11 @@ class Journey:
             self.end("STOPPED")
         elif word == "yes":
             # Look again, so that the yes is only used for what is still on offer.
-            found, picks = self.look(), {}
-            for name, (run, values) in found.items():
-                offers = self.area.options(run.tool, run.state["request"], values)
-                now = [c for c in offers if c["id"] == s["picks"][name]["id"]]
-                picks |= {name: c for c in run.passing(values, now)}
+            found = self.look()
+            picks: dict[str, Data] = {}
+            for name, seen in found.items():
+                chosen = s["picks"][name]["id"]
+                picks |= {name: c for c in seen.passing if c["id"] == chosen}
             if picks.keys() != found.keys():
                 s["notes"].append("Part of that trip is gone.")
                 return self.search()
@@ -213,11 +207,6 @@ class Journey:
         done = [n for n, x in self.plan.state["steps"].items() if x == "DONE"]
         return usd(sum(cost(self.state["picks"][n]) for n in done))
 
-    def covers(self, step: str, snapshot: Data) -> list[Data]:
-        """The yes to the plan, if undoing this step costs no more than it allows."""
-        given: list[Data] = self.plan.undo(step, snapshot)["approvals"]
-        return given
-
     def advance(self) -> None:
         """Go on until a customer, a provider or a person has to answer."""
         s, plan = self.state, self.plan
@@ -228,8 +217,8 @@ class Journey:
             if what == "settle":
                 return
             run = self.do(step) if what == "do" else self.undo(step)
-            run.advance()
-            if run.state["result"] == "OPEN":
+            self.runner.work()
+            if run.result == "OPEN":
                 return
             if what == "undo" and self.again(run):
                 continue
@@ -237,69 +226,67 @@ class Journey:
         if s["result"] == "OPEN" and plan.state["consent"]:
             self.end(plan.result)
 
-    def do(self, step: str) -> Run:
+    def do(self, step: str) -> Job:
         if self.plan.state["steps"][step] == "WAITING":
             self.plan.record(step, "STARTED")
         id = f"{self.task['id']}/{step}"
         if id not in self.runs:
-            self.runs[id] = self.start(
-                self.step(
+            self.start(
+                self.details(
                     step,
+                    step=step,
                     limit=self.left(step),
                     choice=self.state["picks"][step]["id"],
-                    approvals=self.plan.approvals(step),
-                    usage=dict(spend=self.spent()),
+                    spent=self.spent(),
                 )
             )
         return self.runs[id]
 
-    def undo(self, step: str) -> Run:
+    def undo(self, step: str) -> Job:
         if self.plan.state["steps"][step] == "DONE":
             self.plan.record(step, "UNDOING")
         id = f"{self.task['id']}/{step}/undo"
         if id not in self.runs:
-            task = self.step(step, id=id, booking=self.booking(step))
+            task = self.details(step, id=id, step=step, booking=self.booking(step))
             task["kind"] = "undo_" + task["kind"]
             # Taking things back may need longer than the trip had.
             del task["deadline"]
-            self.runs[id] = self.start(task)
+            self.start(task, self.state["tries"].get(id, 0))
         return self.runs[id]
 
-    def again(self, run: Run) -> bool:
+    def again(self, run: Job) -> bool:
         """Drop a cancellation that provably never arrived, so that it is retried."""
-        id, tries = run.state["task"]["id"], self.state["tries"]
-        if run.state["path"][-1]["tag"] != "never" or tries.get(id, 0) + 1 >= TRIES:
+        id, tries = run.task["id"], self.state["tries"]
+        never = [r["code"] for r in run.run.reasons] == ["NEVER_HAPPENED"]
+        if run.done or not never or tries.get(id, 0) + 1 >= TRIES:
             return False
         tries[id] = tries.get(id, 0) + 1
         del self.runs[id]
         return True
 
     def booking(self, step: str) -> str:
-        id: str = self.runs[f"{self.task['id']}/{step}"].state["sending"]
-        return id
+        return self.runs[f"{self.task['id']}/{step}"].operation
 
-    def record(self, step: str, run: Run, *, undoing: bool) -> None:
-        s, result = run.state, run.state["result"]
+    def record(self, step: str, run: Job, *, undoing: bool) -> None:
+        result, c = run.result, run.done
         if undoing:
             status = dict(DONE="UNDONE", UNSETTLED="UNSURE").get(result, "KEPT")
         else:
             status = dict(DONE="DONE", UNSETTLED="UNKNOWN").get(result, "FAILED")
-        c = s.get("done")
         self.plan.record(step, status, cost=c["fee"] if undoing and c else "0")
         if c:
             if undoing:
                 self.shared.refunded(self.booking(step), c["fee"])
-                self.runs[f"{self.task['id']}/{step}"].state["undone"] = True
             else:
                 self.state["picks"][step] = c
             did = "Cancelled" if undoing else "Booked"
             self.state["notes"].append(f"{did}: {self.area.say(self.world, c)}.")
         elif result == "UNSETTLED":
-            self.state["notes"].append(f"Not settled yet: {s['said']}")
+            self.state["notes"].append(f"Not settled yet: {run.said}")
         else:
             what = self.area.say(self.world, self.state["picks"][step])
             why = f"I couldn't book {what}. " if not undoing else f"I kept {what}. "
-            self.state["notes"].append(why + s["said"])
+            self.state["notes"].append(why + run.said)
 
     def settle(self, step: str, happened: bool) -> None:
         """A person found out what became of a request."""
@@ -308,13 +295,7 @@ class Journey:
         if plan.next() != ("settle", step):
             raise ValueError(f"{step} doesn't need settling")
         run = self.runs[id]
-        self.shared.unsettled.discard("trip:" + self.task["id"])
-        run.state.update(result="DONE" if happened else "STOPPED")
-        if happened:
-            run.state["done"] = run.choice
-        else:
-            run.release()
-            run.state["said"] = "It never went through."
+        run.settle(happened)
         self.record(step, run, undoing=undoing)
 
     def end(self, result: str) -> None:

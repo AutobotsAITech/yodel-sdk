@@ -156,6 +156,8 @@ class World:
                 for i in r["items"]
             ]
             goods = sum(Decimal(x["price"]) for x in lines)
+            # A date, so that the same offer reads the same from one minute to the next.
+            today = self.now.replace(hour=0, minute=0, second=0, microsecond=0)
             tax = (goods * Decimal("0.08")).quantize(Decimal("0.01"))
             found.append(
                 dict(
@@ -168,7 +170,7 @@ class World:
                     shipping=usd(shipping),
                     tax=usd(tax),
                     total=usd(goods + tax + Decimal(shipping)),
-                    arrives=stamp(self.now.replace(hour=0) + timedelta(days=days)),
+                    arrives=stamp(today + timedelta(days=days)),
                     subscription=subscription,
                 )
             )
@@ -193,7 +195,13 @@ class World:
             until=stamp(START + timedelta(days=30)),
         )
 
-    def send(self, operation: str, action: str, c: Data) -> str:
+    def buyer(self, purchase: str) -> str:
+        """Whose account the merchant sold it to."""
+        _, sold = self.records[purchase]
+        by: str = sold["by"]
+        return by
+
+    def send(self, operation: str, action: str, c: Data, by: str) -> str:
         """Carry out one request and answer "sent", "lost" or "refused"."""
         fault, self.fault = self.fault, None
         fault = self.faults.pop(action, fault)
@@ -212,6 +220,7 @@ class World:
             dict(
                 action=action,
                 candidate=c,
+                by=by,
                 charged=usd(charged),
                 net=usd(refund),
             ),

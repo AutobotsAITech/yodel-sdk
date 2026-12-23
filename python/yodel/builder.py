@@ -119,10 +119,12 @@ class Field:
     counterexamples: tuple[str, ...] = ()
     # Checked against the exported type. Leave it out to use that type.
     type: str | None = None
+    # Why no rule reads it.
+    unchecked: str | None = None
 
     def render(self) -> str:
         parts = [f": {self.type}"] if self.type else []
-        for key in ("description", "unit"):
+        for key in ("description", "unit", "unchecked"):
             if (text := getattr(self, key)) is not None:
                 parts.append(f"{key} {json.dumps(text)}")
         for key in ("source", "trust", "freshness"):
@@ -331,6 +333,8 @@ class Action:
     capabilities: tuple[str, ...] = ()
     profile: Literal["SingleAttempt"] | None = None
     let: Names = ()
+    # Why nobody is asked, if there is no approval.
+    unasked: str | None = None
 
     def render(self) -> str:
         approvals = self.approval or ()
@@ -342,6 +346,9 @@ class Action:
             lets(self.let),
             lines("require", self.require),
             *(a.render() for a in approvals),
+            f"approval none because {json.dumps(self.unasked, ensure_ascii=False)}"
+            if self.unasked
+            else "",
             f"acquire {self.acquire}" if self.acquire else "",
             f"execution {{ profile {self.profile} maxAttempts 1 retries 0 onUnknown reconcile }}"
             if self.profile

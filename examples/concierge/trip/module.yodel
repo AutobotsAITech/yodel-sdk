@@ -35,6 +35,8 @@ goal BookTrip for t: Request {
             because "The household budget is out of date."
         require affordable: f.total <= cash
             because "There isn't enough left in the household budget."
+        require passportKnown: fresh(Profile(t.traveler), 1d) when f.international
+            because "Your passport details are out of date."
         require passportValid: passport >= f.arrives + PassportMargin when f.international
             because "Your passport expires within six months of this trip."
         require notLeft: f.departs > context.businessInstant because "It has already left."
@@ -175,7 +177,18 @@ decision Disruption for s: FlightStatus returns Response {
 }
 
 record Fare {
-    flight description "Airline and flight number" uses [approval, disclosure, model, policy]
+    flight
+        description "Airline and flight number"
+        unchecked "Any flight on the right day will do. The traveler sees which one it is."
+        uses [approval, disclosure, model, policy]
     total description "Price for everyone, with fees" unit "US dollars"
     refundable description "The full price comes back if you cancel"
+}
+
+record Room {
+    hotel unchecked "Any hotel in the right city will do. The traveler sees which one it is."
+}
+
+record Reversal {
+    description unchecked "Only tells the traveler what is being cancelled"
 }

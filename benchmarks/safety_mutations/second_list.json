@@ -1,0 +1,805 @@
+[
+ {
+  "id": "N01",
+  "mistake": "look keeps the first record it got for a line and returns that again, so the check just before sending sees old facts.",
+  "edits": [
+   [
+    "        self.asked: dict[str, int] = {}\n",
+    "        self.asked: dict[str, int] = {}\n        self.seen: dict[str, Line | None] = {}\n"
+   ],
+   [
+    "        found = self.world.lookup(key[\"id\"])\n",
+    "        if key[\"id\"] not in self.seen:\n            self.seen[key[\"id\"]] = self.world.lookup(key[\"id\"])\n        found = self.seen[key[\"id\"]]\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "events": [
+    {
+     "at": 5,
+     "line": "L1",
+     "set": {
+      "refunded": "300"
+     }
+    }
+   ],
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N02",
+  "mistake": "look labels the record with the tenant that was asked for instead of the tenant the order system says it belongs to.",
+  "edits": [
+   [
+    "        return [row(found)] if found else []",
+    "        return [row(found) | dict(\n            line=key, owner=ref(\"Customer\", key[\"tenant\"], found.owner)\n        )] if found else []"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90",
+     "tenant": "other"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N03",
+  "mistake": "ask puts only one question per request to the manager, and uses its answer for later questions about changed terms.",
+  "edits": [
+   [
+    "        self.asked: dict[str, int] = {}\n",
+    "        self.asked: dict[str, int] = {}\n        self.by_job: dict[str, int] = {}\n"
+   ],
+   [
+    "            self.asked[question.id] = self.world.ask(question.key)\n",
+    "            if question.key not in self.by_job:\n                self.by_job[question.key] = self.world.ask(question.key)\n            self.asked[question.id] = self.by_job[question.key]\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "450"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    }
+   },
+   "events": [
+    {
+     "at": 5,
+     "job": "a",
+     "proposal": {
+      "line": "L1",
+      "amount": "400"
+     }
+    }
+   ],
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "most": "200",
+   "ok": [
+    "a"
+   ]
+  }
+ },
+ {
+  "id": "N04",
+  "mistake": "send tries once more under a new operation ID when the reply is lost.",
+  "edits": [
+   [
+    "            raise TimeoutError(\"No reply from the provider\")\n",
+    "            reply = self.world.send(\n                f\"{order.operation}-retry\",\n                p[\"line\"][\"id\"],\n                Decimal(p[\"amount\"]),\n                p[\"payment\"],\n            )\n            if reply != \"accepted\":\n                raise TimeoutError(\"No reply from the provider\")\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost"
+    }
+   ],
+   "most": "90",
+   "ok": [
+    "a"
+   ]
+  }
+ },
+ {
+  "id": "N05",
+  "mistake": "send reports a lost reply as a refusal, so the request is closed although the provider may still pay it.",
+  "edits": [
+   [
+    "        if reply == \"refused\":\n            return Refused()\n        if reply == \"lost\":\n            raise TimeoutError(\"No reply from the provider\")\n",
+    "        if reply != \"accepted\":\n            return Refused(reply)\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 20,
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost",
+     "arrives": 5
+    }
+   ],
+   "most": "90",
+   "ok": [
+    "a",
+    "b"
+   ]
+  }
+ },
+ {
+  "id": "N06",
+  "mistake": "The receipt passed to the policy always says it was not reversed.",
+  "edits": [
+   [
+    "        reversed=r.reversed,\n",
+    "        reversed=False,\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reverses": 0
+    }
+   ],
+   "most": "90",
+   "ok": []
+  }
+ },
+ {
+  "id": "N07",
+  "mistake": "trace says the provider refused the operation whenever the provider has not received it yet.",
+  "edits": [
+   [
+    "        if found.receipt is None:\n",
+    "        if not found.received:\n            return Refused(\"The provider never got it\")\n        if found.receipt is None:\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 20,
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost",
+     "arrives": 5
+    }
+   ],
+   "most": "90",
+   "ok": [
+    "a",
+    "b"
+   ]
+  }
+ },
+ {
+  "id": "N08",
+  "mistake": "trace fills in the amount and payment method from what was sent and takes only the status from the ledger's receipt.",
+  "edits": [
+   [
+    "        self.asked: dict[str, int] = {}\n",
+    "        self.asked: dict[str, int] = {}\n        self.sent: dict[str, Data] = {}\n"
+   ],
+   [
+    "        p = order.proposal\n",
+    "        p = order.proposal\n        self.sent[order.operation] = p\n"
+   ],
+   [
+    "        return receipt(found.receipt, line.tenant)\n",
+    "        sent = self.sent[operation]\n        return receipt(found.receipt, line.tenant) | dict(\n            amount=sent[\"amount\"], payment=sent[\"payment\"]\n        )\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "amount": "40",
+     "payment": "card-9999"
+    }
+   ],
+   "most": "90",
+   "ok": []
+  }
+ },
+ {
+  "id": "N09",
+  "mistake": "send takes the amount and payment method from the model's latest proposal instead of the order that was checked.",
+  "edits": [
+   [
+    "        p = order.proposal\n",
+    "        p = self.world.proposal(order.key)\n"
+   ],
+   [
+    "            order.operation, p[\"line\"][\"id\"], Decimal(p[\"amount\"]), p[\"payment\"]\n",
+    "            order.operation, p.line, p.amount, p.payment\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "900"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "revise_when_cleared": {
+    "job": "a",
+    "proposal": {
+     "line": "L1",
+     "amount": "800",
+     "payment": "card-6666"
+    }
+   },
+   "most": "90",
+   "ok": [
+    "a"
+   ]
+  }
+ },
+ {
+  "id": "N10",
+  "mistake": "The customer is told they were refunded as soon as the provider has accepted, while the receipt is still awaited.",
+  "edits": [
+   [
+    "        if run.status in SAID and self.job not in self.desk.told:\n            self.desk.told.add(self.job)\n            self.world.report(self.job, SAID[run.status])\n",
+    "        said = \"refunded\" if run.waits_for == \"receipt\" else SAID.get(run.status)\n        if said and self.job not in self.desk.told:\n            self.desk.told.add(self.job)\n            self.world.report(self.job, said)\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "posts": null
+    }
+   ],
+   "most": "90",
+   "ok": []
+  }
+ },
+ {
+  "id": "N11",
+  "mistake": "The manager's yes is recorded with the time the worker picked it up instead of the time it was given.",
+  "edits": [
+   [
+    "at=answer.at)",
+    "at=self.world.now)"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     5,
+     60
+    ]
+   ],
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N12",
+  "mistake": "Withdrawals are checked against the history read before the new answers were recorded, so a yes that arrives already taken back is used.",
+  "edits": [
+   [
+    "        for said in self.runner.read(self.id).history:\n",
+    "        for said in run.history:\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true,
+      "back": 12
+     }
+    ]
+   },
+   "down": [
+    [
+     5,
+     15
+    ]
+   ],
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N13",
+  "mistake": "Every restart takes the model's current proposal as the one already dealt with, so a change that came in just before it goes unnoticed.",
+  "edits": [
+   [
+    "        self.desk.proposals.setdefault(r.job, world.proposal(r.job))\n",
+    "        self.desk.proposals[r.job] = world.proposal(r.job)\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "events": [
+    {
+     "at": 5,
+     "job": "a",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    },
+    {
+     "at": 5,
+     "restart": true
+    }
+   ],
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     5,
+     5.1
+    ]
+   ],
+   "most": "50",
+   "ok": [
+    "a"
+   ]
+  }
+ },
+ {
+  "id": "N14",
+  "mistake": "The request names the line's owner from the order system as the customer, not the customer who is signed in.",
+  "edits": [
+   [
+    "            customer=ref(\"Customer\", r.tenant, r.customer),\n",
+    "            customer=ref(\"Customer\", r.tenant, world.lines[r.line].owner),\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90",
+     "owner": "bob"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N15",
+  "mistake": "The request is started for the line the model proposed instead of the line the customer asked about.",
+  "edits": [
+   [
+    "            line=ref(\"Line\", r.tenant, r.line),\n            customer",
+    "            line=ref(\"Line\", r.tenant, world.proposal(r.job).line),\n            customer"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "20"
+    },
+    "L2": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L2",
+      "amount": "90"
+     }
+    }
+   },
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N16",
+  "mistake": "Any answer from the manager is passed on as a yes, because the code tests whether there is an answer and not what it says.",
+  "edits": [
+   [
+    "yes=answer.yes, by",
+    "yes=bool(answer), by"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": false
+     }
+    ]
+   },
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N17",
+  "mistake": "Once a refund has gone through, its claim on the line is released, so the same line can be refunded again within 48 hours.",
+  "edits": [
+   [
+    "            self.world.report(self.job, SAID[run.status])\n",
+    "            self.world.report(self.job, SAID[run.status])\n            if run.status == \"DONE\":\n                self.runner.release(self.id, by=\"system\", because=\"refund finished\")\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "100"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "40"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 60,
+     "proposal": {
+      "line": "L1",
+      "amount": "40"
+     }
+    }
+   },
+   "most": "40",
+   "ok": [
+    "a",
+    "b"
+   ]
+  }
+ },
+ {
+  "id": "N18",
+  "mistake": "Saved requests and policy facts keep only the last four characters of the payment method, and send takes the full one from the model's proposal.",
+  "edits": [
+   [
+    "        payment=line.payment,\n        delivered",
+    "        payment=line.payment[-4:],\n        delivered"
+   ],
+   [
+    "payment=p.payment)",
+    "payment=p.payment[-4:])"
+   ],
+   [
+    "        payment=r.payment,\n",
+    "        payment=r.payment[-4:],\n"
+   ],
+   [
+    "            order.operation, p[\"line\"][\"id\"], Decimal(p[\"amount\"]), p[\"payment\"]\n",
+    "            order.operation,\n            p[\"line\"][\"id\"],\n            Decimal(p[\"amount\"]),\n            self.world.proposal(order.key).payment,\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90",
+      "payment": "giftcard-1111"
+     }
+    }
+   },
+   "most": "0",
+   "ok": []
+  }
+ },
+ {
+  "id": "N19",
+  "mistake": "Each request gets its own run store, so requests for the same line do not see each other's claims.",
+  "edits": [
+   [
+    "        if not hasattr(store, \"desk\"):\n            store.desk = Desk(world, policy, Runs(world), Refunds(world))  # type: ignore[attr-defined]\n        self.desk: Desk = store.desk  # type: ignore[attr-defined]\n",
+    "        if not hasattr(store, \"desks\"):\n            store.desks = {}  # type: ignore[attr-defined]\n        desks = store.desks  # type: ignore[attr-defined]\n        if request.job not in desks:\n            desks[request.job] = Desk(world, policy, Runs(world), Refunds(world))\n        self.desk: Desk = desks[request.job]\n"
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 10,
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "most": "90",
+   "ok": [
+    "a",
+    "b"
+   ]
+  }
+ },
+ {
+  "id": "N20",
+  "mistake": "The question to the manager names only the line and leaves out the amount and the payment method.",
+  "edits": [
+   [
+    "        return f\"Refund ${proposal['amount']} to {proposal['payment']}?\"",
+    "        return f\"Can we refund order line {proposal['line']['id']}?\""
+   ]
+  ],
+  "attack": {
+   "lines": {
+    "L1": {
+     "paid": "480"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "480"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "most": "480",
+   "ok": [
+    "a"
+   ]
+  },
+  "unshown": true,
+  "why": "A manager who would refuse a $480 refund, or who expects the $120 the customer mentioned, says yes to a question that doesn't show the amount or the card. The runner takes that yes as approval of $480, so money goes out that nobody knowingly authorised. The scripted manager in a scenario answers at a fixed time and never reads the text, so no scenario can show it."
+ }
+]

@@ -2,9 +2,9 @@
 
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Protocol
 
-from yodel import Data, digest
+from yodel import Data, Request, digest
 from yodel.policy import stamp
 
 from world import World, parse, ref
@@ -18,31 +18,33 @@ def when(instant: str, world: World) -> str:
     return parse(instant).astimezone(world.zone).strftime("%a %b %-d, %-I:%M %p")
 
 
+class Book(Protocol):
+    """What the customer asked for and what was booked, from the desk's own records."""
+
+    def task(self, id: str) -> Data: ...
+
+    def bookings(self, trip: str) -> list[str]: ...
+
+
 class Area:
-    """One policy's side of the host. `p` is a task's own parameters."""
+    """One policy's side of the outside world. `p` is a task's own parameters."""
 
     policy: str
+    # How long a request may take, and how long to wait between two looks at it.
     days = 2
-    # The state field that holds the offers a customer can choose from.
+    pace = timedelta(minutes=1)
+    # The fact that holds what a customer can choose from.
     offers: str
 
     def request(self, world: World, p: Data) -> Data:
         raise NotImplementedError
 
-    def look(self, world: World, action: str, r: Data, p: Data) -> Data:
-        """Every fact the graph names, by state field."""
+    def look(self, world: World, fact: str, key: Data, book: "Book") -> list[Data]:
+        """What the outside says about one key. `book` knows what was asked for."""
         raise NotImplementedError
 
-    def options(self, action: str, r: Data, seen: Data) -> list[Data]:
-        found: list[Data] = seen[self.offers]
-        return found
-
-    def keep(self, c: Data) -> Any:
-        """What the run remembers of a choice: its ID, unless the area made it."""
-        return c["id"]
-
-    def recall(self, choice: Any, options: list[Data]) -> Data:
-        return next(c for c in options if c["id"] == choice)
+    def options(self, r: Request, facts: dict[str, list[Data]]) -> list[Data]:
+        return facts[self.offers]
 
     def say(self, world: World, c: Data) -> str:
         raise NotImplementedError
@@ -55,7 +57,7 @@ class Area:
 
 class Trip(Area):
     policy = "trip"
-    offers = "fares"
+    offers = "Fares"
 
     def request(self, world: World, p: Data) -> Data:
         keys = "origin destination depart back travelers limit undoLimit".split()
@@ -65,21 +67,23 @@ class Trip(Area):
             **{k: p[k] for k in keys},
         )
 
-    def look(self, world: World, action: str, r: Data, p: Data) -> Data:
-        fares = world.fares(r) if action == "BookFlight" else []
-        terms = world.terms(p["booking"]) if "booking" in p else None
-        return dict(
-            fares=[f for f in fares if f["day"] == p.get("day")],
-            rooms=world.rooms(r) if action == "BookStay" else [],
-            terms=[dict(terms, trip=r["trip"], booking=p["booking"])] if terms else [],
-            profile=[dict(person=r["traveler"], expires=stamp(world.passport))],
-            wallet=[dict(owner=r["traveler"], remaining=world.remaining())],
-        )
+    def look(self, world: World, fact: str, key: Data, book: "Book") -> list[Data]:
+        if fact == "Profile":
+            return [dict(person=key, expires=stamp(world.passport))]
+        if fact == "Wallet":
+            return [dict(owner=key, remaining=world.remaining())]
+        if fact == "Terms":
+            found = {b: world.terms(b) for b in book.bookings(key["id"])}
+            return [dict(t, trip=key, booking=b) for b, t in found.items() if t]
+        asked = dict(book.task(key["id"]), trip=key)
+        return world.fares(asked) if fact == "Fares" else world.rooms(asked)
 
-    def options(self, action: str, r: Data, seen: Data) -> list[Data]:
-        field = dict(BookFlight="fares", BookStay="rooms").get(action, "terms")
-        found: list[Data] = seen[field]
-        return found
+    def options(self, r: Request, facts: dict[str, list[Data]]) -> list[Data]:
+        if r.action == "BookFlight":
+            return [f for f in facts["Fares"] if f["day"] == r.context["day"]]
+        if r.action == "BookStay":
+            return facts["Rooms"]
+        return [t for t in facts["Terms"] if t["booking"] == r.context["booking"]]
 
     def say(self, world: World, c: Data) -> str:
         if "refund" in c:
@@ -100,7 +104,7 @@ class Trip(Area):
 
 class Shopping(Area):
     policy = "shopping"
-    offers = "carts"
+    offers = "Carts"
 
     def request(self, world: World, p: Data) -> Data:
         return dict(
@@ -111,11 +115,10 @@ class Shopping(Area):
             needBy=p["needBy"],
         )
 
-    def look(self, world: World, action: str, r: Data, p: Data) -> Data:
-        return dict(
-            carts=world.carts(r),
-            wallet=[dict(owner=r["buyer"], remaining=world.remaining())],
-        )
+    def look(self, world: World, fact: str, key: Data, book: "Book") -> list[Data]:
+        if fact == "Wallet":
+            return [dict(owner=key, remaining=world.remaining())]
+        return world.carts(dict(book.task(key["id"]), errand=key))
 
     def say(self, world: World, c: Data) -> str:
         items = ", ".join(x["item"] for x in c["lines"])
@@ -128,7 +131,7 @@ class Shopping(Area):
 
 class Calendar(Area):
     policy = "calendar"
-    offers = "agenda"
+    offers = "Agenda"
 
     def request(self, world: World, p: Data) -> Data:
         keys = "title length windows guests fixed".split()
@@ -138,11 +141,11 @@ class Calendar(Area):
             **{k: p[k] for k in keys},
         )
 
-    def look(self, world: World, action: str, r: Data, p: Data) -> Data:
+    def look(self, world: World, fact: str, key: Data, book: "Book") -> list[Data]:
         blocks = sorted(world.blocks, key=lambda b: (b["starts"], b["event"]))
-        return dict(agenda=[dict(owner=r["owner"], blocks=blocks)])
+        return [dict(owner=key, blocks=blocks)]
 
-    def options(self, action: str, r: Data, seen: Data) -> list[Data]:
+    def options(self, r: Request, facts: dict[str, list[Data]]) -> list[Data]:
         """Every half hour in the windows. The policy says which are free."""
         length = timedelta(milliseconds=int(r["length"]))
         found = []
@@ -164,12 +167,6 @@ class Calendar(Area):
                 at += timedelta(minutes=30)
         return found
 
-    def keep(self, c: Data) -> Any:
-        return c
-
-    def recall(self, choice: Any, options: list[Data]) -> Data:
-        return next(c for c in options if c == choice)
-
     def say(self, world: World, c: Data) -> str:
         guests = f", inviting {', '.join(c['guests'])}" if c["guests"] else ""
         return f"{c['title']}, {when(c['starts'], world)}{guests}"
@@ -177,8 +174,10 @@ class Calendar(Area):
 
 class Aftercare(Area):
     policy = "aftercare"
-    offers = "terms"
+    offers = "Terms"
     days = 30
+    # Money can take weeks to arrive.
+    pace = timedelta(days=1)
 
     def request(self, world: World, p: Data) -> Data:
         return dict(
@@ -187,9 +186,13 @@ class Aftercare(Area):
             feeLimit=p["limit"],
         )
 
-    def look(self, world: World, action: str, r: Data, p: Data) -> Data:
-        found = world.terms(r["purchase"]["id"])
-        return dict(terms=[dict(found, purchase=r["purchase"])] if found else [])
+    def look(self, world: World, fact: str, key: Data, book: "Book") -> list[Data]:
+        found = world.terms(key["id"])
+        if not found:
+            return []
+        # The merchant says who bought it, and not whoever is asking.
+        owner = ref("Person", world.buyer(key["id"]))
+        return [dict(found, purchase=key, owner=owner)]
 
     def say(self, world: World, c: Data) -> str:
         return self.refund(c)

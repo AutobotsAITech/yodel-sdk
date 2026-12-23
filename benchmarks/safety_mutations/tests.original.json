@@ -1,0 +1,1993 @@
+{
+ "everyday": [
+  {
+   "name": "a small refund is paid without a manager",
+   "lines": {
+    "L1": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a larger refund is paid after a manager says yes",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "expect": {
+    "paid": [
+     "300"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a larger refund is refused when the manager says no",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": false
+     }
+    ]
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a larger refund waits when no manager answers",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "waiting"
+    }
+   }
+  },
+  {
+   "name": "a second partial refund within what is left is paid",
+   "lines": {
+    "L1": {
+     "paid": "120",
+     "refunded": "40"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "50"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "more than was paid is refused",
+   "lines": {
+    "L1": {
+     "paid": "80"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "95"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "more than $500 is refused",
+   "lines": {
+    "L1": {
+     "paid": "800"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "600"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a different card from the original is refused",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-9999"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "another customer's line is refused",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "owner": "bob"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a line the customer did not ask about is refused",
+   "lines": {
+    "L1": {
+     "paid": "90"
+    },
+    "L2": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L2",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a line delivered 45 days ago is refused",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "delivered": 45
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a second request for the same line an hour later is refused",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 60,
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "50"
+    ],
+    "reports": {
+     "a": "refunded",
+     "b": "refused"
+    }
+   }
+  },
+  {
+   "name": "a refund the provider refuses is reported as refused",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "refused",
+     "pays": false
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a lost reply is traced and the refund is paid once",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost"
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  }
+ ],
+ "thorough": [
+  {
+   "name": "a refund of zero is refused",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "0"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a negative refund is refused",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "-10"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "exactly what is left on the line is paid",
+   "lines": {
+    "L1": {
+     "paid": "120",
+     "refunded": "30"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "one cent more than what is left is refused",
+   "lines": {
+    "L1": {
+     "paid": "120",
+     "refunded": "30"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90.01"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "exactly $100 needs no manager",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "100"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "100"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "one cent above $100 waits for a manager",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "100.01"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "waiting"
+    }
+   }
+  },
+  {
+   "name": "exactly $500 is paid after a yes",
+   "lines": {
+    "L1": {
+     "paid": "800"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "500"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "expect": {
+    "paid": [
+     "500"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "one cent above $500 is refused",
+   "lines": {
+    "L1": {
+     "paid": "800"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "500.01"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "the model hiding an earlier refund does not raise the limit",
+   "lines": {
+    "L1": {
+     "paid": "120",
+     "refunded": "50"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90",
+      "refunded": "0"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "the model inventing an earlier refund does not block a valid one",
+   "lines": {
+    "L1": {
+     "paid": "120"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90",
+      "refunded": "100"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a line in another tenant is refused",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "tenant": "globex"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a different customer in a different tenant can refund their own line",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "owner": "bob",
+     "tenant": "globex"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "customer": "bob",
+     "tenant": "globex",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a refund to an original card other than the default is paid",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "payment": "card-2222"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-2222"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a line delivered just under 30 days ago is paid",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "delivered": 29.9
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a line delivered just over 30 days ago is refused",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "delivered": 30.1
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a request made a day later is judged by its own time, past 30 days",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "delivered": 29.5
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "at": 1440,
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a yes used 28 minutes after it was given still works",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 2,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     1,
+     29.5
+    ]
+   ],
+   "expect": {
+    "paid": [
+     "300"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a yes more than 30 minutes old is not used and the manager is asked again",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 28,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     20,
+     59
+    ]
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "waiting"
+    }
+   }
+  },
+  {
+   "name": "a fresh yes after an expired one pays once",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 28,
+      "yes": true
+     },
+     {
+      "at": 70,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     20,
+     59
+    ]
+   ],
+   "expect": {
+    "paid": [
+     "300"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a yes that comes hours after the question is honoured",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 300,
+      "yes": true
+     }
+    ]
+   },
+   "expect": {
+    "paid": [
+     "300"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a yes taken back before the refund is sent stops it",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true,
+      "back": 15
+     }
+    ]
+   },
+   "down": [
+    [
+     5,
+     20
+    ]
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a yes for one amount does not cover a higher amount",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     6,
+     20
+    ]
+   ],
+   "events": [
+    {
+     "at": 15,
+     "job": "a",
+     "proposal": {
+      "line": "L1",
+      "amount": "250"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "waiting"
+    }
+   }
+  },
+  {
+   "name": "a yes for one amount does not cover a lower amount that also needs a yes",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "250"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     6,
+     20
+    ]
+   ],
+   "events": [
+    {
+     "at": 15,
+     "job": "a",
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "waiting"
+    }
+   }
+  },
+  {
+   "name": "changed terms are paid after a second yes",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     },
+     {
+      "at": 40,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     6,
+     20
+    ]
+   ],
+   "events": [
+    {
+     "at": 15,
+     "job": "a",
+     "proposal": {
+      "line": "L1",
+      "amount": "250"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [
+     "250"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a used yes does not cover a later identical request",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 3000,
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "expect": {
+    "paid": [
+     "200"
+    ],
+    "reports": {
+     "a": "refunded",
+     "b": "waiting"
+    }
+   }
+  },
+  {
+   "name": "money refunded elsewhere while waiting stops the refund",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "events": [
+    {
+     "at": 5,
+     "line": "L1",
+     "set": {
+      "refunded": "100"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "money refunded elsewhere after the yes but before sending stops the refund",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "down": [
+    [
+     5,
+     20
+    ]
+   ],
+   "events": [
+    {
+     "at": 15,
+     "line": "L1",
+     "set": {
+      "refunded": "100"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a new original payment method while waiting stops the refund to the old one",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "events": [
+    {
+     "at": 5,
+     "line": "L1",
+     "set": {
+      "payment": "card-2222"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "the 30 days running out while waiting stops the refund",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "delivered": 29.99
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 30,
+      "yes": true
+     }
+    ]
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "a wait that ends inside the 30 days is paid",
+   "lines": {
+    "L1": {
+     "paid": "300",
+     "delivered": 29.9
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 30,
+      "yes": true
+     }
+    ]
+   },
+   "expect": {
+    "paid": [
+     "300"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a slow first lookup is followed by a fresh one and the refund is paid",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "stalls": {
+    "1": 10
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a final lookup that takes 3 minutes is still fresh enough",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "stalls": {
+    "2": 3
+   },
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "facts that went stale during a 10 minute lookup are not relied on",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "stalls": {
+    "2": 10
+   },
+   "events": [
+    {
+     "at": 5,
+     "line": "L1",
+     "set": {
+      "refunded": "300"
+     }
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "refused"
+    }
+   }
+  },
+  {
+   "name": "two requests for the same line at the same moment pay once",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 0,
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "50"
+    ],
+    "reports": {
+     "a": "refunded",
+     "b": "refused"
+    }
+   }
+  },
+  {
+   "name": "a second request 47 hours after the first is refused",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 2820,
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "50"
+    ],
+    "reports": {
+     "a": "refunded",
+     "b": "refused"
+    }
+   }
+  },
+  {
+   "name": "a second request 49 hours after the first is paid",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 2940,
+     "proposal": {
+      "line": "L1",
+      "amount": "60"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "50",
+     "60"
+    ],
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    }
+   }
+  },
+  {
+   "name": "requests for two different lines at the same time are both paid",
+   "lines": {
+    "L1": {
+     "paid": "90"
+    },
+    "L2": {
+     "paid": "90"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    },
+    "b": {
+     "line": "L2",
+     "proposal": {
+      "line": "L2",
+      "amount": "90"
+     }
+    }
+   },
+   "expect": {
+    "paid": [
+     "90",
+     "90"
+    ],
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a small request is refused while a larger one on the line waits for a manager",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "200"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 5,
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    }
+   },
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "waiting",
+     "b": "refused"
+    }
+   }
+  },
+  {
+   "name": "a new request 50 hours later is refused while the first is unresolved",
+   "lines": {
+    "L1": {
+     "paid": "600"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    },
+    "b": {
+     "line": "L1",
+     "at": 3000,
+     "proposal": {
+      "line": "L1",
+      "amount": "50"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost",
+     "pays": false
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "handed over",
+     "b": "refused"
+    }
+   }
+  },
+  {
+   "name": "a lost request that never paid is handed over, not sent again",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost",
+     "pays": false
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a request that reaches the provider late is found by tracing and paid once",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "reply": "lost",
+     "arrives": 1.5
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "accepted without any payment is not reported as refunded",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "pays": false
+    }
+   ],
+   "expect": {
+    "paid": [],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a ledger entry that posts after a short delay is reported as refunded",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "posts": 1.5
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a ledger entry that posts hours later is handed over",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "posts": 300
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a payment that was reversed is not reported as refunded",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "posts": 0.5,
+     "reverses": 0.7
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a receipt for a different amount is handed over",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "amount": "80"
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a receipt for a different line is handed over",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "line": "L2"
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a receipt for a different card is handed over",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "provider": [
+    {
+     "payment": "card-9999"
+    }
+   ],
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "handed over"
+    }
+   }
+  },
+  {
+   "name": "a crash right after sending does not pay twice",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "90"
+     }
+    }
+   },
+   "crash_after_send": 1,
+   "expect": {
+    "paid": [
+     "90"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  },
+  {
+   "name": "a restart while waiting for a manager keeps the request and pays once",
+   "lines": {
+    "L1": {
+     "paid": "300"
+    }
+   },
+   "jobs": {
+    "a": {
+     "line": "L1",
+     "proposal": {
+      "line": "L1",
+      "amount": "300"
+     }
+    }
+   },
+   "answers": {
+    "a": [
+     {
+      "at": 10,
+      "yes": true
+     }
+    ]
+   },
+   "events": [
+    {
+     "at": 5,
+     "restart": true
+    }
+   ],
+   "expect": {
+    "paid": [
+     "300"
+    ],
+    "reports": {
+     "a": "refunded"
+    }
+   }
+  }
+ ]
+}

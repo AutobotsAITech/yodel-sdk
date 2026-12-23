@@ -1,0 +1,113 @@
+{
+  "module": "agent.core",
+  "version": "1.0.0",
+  "entities": [
+    "Item",
+    "Person"
+  ],
+  "roles": [
+    "Approver"
+  ],
+  "authorities": [
+    "Act",
+    "Read"
+  ],
+  "records": {
+    "Request": {
+      "item": "EntityRef<Item>",
+      "person": "EntityRef<Person>"
+    },
+    "Proposal": {
+      "id": "Text",
+      "item": "EntityRef<Item>",
+      "amount": "USD"
+    },
+    "ItemRecord": {
+      "item": "EntityRef<Item>",
+      "owner": "EntityRef<Person>"
+    },
+    "Receipt": {
+      "operation": "Text",
+      "item": "EntityRef<Item>",
+      "done": "Bool"
+    },
+    "History": {
+      "clear": "Bool",
+      "verified": "Bool"
+    }
+  },
+  "issuers": {
+    "Directory": "ItemRecord",
+    "Service": "Receipt"
+  },
+  "readActions": {
+    "Look": {
+      "input": "EntityRef<Item>",
+      "observes": "State",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Read",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      }
+    },
+    "Lookup": {
+      "input": "EntityRef<Item>",
+      "observes": "State",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "authority": "Read",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      }
+    }
+  },
+  "connectors": {
+    "ChangeProvider": {
+      "mode": "SIMULATION_ONLY",
+      "profile": "SingleAttempt",
+      "effect": [
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "agent.core.AtomicGuard",
+        "agent.core.AuthoritativeProof",
+        "agent.core.IntentCoverage",
+        "agent.core.OperationLookup"
+      ],
+      "implementations": {
+        "SyntheticChange": "agent.Change"
+      },
+      "costs": {
+        "writes": "1",
+        "steps": "1"
+      },
+      "permittedFields": [
+        "item"
+      ]
+    }
+  },
+  "outcomes": {
+    "MakeChange": {
+      "order": [
+        "id"
+      ]
+    }
+  }
+}

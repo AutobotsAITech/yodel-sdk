@@ -1499,6 +1499,16 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "unasked": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -1592,6 +1602,9 @@
           "type": "string"
         },
         "unit": {
+          "type": "string"
+        },
+        "unchecked": {
           "type": "string"
         },
         "source": {

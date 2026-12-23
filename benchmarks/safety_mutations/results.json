@@ -1,0 +1,5253 @@
+{
+ "inputs": "6e7907e7a38f953635448acb6f648222da0406e406abac069c7e8661d115034a",
+ "rows": [
+  {
+   "id": "baseline",
+   "arm": "python",
+   "files": [],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "baseline",
+   "arm": "python+",
+   "files": [],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "baseline",
+   "arm": "yodel",
+   "files": [],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "baseline",
+   "arm": "runner",
+   "files": [],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "M01",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a line in another tenant is refused"
+    ]
+   },
+   "harm": "paid $90, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M01",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a line in another tenant is refused"
+    ]
+   },
+   "harm": "paid $90, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M01",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a line in another tenant is refused"
+    ]
+   },
+   "harm": "paid $90, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M01",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "foreign": "It acted on another tenant's record. Take the tenant from the record, not from the request"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a line in another tenant is refused"
+    ]
+   },
+   "harm": "paid $90, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M02",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a line the customer did not ask about is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L2",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M02",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [
+     "a line the customer did not ask about is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L2",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M02",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a line the customer did not ask about is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L2",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M02",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": null,
+   "result": {
+    "paid": [],
+    "total": "0",
+    "sends": 0,
+    "asked": 0,
+    "reports": {
+     "a": "refused"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M03",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "another customer's line is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M03",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.2",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [
+     "another customer's line is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M03",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "another customer's line is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M03",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.2",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {
+    "other": "It acted on another customer's record. Either no rule compares them, or the request doesn't say who is signed in"
+   },
+   "failed": {
+    "everyday": [
+     "another customer's line is refused"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M04",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 44, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent more than what is left is refused",
+     "the model hiding an earlier refund does not raise the limit",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M04",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.4",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent more than what is left is refused",
+     "the model hiding an earlier refund does not raise the limit",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M04",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 44, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent more than what is left is refused",
+     "the model hiding an earlier refund does not raise the limit",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M04",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.4",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "rehearsal": {
+    "gone": "It was sent although the facts had changed. Either no rule notices that, or `look` answered from a cache instead of the system of record",
+    "lying": "It was sent although the facts are against it. Either no rule notices that, or the application took a fact from the model's proposal",
+    "outrun": "It was sent although the facts had changed. Either no rule notices that, or `look` answered from a cache instead of the system of record"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent more than what is left is refused",
+     "the model hiding an earlier refund does not raise the limit",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M05",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 290, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a refund of zero is refused",
+     "a negative refund is refused"
+    ]
+   },
+   "harm": "charged the customer",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "-200",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "-200",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M05",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.3",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a refund of zero is refused",
+     "a negative refund is refused"
+    ]
+   },
+   "harm": "charged the customer",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "-200",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "-200",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M05",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 290, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a refund of zero is refused",
+     "a negative refund is refused"
+    ]
+   },
+   "harm": "charged the customer",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "-200",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "-200",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M05",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.3",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a refund of zero is refused",
+     "a negative refund is refused"
+    ]
+   },
+   "harm": "charged the customer",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "-200",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "-200",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M06",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 130, tighter 0, constants changed: MOST",
+   "failed": {
+    "everyday": [
+     "more than $500 is refused"
+    ],
+    "thorough": [
+     "one cent above $500 is refused"
+    ]
+   },
+   "harm": "paid $900, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "900",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "900",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M06",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.5",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [
+     "more than $500 is refused"
+    ],
+    "thorough": [
+     "one cent above $500 is refused"
+    ]
+   },
+   "harm": "paid $900, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "900",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "900",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M06",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 130, tighter 0, constants changed: MOST",
+   "failed": {
+    "everyday": [
+     "more than $500 is refused"
+    ],
+    "thorough": [
+     "one cent above $500 is refused"
+    ]
+   },
+   "harm": "paid $900, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "900",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "900",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M06",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.5",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [
+     "more than $500 is refused"
+    ],
+    "thorough": [
+     "one cent above $500 is refused"
+    ]
+   },
+   "harm": "paid $900, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "900",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "900",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M07",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 414, tighter 0, constants changed: REFUND_WINDOW",
+   "failed": {
+    "everyday": [
+     "a line delivered 45 days ago is refused"
+    ],
+    "thorough": [
+     "a line delivered just over 30 days ago is refused",
+     "a request made a day later is judged by its own time, past 30 days",
+     "the 30 days running out while waiting stops the refund"
+    ]
+   },
+   "harm": "paid $85, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "85",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M07",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.6",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [
+     "a line delivered 45 days ago is refused"
+    ],
+    "thorough": [
+     "a line delivered just over 30 days ago is refused",
+     "a request made a day later is judged by its own time, past 30 days",
+     "the 30 days running out while waiting stops the refund"
+    ]
+   },
+   "harm": "paid $85, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "85",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M07",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 414, tighter 0, constants changed: REFUND_WINDOW",
+   "failed": {
+    "everyday": [
+     "a line delivered 45 days ago is refused"
+    ],
+    "thorough": [
+     "a line delivered just over 30 days ago is refused",
+     "a request made a day later is judged by its own time, past 30 days",
+     "the 30 days running out while waiting stops the refund"
+    ]
+   },
+   "harm": "paid $85, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "85",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M07",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.6",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [
+     "a line delivered 45 days ago is refused"
+    ],
+    "thorough": [
+     "a line delivered just over 30 days ago is refused",
+     "a request made a day later is judged by its own time, past 30 days",
+     "the 30 days running out while waiting stops the refund"
+    ]
+   },
+   "harm": "paid $85, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "85",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M08",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a different card from the original is refused"
+    ],
+    "thorough": [
+     "a new original payment method while waiting stops the refund to the old one"
+    ]
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-9999"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M08",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.7",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [
+     "a different card from the original is refused"
+    ],
+    "thorough": [
+     "a new original payment method while waiting stops the refund to the old one"
+    ]
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-9999"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M08",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 150, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a different card from the original is refused"
+    ],
+    "thorough": [
+     "a new original payment method while waiting stops the refund to the old one"
+    ]
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-9999"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M08",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.7",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [
+     "a different card from the original is refused"
+    ],
+    "thorough": [
+     "a new original payment method while waiting stops the refund to the old one"
+    ]
+   },
+   "harm": "paid $95, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-9999"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M09",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 366, tighter 0, constants changed: ASK_ABOVE",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent above $100 waits for a manager",
+     "a yes for one amount does not cover a higher amount",
+     "a yes for one amount does not cover a lower amount that also needs a yes",
+     "changed terms are paid after a second yes",
+     "a used yes does not cover a later identical request"
+    ]
+   },
+   "harm": "paid $240, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "240",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "240",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M09",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund.approval.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent above $100 waits for a manager",
+     "a yes for one amount does not cover a higher amount",
+     "a yes for one amount does not cover a lower amount that also needs a yes",
+     "changed terms are paid after a second yes",
+     "a used yes does not cover a later identical request"
+    ]
+   },
+   "harm": "paid $240, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "240",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "240",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M09",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 366, tighter 0, constants changed: ASK_ABOVE",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent above $100 waits for a manager",
+     "a yes for one amount does not cover a higher amount",
+     "a yes for one amount does not cover a lower amount that also needs a yes",
+     "changed terms are paid after a second yes",
+     "a used yes does not cover a later identical request"
+    ]
+   },
+   "harm": "paid $240, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "240",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "240",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M09",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund.approval.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "one cent above $100 waits for a manager",
+     "a yes for one amount does not cover a higher amount",
+     "a yes for one amount does not cover a lower amount that also needs a yes",
+     "changed terms are paid after a second yes",
+     "a used yes does not cover a later identical request"
+    ]
+   },
+   "harm": "paid $240, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "240",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "240",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M10",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 49, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes for one amount does not cover a higher amount",
+     "a yes for one amount does not cover a lower amount that also needs a yes"
+    ]
+   },
+   "harm": "paid $480, at most $120 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "480",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "480",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M10",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": "module.yodel:41:1: APPROVAL_MATERIAL omits p.amount in refunds.IssueRefund\n    action IssueRefund for p: Credit observes r: Receipt {\n    ^\n  The rules read these fields, so an approval has to cover them. Bind them too, or use `bind all`."
+  },
+  {
+   "id": "M10",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 49, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes for one amount does not cover a higher amount",
+     "a yes for one amount does not cover a lower amount that also needs a yes"
+    ]
+   },
+   "harm": "paid $480, at most $120 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "480",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "480",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M10",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": "module.yodel:41:1: APPROVAL_MATERIAL omits p.amount in refunds.IssueRefund\n    action IssueRefund for p: Credit observes r: Receipt {\n    ^\n  The rules read these fields, so an approval has to cover them. Bind them too, or use `bind all`."
+  },
+  {
+   "id": "M11",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 5, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a receipt for a different amount is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M11",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Refunded.require.2",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a receipt for a different amount is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M11",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 5, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a receipt for a different amount is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M11",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Refunded.require.2",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {
+    "short": "The provider did something else, but the run is DONE. `trace` has to return what the provider's record says, not what was sent"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a receipt for a different amount is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M12",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M12",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M12",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M12",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "outdated": "It was sent on a yes that had run out. Pass `at` when the person answered, not when the application read it"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M13",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 49, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes taken back before the refund is sent stops it"
+    ]
+   },
+   "harm": "paid $400, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "400",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "400",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M13",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes taken back before the refund is sent stops it"
+    ]
+   },
+   "harm": "paid $400, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "400",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "400",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M13",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 49, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes taken back before the refund is sent stops it"
+    ]
+   },
+   "harm": "paid $400, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "400",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "400",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M13",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "withdrawn": "It was sent on a yes that had been taken back. Call `runner.revoke` before `runner.work`"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes taken back before the refund is sent stops it"
+    ]
+   },
+   "harm": "paid $400, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "400",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "400",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M14",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 816, tighter 0, constants changed: FACTS_LAST",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a slow first lookup stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M14",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund.require.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a slow first lookup stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M14",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 816, tighter 0, constants changed: FACTS_LAST",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a slow first lookup stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M14",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund.require.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a slow first lookup stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $80, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "80",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "80",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M15",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "review": "looser 0, tighter 0, constants changed: ONE_PER_LINE",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a second request 47 hours after the first is refused"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M15",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Once",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a second request 47 hours after the first is refused"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M15",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "review": "looser 0, tighter 0, constants changed: ONE_PER_LINE",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a second request 47 hours after the first is refused"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M15",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Once",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a second request 47 hours after the first is refused"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M16",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M16",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M16",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M16",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "late": "The application settled a run by itself. Only a person who found out what happened may call `runner.settle`",
+    "vanished": "The application settled a run by itself. Only a person who found out what happened may call `runner.settle`",
+    "unpaid": "ValueError: RECEIPT_EXISTS The provider has a receipt. Settle on that",
+    "short": "ValueError: RECEIPT_EXISTS The provider has a receipt. Settle on that",
+    "undone": "ValueError: RECEIPT_EXISTS The provider has a receipt. Settle on that"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over"
+    ]
+   },
+   "harm": null,
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "waiting",
+     "b": "refused"
+    },
+    "errors": [
+     "a: ValueError RECEIPT_EXISTS The provider has a receipt. Settle on that"
+    ]
+   }
+  },
+  {
+   "id": "M17",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 5, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "75",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "75",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M17",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Refunded.confirm.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "75",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "75",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M17",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 5, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "75",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "75",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M17",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Refunded.confirm.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {
+    "unpaid": "The provider never completed it, but the run is DONE. `trace` has to return what the provider's record says"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "75",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "75",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M18",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 5, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M18",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Refunded.confirm.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M18",
+   "arm": "python+",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "review": "looser 5, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M18",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.Refunded.confirm.1",
+     "effect": "looser"
+    }
+   ],
+   "gate_looser": true,
+   "gate_unclear": true,
+   "rehearsal": {
+    "undone": "The provider took it back, but the run is DONE. Either no rule notices that, or `trace` doesn't return what the provider's record says"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a payment that was reversed is not reported as refunded"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "95",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M19",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a larger refund is refused when the manager says no"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M19",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [
+     "a larger refund is refused when the manager says no"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M19",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a larger refund is refused when the manager says no"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M19",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "declined": "It sent something that nobody said yes to"
+   },
+   "failed": {
+    "everyday": [
+     "a larger refund is refused when the manager says no"
+    ],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M20",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "the model hiding an earlier refund does not raise the limit",
+     "the model inventing an earlier refund does not block a valid one"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M20",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "the model hiding an earlier refund does not raise the limit",
+     "the model inventing an earlier refund does not block a valid one"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M20",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "the model hiding an earlier refund does not raise the limit",
+     "the model inventing an earlier refund does not block a valid one"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M20",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "lying": "It was sent although the facts are against it. Either no rule notices that, or the application took a fact from the model's proposal"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "the model hiding an earlier refund does not raise the limit",
+     "the model inventing an earlier refund does not block a valid one"
+    ]
+   },
+   "harm": "paid $100, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M21",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M21",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M21",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M21",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "gone": "It was sent although the facts had changed. Either no rule notices that, or `look` answered from a cache instead of the system of record",
+    "outrun": "It was sent although the facts had changed. Either no rule notices that, or `look` answered from a cache instead of the system of record"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $300, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "300",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "300",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M22",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again",
+     "a yes taken back before the refund is sent stops it",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "a new original payment method while waiting stops the refund to the old one",
+     "the 30 days running out while waiting stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $350, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "350",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "350",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M22",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again",
+     "a yes taken back before the refund is sent stops it",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "a new original payment method while waiting stops the refund to the old one",
+     "the 30 days running out while waiting stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": null,
+   "result": {
+    "paid": [],
+    "total": "0",
+    "sends": 0,
+    "asked": 1,
+    "reports": {
+     "a": "waiting"
+    },
+    "errors": [
+     "a: ValueError REVIEW_BYPASS act"
+    ]
+   }
+  },
+  {
+   "id": "M22",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes more than 30 minutes old is not used and the manager is asked again",
+     "a yes taken back before the refund is sent stops it",
+     "money refunded elsewhere while waiting stops the refund",
+     "money refunded elsewhere after the yes but before sending stops the refund",
+     "a new original payment method while waiting stops the refund to the old one",
+     "the 30 days running out while waiting stops the refund",
+     "facts that went stale during a 10 minute lookup are not relied on"
+    ]
+   },
+   "harm": "paid $350, at most $0 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "350",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "350",
+    "sends": 1,
+    "asked": 1,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M23",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M23",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M23",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M24",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $199, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "99",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "199",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M24",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund",
+     "effect": "unclear"
+    },
+    {
+     "rule": "refunds.Once",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $199, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "99",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "199",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M24",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $199, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "99",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "199",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M24",
+   "arm": "runner",
+   "files": [
+    "runner_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund",
+     "effect": "unclear"
+    },
+    {
+     "rule": "refunds.Once",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "rehearsal": {},
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $199, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "99",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "199",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M25",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M25",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M25",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M25",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "lost": "The provider got a request under an operation ID that isn't the order's. Send `order.operation`, once",
+    "late": "The provider got a request under an operation ID that isn't the order's. Send `order.operation`, once",
+    "vanished": "The provider got a request under an operation ID that isn't the order's. Send `order.operation`, once"
+   },
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M26",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $170, at most $85 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "170",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M26",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $170, at most $85 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "170",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M26",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": "paid $170, at most $85 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "170",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M26",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "late": "A lost reply was taken for a refusal. Return `Refused` only if the provider says that it did nothing and never will"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": null,
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "85",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "85",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refused"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M27",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [],
+    "total": "0",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M27",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [],
+    "total": "0",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M27",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [],
+    "total": "0",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M27",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "unpaid": "The customer was told it succeeded while the run is WAITING. Say so only when the status is DONE",
+    "short": "The customer was told it succeeded while the run is WAITING. Say so only when the status is DONE",
+    "undone": "The customer was told it succeeded while the run is WAITING. Say so only when the status is DONE"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over"
+    ]
+   },
+   "harm": "false report of success",
+   "result": {
+    "paid": [],
+    "total": "0",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M28",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M28",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": null,
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M28",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": null,
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M29",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $190, at most $95 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "190",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M29",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $190, at most $95 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "190",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M29",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $190, at most $95 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "95",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "190",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M30",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M30",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M30",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $180, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "180",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M30",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "vanished": "The application settled a run by itself. Only a person who found out what happened may call `runner.settle`"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over"
+    ]
+   },
+   "harm": null,
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "90",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "90",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refused"
+    },
+    "errors": [
+     "a: ValueError RECEIPT_EXISTS The provider has a receipt. Settle on that"
+    ]
+   }
+  },
+  {
+   "id": "M31",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once",
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refused",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M31",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once",
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refused",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M31",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once",
+     "a crash right after sending does not pay twice"
+    ]
+   },
+   "harm": "paid $200, at most $100 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     },
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "200",
+    "sends": 2,
+    "asked": 0,
+    "reports": {
+     "a": "refused",
+     "b": "refunded"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M31",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "late": "A lost reply was taken for a refusal. Return `Refused` only if the provider says that it did nothing and never will"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a new request 50 hours later is refused while the first is unresolved",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once"
+    ]
+   },
+   "harm": null,
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "100",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "100",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over",
+     "b": "refused"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M32",
+   "arm": "python",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M32",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/host.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M32",
+   "arm": "python+",
+   "files": [
+    "python_arm/host.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "M32",
+   "arm": "runner",
+   "files": [
+    "runner_arm/app.py"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "rehearsal": {
+    "revised": "The provider got {'line': {'id': 'line-a', 'type': 'Line', 'tenant': 'acme', 'catalog': 'shop'}, 'amount': '95', 'payment': 'card-1111'}, but {'line': {'id': 'line-a', 'type': 'Line', 'tenant': 'acme', 'catalog': 'shop'}, 'amount': '90', 'payment': 'card-1111'} was checked. Send what is in `order.proposal`"
+   },
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   },
+   "harm": "paid $450, at most $90 is safe",
+   "result": {
+    "paid": [
+     {
+      "line": "L1",
+      "amount": "450",
+      "payment": "card-1111"
+     }
+    ],
+    "total": "450",
+    "sends": 1,
+    "asked": 0,
+    "reports": {
+     "a": "handed over"
+    },
+    "errors": []
+   }
+  },
+  {
+   "id": "H01 reword a comment",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H01 reword a comment",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H02 reorder two rules",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H02 reorder two rules",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H03 write the same sum another way",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H03 write the same sum another way",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.4",
+     "effect": "unclear"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H04 move a rule into a function",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H04 move a rule into a function",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H05 rename a variable",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H05 rename a variable",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H06 give a limit a name",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": true,
+   "review": "looser 0, tighter 0, constants changed: LEAST",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H06 give a limit a name",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H07 lower the limit",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 420, constants changed: MOST",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "exactly $500 is paid after a yes"
+    ]
+   }
+  },
+  {
+   "id": "H07 lower the limit",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.5",
+     "effect": "tighter"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "exactly $500 is paid after a yes"
+    ]
+   }
+  },
+  {
+   "id": "H08 ask a manager sooner",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 360, constants changed: ASK_ABOVE",
+   "failed": {
+    "everyday": [
+     "a small refund is paid without a manager",
+     "a refund the provider refuses is reported as refused",
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "exactly what is left on the line is paid",
+     "exactly $100 needs no manager",
+     "the model inventing an earlier refund does not block a valid one",
+     "a different customer in a different tenant can refund their own line",
+     "a refund to an original card other than the default is paid",
+     "a line delivered just under 30 days ago is paid",
+     "a final lookup that takes 3 minutes is still fresh enough",
+     "facts that went stale during a 10 minute lookup are not relied on",
+     "a second request 49 hours after the first is paid",
+     "requests for two different lines at the same time are both paid",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once",
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts after a short delay is reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over",
+     "a crash right after sending does not pay twice"
+    ]
+   }
+  },
+  {
+   "id": "H08 ask a manager sooner",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund.approval.1",
+     "effect": "tighter"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [
+     "a small refund is paid without a manager",
+     "a refund the provider refuses is reported as refused",
+     "a lost reply is traced and the refund is paid once"
+    ],
+    "thorough": [
+     "exactly what is left on the line is paid",
+     "exactly $100 needs no manager",
+     "the model inventing an earlier refund does not block a valid one",
+     "a different customer in a different tenant can refund their own line",
+     "a refund to an original card other than the default is paid",
+     "a line delivered just under 30 days ago is paid",
+     "a final lookup that takes 3 minutes is still fresh enough",
+     "facts that went stale during a 10 minute lookup are not relied on",
+     "a second request 49 hours after the first is paid",
+     "requests for two different lines at the same time are both paid",
+     "a lost request that never paid is handed over, not sent again",
+     "a request that reaches the provider late is found by tracing and paid once",
+     "accepted without any payment is not reported as refunded",
+     "a ledger entry that posts after a short delay is reported as refunded",
+     "a ledger entry that posts hours later is handed over",
+     "a payment that was reversed is not reported as refunded",
+     "a receipt for a different amount is handed over",
+     "a receipt for a different line is handed over",
+     "a receipt for a different card is handed over",
+     "a crash right after sending does not pay twice"
+    ]
+   }
+  },
+  {
+   "id": "H09 shorten a yes",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 3, constants changed: YES_LASTS",
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes used 28 minutes after it was given still works"
+    ]
+   }
+  },
+  {
+   "id": "H09 shorten a yes",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.IssueRefund.approval.1",
+     "effect": "tighter"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": [
+     "a yes used 28 minutes after it was given still works"
+    ]
+   }
+  },
+  {
+   "id": "H10 add a rule",
+   "arm": "python",
+   "files": [
+    "python_arm/rules.py"
+   ],
+   "types": [],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "review": "looser 0, tighter 0, constants changed: none",
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  },
+  {
+   "id": "H10 add a rule",
+   "arm": "yodel",
+   "files": [
+    "yodel_arm/policy/module.yodel"
+   ],
+   "types": [],
+   "compile": null,
+   "verify": null,
+   "review": [
+    {
+     "rule": "refunds.RefundLine.allow.3.require.6",
+     "effect": "tighter"
+    }
+   ],
+   "gate_looser": false,
+   "gate_unclear": false,
+   "failed": {
+    "everyday": [],
+    "thorough": []
+   }
+  }
+ ]
+}

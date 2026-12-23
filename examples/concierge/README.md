@@ -25,10 +25,10 @@ world today is March 1, 2027.
 
 | Policy | It can | It asks first when | It never |
 | --- | --- | --- | --- |
-| [trip](trip/module.yodel) | Book flights and a room, and cancel them if part of the trip falls through | Before booking a trip, or if cancelling costs more than you accepted | Passes your limit, or flies you on a passport with under six months left |
+| [trip](trip/module.yodel) | Book flights and a room, and cancel them if part of the trip falls through | Before booking a trip, or if cancelling costs more than you accepted | Passes your limit, or flies you abroad on a passport with under six months left or not checked in a day |
 | [shopping](shopping/module.yodel) | Place an order | It costs over $75 or the shop is new to you | Starts a subscription or adds things you didn't ask for |
 | [calendar](calendar/module.yodel) | Add and move events | Somebody is invited, or an event moves | Double-books you, except for a flight you took |
-| [aftercare](aftercare/module.yodel) | Cancel and return | Always | Accepts a fee above the one you gave |
+| [aftercare](aftercare/module.yodel) | Cancel and return | Always | Accepts a fee above the one you gave, or undoes what somebody else bought |
 
 All four share a household budget. Done means that a receipt matched what you agreed
 to. A return is done when the money arrives, not when the shop says yes.
@@ -63,17 +63,16 @@ says, a person has to find out and call `Concierge.settle`.
 | `*/module.yodel` | The rules. `because` is what the customer reads when a rule refuses |
 | `*/cases.json` | Situations and what should happen. Run `yodel test examples/concierge/trip` |
 | `build.py` | The types. Run it after changing one |
-| `run.py` | Carries one task through the workflow |
+| `assistant.py` | Connects each policy to the outside world. [`yodel.Runner`](../../RUNNER.md) carries the tasks out |
 | `journey.py` | Books a whole trip or none of it, from the plan in the trip policy |
 | `concierge.py` | Turns requests into tasks and runs them in order |
 | `areas.py`, `world.py` | What each policy looks up and says, and the synthetic providers |
 
 ## Before you connect anything real
 
-This host keeps claims and the budget in memory and runs one task at a time. Use the
-[PostgreSQL gateway](../../README.md#run-durable-workflows-on-postgresql-and-temporal)
-to hold them across processes, and keep provider credentials there. An unsettled
-request blocks its own trip or purchase until a person clears it. `Concierge.settle` does
-that for a trip, but there is no screen for it and nothing yet for a purchase.
+This host keeps its runs, claims and budget in memory. `yodel.Runner` has no PostgreSQL store
+yet, so don't share it between processes. An unsettled request blocks its own trip or
+purchase until a person clears it with `Concierge.settle`. There is no screen for that. A
+person can't record that nothing happened while the provider still shows a receipt.
 
 [What building this showed is missing from YODEL](FEATURES.md)
