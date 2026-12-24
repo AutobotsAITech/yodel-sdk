@@ -49,10 +49,13 @@ fn run(r: &V) -> Res {
         "builtins" => {
             Ok(json!({"builtins":compiler::BUILTINS.map(|(n, _, detail)| json!([n, detail]))}))
         }
-        "parse" => match syntax::parse(s(&r["module"]), s(&r["source"]), s(&r["file"])) {
-            Ok(ast) => Ok(ast),
-            Err(problems) => Ok(diagnose::report(r, &problems)),
-        },
+        "parse" => {
+            let source = s(&r["source"]);
+            match syntax::parse(s(&r["module"]), source, s(&r["file"]), &r["includes"]) {
+                Ok(ast) => Ok(ast),
+                Err(problems) => Ok(diagnose::report(r, &problems)),
+            }
+        }
         _ => engine::run(r),
     }
 }
@@ -92,7 +95,9 @@ fn benchmark(r: &V) -> Res {
 mod tests {
     use super::*;
     fn parsed(source: &str) -> V {
-        syntax::parse("unit", source, "test").ok().unwrap()
+        syntax::parse("unit", source, "test", &V::Null)
+            .ok()
+            .unwrap()
     }
     #[test]
     fn literals_canonicalize_exactly_and_reject_overflow_or_excess_precision() {
@@ -153,13 +158,13 @@ mod tests {
             format!("//{}\n", "x".repeat(9000)),
             "/**/".repeat(33000),
         ] {
-            assert!(syntax::parse("unit", &(note + PLAIN), "test").is_ok());
+            assert!(syntax::parse("unit", &(note + PLAIN), "test", &V::Null).is_ok());
         }
     }
     #[test]
     fn block_comment_separates_adjacent_words() {
         let source = "connector/* gap */A { manifest B }";
-        assert!(syntax::parse("unit", source, "test").is_ok());
+        assert!(syntax::parse("unit", source, "test", &V::Null).is_ok());
     }
     #[test]
     fn comment_markers_inside_strings_stay_literal_text() {
@@ -176,7 +181,9 @@ mod tests {
             ("/* outer /* inner */ */", "TOKEN at 74"),
         ] {
             let source = format!("{PLAIN}{note}");
-            let problem = &syntax::parse("unit", &source, "test").err().unwrap()[0];
+            let problem = &syntax::parse("unit", &source, "test", &V::Null)
+                .err()
+                .unwrap()[0];
             let at = problem.at.unwrap().0;
             assert_eq!(format!("{} at {at}", problem.text), error);
         }

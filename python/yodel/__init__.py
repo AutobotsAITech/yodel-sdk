@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import os
 import re
 import subprocess
 
@@ -166,6 +167,42 @@ def inputs(name: str, source: str | None = None, file: str = "module.yodel") -> 
     return gather(directory(name), name, source, file)
 
 
+# What a module opens with, once its comments are gone. Like `header` in src/syntax.rs,
+# this takes any space between words, and it doesn't matter where a line starts.
+SPACE = r"[ \t\r\n]*"
+TEXT = r'"(?:[^"\\\x00-\x1f]|\\.)*"'
+WORD = r"[A-Za-z_][A-Za-z0-9_]*"
+HEADER = re.compile(
+    rf"{SPACE}(?:language\b{SPACE}[^ \t\r\n]+{SPACE})?"
+    rf"(?:import\b{SPACE}{WORD}(?:{SPACE}\.{SPACE}{WORD})*{SPACE})*"
+    rf"((?:include{SPACE}{TEXT}{SPACE})*)"
+)
+NOTE = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def included(base: Path, source: str) -> dict[str, str]:
+    """The text of each file a module includes, by the name it is included under.
+
+    A file is in the module's own folder or the one above, where sibling modules can
+    share it.
+    """
+    found = {}
+    plain = NOTE.sub(lambda m: m[1] or " ", source)
+    header = HEADER.match(plain)
+    for name in map(json.loads, re.findall(TEXT, header[1] if header else "")):
+        path = Path(os.path.normpath(base / name))
+        root = base.parent if path.parent == base.parent else base
+        if (
+            Path(name).is_absolute()
+            or path.suffix != ".yodel"
+            or not path.is_relative_to(root)
+        ):
+            raise ValueError(f"PATH_ESCAPE {name}")
+        if path.is_file():
+            found[name] = read(root, str(path.relative_to(root))).decode()
+    return found
+
+
 def gather(base: Path, name: str, source: str | None, file: str) -> Data:
     """Read one module and the exports it is locked to."""
     exports, lock = closure(base)
@@ -180,13 +217,14 @@ def gather(base: Path, name: str, source: str | None, file: str) -> Data:
                     and hashlib.sha256(read(base, filename)).hexdigest() != pin
                 ):
                     raise ValueError("ASSET_LOCK")
+    includes = included(base, source)
     return dict(
         module=name,
         source=source,
         file=file,
         exports=exports,
         lock=lock,
-    )
+    ) | (dict(includes=includes) if includes else {})
 
 
 def compile(

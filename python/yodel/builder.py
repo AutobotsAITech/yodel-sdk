@@ -206,7 +206,8 @@ class Policy:
 
 @dataclass(frozen=True)
 class Allow:
-    action: str
+    # Several actions share one block if this lists them.
+    action: str | tuple[str, ...]
     alias: str
     require: tuple[str, ...] = ()
     prefer: tuple[str, ...] = ()
@@ -215,7 +216,9 @@ class Allow:
     let: Names = ()
 
     def render(self) -> str:
-        return f"allow {identifier(self.action)} as {identifier(self.alias)} {{ {lets(self.let)} {lines('track', self.track)} {lines('require', self.require)} {lines('prefer', self.prefer)} {budget(self.limits)} }}"
+        actions = (self.action,) if isinstance(self.action, str) else self.action
+        named = ", ".join(map(identifier, actions))
+        return f"allow {named} as {identifier(self.alias)} {{ {lets(self.let)} {lines('track', self.track)} {lines('require', self.require)} {lines('prefer', self.prefer)} {budget(self.limits)} }}"
 
 
 @dataclass(frozen=True)
@@ -251,6 +254,19 @@ class Evidence:
 
 
 @dataclass(frozen=True)
+class Mention:
+    """What to tell whoever approves, if a condition holds."""
+
+    name: str
+    text: str
+    when: str
+
+    def render(self) -> str:
+        text = json.dumps(self.text, ensure_ascii=False)
+        return f"mention {identifier(self.name)}: {text} when {self.when}"
+
+
+@dataclass(frozen=True)
 class Approval:
     """Covers the whole candidate unless `material` or `contract` names terms."""
 
@@ -262,6 +278,7 @@ class Approval:
     # A name keeps the approval's ID when others move.
     name: str | None = None
     because: str | None = None
+    mention: tuple[Mention, ...] = ()
 
     def render(self) -> str:
         trigger = f"when {self.when}" if self.when else ""
@@ -275,7 +292,8 @@ class Approval:
             bind = f"material {{ {' '.join(self.material)} }}"
         elif self.contract:
             bind = f"contract {self.contract}"
-        return f"approval {name}{self.role} {trigger} {{ bind {bind} expires {self.expires} uses 1 }}"
+        told = "".join(m.render() + " " for m in self.mention)
+        return f"approval {name}{self.role} {trigger} {{ {told}bind {bind} expires {self.expires} uses 1 }}"
 
 
 @dataclass(frozen=True)

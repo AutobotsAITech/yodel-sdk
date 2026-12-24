@@ -61,6 +61,7 @@ pub fn install(decls: &mut V, ex: &V) -> Result<Option<V>, Problem> {
             ..Default::default()
         });
     }
+    imply(decls, written, ex);
     let full = expand(last(id), written, ex, decls).map_err(|(clause, text)| Problem {
         text,
         rule: format!("{id}.{clause}"),
@@ -70,6 +71,42 @@ pub fn install(decls: &mut V, ex: &V) -> Result<Option<V>, Problem> {
     strategy.remove("use");
     strategy.insert("graph".into(), json!(last(id)));
     Ok(Some(full))
+}
+
+fn template(written: &V) -> Option<&'static str> {
+    let (_, _, source) = TEMPLATES
+        .into_iter()
+        .find(|t| written["name"] == t.0 && written["version"] == t.1)?;
+    Some(source)
+}
+/// Allow the reads a workflow makes by itself, so that no goal has to list them. They
+/// go last, because a rule without a name is known by the place of its block.
+fn imply(decls: &mut V, written: &V, ex: &V) {
+    let found = template(written).and_then(|t| serde_json::from_str::<V>(t).ok());
+    let found = found.unwrap_or(V::Null);
+    let tools: BTreeSet<&str> = obj(&found["graph"]["nodes"])
+        .values()
+        .flat_map(|n| arr(&n["tools"]))
+        .map(s)
+        .filter(|t| ex["readActions"][*t].is_object())
+        .collect();
+    for goal in decls
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|d| d.values_mut())
+    {
+        if goal["kind"] != "goal" {
+            continue;
+        }
+        for tool in &tools {
+            let known = arr(&goal["allow"])
+                .iter()
+                .any(|a| last(s(&a["action"])) == *tool);
+            if !known && let Some(list) = goal["allow"].as_array_mut() {
+                list.push(json!({"action":tool,"alias":null,"require":[],"prefer":[],"track":[],"budget":{}}))
+            }
+        }
+    }
 }
 
 /// Put each list in place of the marker that stands for it, such as `@facts`.
@@ -113,11 +150,8 @@ pub fn budget(g: &mut V, decls: &V) -> Result<(), String> {
 
 fn expand(graph: &str, written: &V, ex: &V, decls: &V) -> Result<V, Fault> {
     let (name, version) = (s(&written["name"]), s(&written["version"]));
-    let source = TEMPLATES
-        .iter()
-        .find(|t| t.0 == name && t.1 == version)
-        .ok_or_else(|| fault("use", format!("WORKFLOW_UNKNOWN {name} version {version}")))?
-        .2;
+    let source = template(written)
+        .ok_or_else(|| fault("use", format!("WORKFLOW_UNKNOWN {name} version {version}")))?;
     let template: V =
         serde_json::from_str(source).map_err(|e| fault("use", format!("WORKFLOW {e}")))?;
     let clauses = obj(&template["clauses"]);

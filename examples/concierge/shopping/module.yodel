@@ -7,14 +7,12 @@ function goods(c: Cart) returns USD { sum(l in c.lines, l.price * l.quantity) }
 
 policy HouseRules {
     invariant settled: history.clear because "An earlier order for this is still unsettled."
-    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 spend: $500 }
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h spend: $500 }
 }
 
 goal BuyThings for t: Request {
     subject t.errand
     apply HouseRules
-    allow Look
-    allow Lookup
     allow PlaceOrder as c {
         let wanted = t.items
         require sameErrand: c.errand == t.errand because "It was put together for something else."
@@ -24,15 +22,14 @@ goal BuyThings for t: Request {
             because "It leaves out something you asked for."
         require oneOfEach: all(l in c.lines, l.quantity == 1 and l.price >= $0)
             because "It has the wrong quantity of something."
-        require addsUp: c.shipping >= $0 and c.tax >= $0 and goods(c) + c.shipping + c.tax == c.total
+        require addsUp: c.shipping >= $0 and c.tax >= $0
+            and goods(c) + c.shipping + c.tax == c.total
             because "The price doesn't add up."
         require noSubscription: not c.subscription
             because "It would sign you up for repeat deliveries."
         require wellRated: c.rating >= 3.5 because "The seller's rating is too low."
         require inTime: c.arrives <= t.needBy because "It would arrive too late."
         require withinLimit: c.total <= t.limit because "It costs more than you said to spend."
-        require budgetKnown: fresh(Wallet(t.buyer), 10m)
-            because "The household budget is out of date."
         require affordable: c.total <= Wallet(t.buyer).remaining
             because "There isn't enough left in the household budget."
         prefer c.known
@@ -48,10 +45,11 @@ strategy Steps for BuyThings {
     }
 }
 
-fact Carts for errand: EntityRef<Errand> returns Cart from Shops
-fact Wallet for person: EntityRef<Person> returns Money from Household
+fact Carts for errand: Errand returns Cart from Shops
+fact Wallet for person: Person returns Money from Household fresh 10m
+    because "The household budget is out of date."
 
-claim Once(errand: EntityRef<Errand>) { suppress 48h }
+claim Once(errand: Errand) { suppress 48h }
 
 action PlaceOrder for c: Cart observes o: Order {
     authority Act

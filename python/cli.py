@@ -17,6 +17,7 @@ from yodel import (
     describe,
     explorer,
     inquiry,
+    layout,
     policy,
     review,
     vectors,
@@ -89,13 +90,16 @@ def compare(args: argparse.Namespace) -> Any:
     if path.is_dir():
         changed = policy.sources(path)
     else:
-        changed = dict(
-            found, source=yodel.read(path.parent, path.name).decode(), file=path.name
-        )
+        source = yodel.read(path.parent, path.name).decode()
+        # It includes the same files as the version it would replace.
+        includes = yodel.included(root, source)
+        changed = dict(found, source=source, file=path.name, includes=includes)
     old, new = (yodel.call("compile", **f) for f in (found, changed))
     rows = review.compare(
-        review.Side(old, found["source"], found["exports"]),
-        review.Side(new, changed["source"], changed["exports"]),
+        review.Side(old, found["source"], found["exports"], found.get("includes")),
+        review.Side(
+            new, changed["source"], changed["exports"], changed.get("includes")
+        ),
     )
     result = dict(yodel.diff(old, new), rules=rows)
     if result["reviewRequired"] and not rows:
@@ -108,6 +112,22 @@ def compare(args: argparse.Namespace) -> Any:
         print(text)
         raise SystemExit(1)
     return text
+
+
+def arrange(args: argparse.Namespace) -> Any:
+    """Wrap long lines in a module, or say that there are some."""
+    from yodel import project
+
+    root = project.locate(args.package)
+    found = policy.sources(root)
+    new = layout.tidy(found["source"])
+    changed = new != found["source"]
+    if changed:
+        layout.check(found, new)
+        if args.check:
+            raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
+        (root / found["file"]).write_text(new)
+    return dict(file=str(root / found["file"]), changed=changed)
 
 
 def judge(args: argparse.Namespace) -> Any:
@@ -204,6 +224,8 @@ def execute(args: argparse.Namespace) -> Any:
         return measure(args)
     if cmd == "diff":
         return compare(args)
+    if cmd == "fmt":
+        return arrange(args)
     if cmd == "verify":
         return judge(args)
     if cmd in ("replay", "inspect", "step", "reset"):
@@ -358,6 +380,9 @@ def main() -> None:
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
     p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
+    p = sub.add_parser("fmt", help="wrap long lines without changing a rule")
+    p.add_argument("package", nargs="?")
+    p.add_argument("--check", action="store_true", help="fail instead of writing")
     p = sub.add_parser("verify", help="judge every path of a workflow graph")
     p.add_argument("package", nargs="?")
     p.add_argument("--json", action="store_true")

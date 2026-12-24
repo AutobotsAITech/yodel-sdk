@@ -4,30 +4,24 @@ import aftercare.core
 policy HouseRules {
     invariant settled: history.clear
         because "An earlier request about this purchase is still unsettled."
-    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 2592000 }
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 30d }
 }
 
 goal UndoPurchase for t: Request {
     subject t.purchase
     apply HouseRules
-    allow Look
-    allow Lookup
-    allow CancelBooking as r {
+    allow CancelBooking, ReturnItem as r {
         require samePurchase: r.purchase == t.purchase because "It's about another purchase."
         require sameOwner: r.owner == t.owner because "Somebody else bought it."
         require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid
             because "The refund doesn't add up."
         require feeAccepted: r.fee <= t.feeLimit
             because "The fee is higher than you said you would pay."
+    }
+    allow CancelBooking as r {
         require inTime: context.businessInstant < r.until because "The time to cancel has passed."
     }
     allow ReturnItem as r {
-        require samePurchase: r.purchase == t.purchase because "It's about another purchase."
-        require sameOwner: r.owner == t.owner because "Somebody else bought it."
-        require addsUp: r.fee >= $0 and r.refund + r.fee == r.paid
-            because "The refund doesn't add up."
-        require feeAccepted: r.fee <= t.feeLimit
-            because "The fee is higher than you said you would pay."
         require inTime: context.businessInstant < r.until because "The return window has closed."
     }
     confirm history.verified
@@ -42,24 +36,24 @@ strategy Steps for UndoPurchase {
     }
 }
 
-fact Terms for purchase: EntityRef<Purchase> returns Reversal from Merchants
+fact Terms for purchase: Purchase returns Reversal from Merchants
 
-claim Once(purchase: EntityRef<Purchase>) { suppress 30d }
+claim Once(purchase: Purchase) { suppress 30d }
+
+action CancelBooking, ReturnItem for r: Reversal {
+    authority Act
+    require termsKnown: fresh(Terms(r.purchase), 15m) because "The refund terms are out of date."
+    acquire Once(r.purchase)
+}
 
 // Undoing a purchase is always the customer's call.
 action CancelBooking for r: Reversal observes c: Credit {
-    authority Act
-    require termsKnown: fresh(Terms(r.purchase), 15m) because "The refund terms are out of date."
     approval Owner { bind all expires 1h uses 1 }
-    acquire Once(r.purchase)
     confirm Refunded(r, c)
 }
 
 action ReturnItem for r: Reversal observes c: Credit {
-    authority Act
-    require termsKnown: fresh(Terms(r.purchase), 15m) because "The refund terms are out of date."
     approval Owner { bind all expires 24h uses 1 }
-    acquire Once(r.purchase)
     confirm Refunded(r, c)
 }
 

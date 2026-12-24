@@ -42,7 +42,10 @@ A rule was named by its position, so adding one line to the shopping policy brok
 `because`. See [the guide](../../LANGUAGE.md#name-rules-and-explain-them). Rows of a
 `decision` table are still named by position.
 
-### 3. Shared types and limits across goals
+### 3. Shared types and limits across goals (declarations built)
+
+Modules can now `include` a file of facts, constants and functions. See
+[the guide](../../LANGUAGE.md#share-a-file). Types and budgets still can't be shared.
 
 A module has one goal and one package, which keeps each policy small. An assistant
 needs several, and they share a customer, a wallet and a monthly budget.
