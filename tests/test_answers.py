@@ -117,8 +117,8 @@ class Fields(unittest.TestCase):
         def add(exports):
             exports["records"]["Order"]["offer"] = "Offer"
 
-        proof = "    require e.intent == p.intent and e.item == p.item\n"
-        whole = (proof, proof.replace("\n", " and e.offer == p\n"))
+        proof = "    require e matches p on intent, item\n"
+        whole = (proof, "    require (e matches p on intent, item) and e.offer == p\n")
         self.assertEqual(warned(PURCHASE, whole, change=add), {})
         item = ("        require p.item == t.item\n", "")
         self.assertNotIn(

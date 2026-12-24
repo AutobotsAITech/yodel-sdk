@@ -987,13 +987,19 @@ class _Job:
             return self.commit("no")
         text = self.application.describe(deepcopy(self.choice))
         for role in dict.fromkeys(roles[r] for r in rules):
+            told = [
+                said
+                for rule, asked in roles.items()
+                if asked == role
+                for said in self.policy.mentions(found, rule)
+            ]
             s["questions"].append(
                 dict(
                     id=f"{self.record.id}.{len(s['questions']) + 1}",
                     round=rounds + 1,
                     role=role,
                     terms=found["fingerprint"],
-                    text=text,
+                    text=" ".join([text, *told]),
                     proposal=self.choice,
                     asked=self.runner._now(),
                     open=True,

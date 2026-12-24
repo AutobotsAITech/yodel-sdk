@@ -9,7 +9,7 @@ from .facts import title
 from .policy import Policy, load
 from .snapshot import declaration, declarations
 
-FIELDS = {"name", "change", "approve", "expect", "rule"}
+FIELDS = {"name", "change", "approve", "expect", "rule", "mentions"}
 
 
 def put(data: Any, path: str, value: Any) -> None:
@@ -70,7 +70,14 @@ def check(policy: Policy, base: Data, case: Data) -> str | None:
     )
     prefix = goal.rsplit(".", 1)[0] + "."
     rules = [rule.removeprefix(prefix) for rule, _ in decision["reasons"]]
-    if decision["verdict"] == case["expect"] and case.get("rule") in (None, *rules):
+    told = [mention.rsplit(".", 1)[1] for _, mention in result.get("mentions", [])]
+    passed = decision["verdict"] == case["expect"] and case.get("rule") in (
+        None,
+        *rules,
+    )
+    if passed and sorted(case.get("mentions", told)) != sorted(told):
+        return f"{case['name']}: expected to mention {case['mentions']}, got {told}"
+    if passed:
         return None
     because = ", ".join(
         f"{r} {code}" for r, (_, code) in zip(rules, decision["reasons"])

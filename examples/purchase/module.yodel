@@ -33,14 +33,14 @@ action PlaceOrder for p: Offer observes e: Order {
 }
 
 // What the shop says now. A stale or missing answer blocks the order.
-fact Current for intent: EntityRef<Purchase> returns Offer from Catalog
+fact Current for intent: Purchase returns Offer from Catalog
 
 // Stops a second order for the same request.
-claim Once(intent: EntityRef<Purchase>) { suppress 24h }
+claim Once(intent: Purchase) { suppress 24h }
 
 // What the shop's receipt has to show.
 evidence Placed for p: Offer observes e: Order {
     issuer Shop
-    require e.intent == p.intent and e.item == p.item
+    require e matches p on intent, item
     confirm e.accepted and e.charged == p.total
 }

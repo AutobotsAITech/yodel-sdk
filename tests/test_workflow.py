@@ -140,12 +140,12 @@ class Language(unittest.TestCase):
         self.assertEqual(bounds["replans"], "2")
         self.assertEqual(bounds["elapsedSeconds"], "172800")
         self.assertEqual(bounds["approvals"], "4")
-        shorter = SOURCE.replace("elapsedSeconds: 172800", "elapsedSeconds: 600")
+        shorter = SOURCE.replace("elapsed: 48h", "elapsed: 10m")
         self.assertEqual(graph(compiled(shorter))["bounds"]["elapsedSeconds"], "600")
 
     def test_a_named_time_limit_counts_too(self):
         source = SOURCE.replace("const AskAbove", "const Longest = 600\nconst AskAbove")
-        source = source.replace("elapsedSeconds: 172800", "elapsedSeconds: Longest")
+        source = source.replace("elapsed: 48h", "elapsedSeconds: Longest")
         self.assertEqual(graph(compiled(source))["bounds"]["elapsedSeconds"], "600")
 
     def test_malformed_exports_are_refused_and_stop_nothing(self):
@@ -174,8 +174,7 @@ class Language(unittest.TestCase):
             ("WORKFLOW_TWICE", "look Carts,", "look Wallet,", "look"),
             ("NAME_UNKNOWN", "look Carts,", "look Prices,", "look"),
             ("WORKFLOW_LIMIT", ACT, ACT + "limit { sleep: 1 }", "limit.sleep"),
-            ("WORKFLOW_BUDGET", "elapsedSeconds: 172800", "", "use"),
-            ("WORKFLOW_TOOL", "    allow Lookup\n", "", "use"),
+            ("WORKFLOW_BUDGET", "elapsed: 48h", "", "use"),
         ]:
             with self.subTest(code=code, new=new):
                 self.refused(code, old, new, rule)

@@ -5,21 +5,22 @@ use crate::*;
 fn warn(rule: &str, code: &str, detail: String) -> V {
     json!({"rule":rule,"code":code,"result":"WARNING","owner":"compiler","point":"build","detail":detail})
 }
-/// Give the proposal one name, whatever a goal or an action calls it.
-fn rename(e: &mut V, from: &str) {
+/// Give a value another name, such as one for the proposal that a goal and an action
+/// may call by different ones.
+pub fn rename(e: &mut V, from: &str, to: &str) {
     if e[1] == "lit" {
         return;
     }
     if e[1] == "path" {
         let rest = s(&e[2]).strip_prefix(from).map(str::to_owned);
         if let Some(rest) = rest.filter(|r| r.is_empty() || r.starts_with('.')) {
-            e[2] = json!(format!("candidate{rest}"));
+            e[2] = json!(format!("{to}{rest}"));
         }
         return;
     }
     for x in e.as_array_mut().into_iter().flatten() {
         if x.is_array() {
-            rename(x, from)
+            rename(x, from, to)
         }
     }
 }
@@ -37,7 +38,7 @@ fn fields(e: &V) -> Option<BTreeSet<String>> {
     simple.then_some(found)
 }
 /// Every name an expression, clause or type mentions, up to its first dot.
-fn mentions(v: &V, module: &str, out: &mut BTreeSet<String>) {
+pub fn mentions(v: &V, module: &str, out: &mut BTreeSet<String>) {
     match v {
         V::String(text) => {
             let text = text.strip_prefix(&format!("{module}.")).unwrap_or(text);
@@ -100,6 +101,22 @@ pub fn unexplained(messages: &V, decls: &V) -> Vec<V> {
     }
     checks
 }
+/// `and` goes before `or`, but not every reader knows that.
+pub fn mixed(rules: &V) -> Vec<V> {
+    let detail = "This mixes `and` with `or`. Put parentheses around the part that goes first.";
+    arr(rules)
+        .iter()
+        .map(|r| warn(s(r), "MIXED_LOGIC", detail.into()))
+        .collect()
+}
+/// An explicit `value(...)` that a rule reads whether or not anything is there.
+pub fn unchecked(rules: &BTreeSet<String>) -> Vec<V> {
+    let detail = "This reads a `value(...)` that may be missing. Check it first, as in `when x is known`, or give another with `else`.";
+    rules
+        .iter()
+        .map(|r| warn(r, "UNCHECKED_VALUE", detail.into()))
+        .collect()
+}
 pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, String> {
     let mut checks = unused(written, module);
     let goal = obj(decls).values().find(|d| d["kind"] == "goal");
@@ -111,7 +128,7 @@ pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, St
         for (owner, name) in [(allow, s(&allow["alias"])), (action, input)] {
             for r in arr(&owner["require"]) {
                 let mut e = r[1].clone();
-                rename(&mut e, name);
+                rename(&mut e, name, "candidate");
                 if let Some(f) = fields(&e) {
                     rules.push((s(&r[0]), e, f))
                 }
@@ -137,7 +154,7 @@ pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, St
         }
         for (i, a) in arr(&action["approval"]).iter().enumerate() {
             let mut when = a["when"].clone();
-            rename(&mut when, input);
+            rename(&mut when, input, "candidate");
             let Some(about) = fields(&when) else { continue };
             let mut tests: Vec<_> = rules
                 .iter()
@@ -211,13 +228,18 @@ fn calls(e: &V, decls: &V, kind: &str) -> bool {
     e[1] == "call" && decls[s(&e[2])]["kind"] == kind
 }
 /// The conditions and limits in one block, apart from what it confirms.
-fn tests(d: &V) -> Vec<&V> {
+pub fn tests(d: &V) -> Vec<&V> {
     let mut found = vec![];
     for key in ["require", "prefer", "invariant"] {
         found.extend(arr(&d[key]).iter().map(|r| &r[1]))
     }
     for a in arr(&d["approval"]) {
-        found.push(if a.is_object() { &a["when"] } else { &a[2] })
+        if a.is_object() {
+            found.push(&a["when"]);
+            found.extend(arr(&a["mention"]).iter().map(|m| &m[1]))
+        } else {
+            found.push(&a[2])
+        }
     }
     found.extend(obj(&d["budget"]).values());
     found
@@ -228,7 +250,7 @@ fn found_by(fact: &V) -> Vec<&str> {
     keys.filter_map(|k| s(k).split('.').next()).collect()
 }
 /// The parts of a rule that must all hold.
-fn conjuncts(e: &V) -> Vec<&V> {
+pub fn conjuncts(e: &V) -> Vec<&V> {
     if e[1] != "and" {
         return vec![e];
     }

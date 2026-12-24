@@ -11,6 +11,8 @@ algorithms in Python.
 * [Errors and warnings](#errors-and-warnings)
 * [Versions](#versions)
 * [Name rules and explain them](#name-rules-and-explain-them)
+* [Say it once](#say-it-once)
+* [Values that may be missing](#values-that-may-be-missing)
 * [Do several things or none](#do-several-things-or-none)
 * [Standard workflows](#standard-workflows)
 * [Name conditions and values](#name-conditions-and-values)
@@ -80,6 +82,7 @@ evidence Placed for p: Offer observes e: Order {
 | `budget { ... }` | `policy`, `goal`, `allow` | Stop when usage plus this action would pass a limit |
 | `approval Role when X { ... }` | `action` | Ask this role. Several roles must all say yes |
 | `approval none because "..."` | `action` | Nobody has to agree, and why |
+| `mention name: "..." when X` | `approval` | [Tell whoever is asked](#tell-the-person-who-approves) about X |
 | `acquire Claim(...)` | `action` | Hold a claim before acting |
 | `confirm X` | `goal`, `action`, `evidence` | What proves success |
 
@@ -92,12 +95,15 @@ An action takes `effect`, `requires` and `execution` from its connector's
 manifest. If exactly one manifest fits, leave out `connector` and `binding` too.
 Anything you do write has to agree with the manifest.
 
+A goal that uses a [standard workflow](#standard-workflows) doesn't have to allow the reads
+the workflow makes, such as `Look`. In a declaration, write `Load` for `EntityRef<Load>`.
+
 ### Budgets
 
 Counters such as `writes`, `reads`, `steps` and `interruptions` add the action's
 cost from the manifest. `spend` and `liability` add an amount from the proposal,
 so the manifest names the field, as in `"amounts": {"spend": "total"}`. The lowest
-limit wins if several apply.
+limit wins if several apply. Write `elapsed: 24h` for `elapsedSeconds: 86400`.
 
 ### Facts
 
@@ -121,6 +127,20 @@ separate observations. `policy.fact(name, rows, at=...)` builds one.
 Two different answers with the same version conflict, as do two unversioned ones
 from the same instant. The host still checks signatures, and leaves out anything it
 can't vouch for. The order of the list never matters.
+
+If every rule needs the same age, give it where the fact is declared:
+
+```text
+fact Current for intent: Purchase returns Offer from Catalog fresh 15m
+    because "The price is out of date."
+```
+
+Every action that relies on the fact then gets the rule `freshCurrent`, whether the action reads it
+or the goal does. A rule can still ask for less than 15 minutes. A fact that no rule reads isn't
+checked, and evidence can't read one with an age, because a receipt comes too late.
+
+This is safer than `require fresh(...)` in an `allow` block. The goal's rules are judged again when the
+receipt comes in, so a receipt that takes longer than the age would be refused.
 
 `policy.evaluate` returns `facts`, the state of each fact the decision read. If
 every candidate was refused, each fact has the worst state any of them found:
@@ -159,7 +179,7 @@ the same receipt, so they share an issuer.
 A module has one goal, and `GOAL_MULTIPLE` rejects a second. If two goals could
 allow the same action, the laxer one would decide. Put another goal in its own
 folder and load it as its own policy. Each keeps its own digest, approvals and
-usage. A module also imports one package of types. Share a package by listing it
+usage. Modules can [share declarations](#share-a-file). A module also imports one package of types. Share a package by listing it
 under `dependencies` in `exports.json`.
 
 ### Values
@@ -248,6 +268,8 @@ under `checks`, and `yodel check --strict` fails on them.
 | `UNUSED` | Nothing uses this declaration |
 | `UNEXPLAINED` | Another rule has `because`, and this one that can refuse doesn't |
 | `UNNAMED` | Another rule has `because`, and this one's ID depends on its place |
+| `UNCHECKED_VALUE` | A rule reads `value(x)` without [checking it](#values-that-may-be-missing) first |
+| `MIXED_LOGIC` | A rule mixes `and` with `or` without parentheses |
 | `UNREAD` | No rule reads a field, and [no reason is given](#answer-what-the-compiler-asks) |
 | `UNASKED` | A write asks nobody, and no reason is given |
 | `STALE_ANSWER` | A field says why no rule reads it, but none needs to say |
@@ -563,6 +585,87 @@ digest, so do it while few approvals are open.
 Once one rule has `because`, `yodel check --strict` asks for a name and words on every
 other `require` and `invariant` that can refuse an action.
 
+## Say it once
+
+A shorter form means exactly what it stands for. It gives the same program and digest as
+writing it out in the same order, so either form can replace the other. `yodel fmt` wraps lines
+over 100 characters.
+
+### Rules that actions share
+
+List several actions, then give each a block for what is its own:
+
+```text
+allow PlaceBid, BookLoad as d {
+    require open: Posting(t.load).available
+}
+allow BookLoad as d {
+    require atListed: d.total == Posting(t.load).listed
+}
+```
+
+Everything said about an action has to hold, so another block can only make it stricter. Use the
+same name for the proposal in each. An action has one block of its own at most.
+
+Actions can share clauses in the same way. A shared declaration leaves out `observes` and
+`confirm`, and each action still needs a declaration that has them:
+
+```text
+action PlaceBid, BookLoad for d: Deal {
+    authority Act
+    approval Driver { bind all expires 15m uses 1 }
+}
+action PlaceBid for d: Deal observes b: Bid { acquire Bidding(d.load) confirm BidPlaced(d, b) }
+```
+
+A `let` in the goal, before the first `allow`, can be used in every block.
+
+### Compare several fields
+
+```text
+require sameTrip: d matches Posting(t.load) on origin, destination, pickup
+```
+
+This stands for `d.origin == Posting(t.load).origin and ...`. Put it in parentheses if a comma
+follows, as in a list of arguments.
+
+### Share a file
+
+```text
+language 2.0
+import deals.core
+include "../common.yodel"
+```
+
+An included file can have constants, functions, facts, claims and evidence, and nothing else. They
+count as the module's own, and those it doesn't use are left out. The types they name have to be in the
+module's own package. The file has to be in the module's folder or the one above. Clients of
+`yodel-core` pass its text under `includes`, by the name in the module.
+
+## Values that may be missing
+
+An `Optional` value has to be checked before a rule can use it:
+
+```text
+require listed: d.total >= post.price when post.price is known
+require wanted: t.broker is unknown or t.broker == post.broker
+```
+
+The check has to come first in the same rule: in `when`, on the left of `and` or `or`, or as the
+subject of a `match`. Without one, `post.price` is an `UNCHECKED` error. Otherwise
+`risk != Blocked` would pass when nobody knows the risk. Two values that may both be missing can
+be compared, and are equal if both are.
+
+`else` gives another value instead:
+
+```text
+require near: post.deadhead <= t.maxDeadhead else limits.maxDeadhead else 200.0
+```
+
+A function can use its parameters unchecked, and each rule that calls it is held to this.
+`present(x)` and `value(x)` still work. They are what `is known` and a checked name stand for. This isn't
+the same as `known(x)`, which asks whether something could be looked up at all.
+
 ## Do several things or none
 
 A run makes one write, so a trip takes several. A `plan` lists them, the action that
@@ -802,6 +905,25 @@ what the provider does, mark it `effect`.
 An approval only answers whether the user agreed. YODEL still checks the current
 candidate against every requirement, budget and authority. The PostgreSQL host
 is stricter and approves one exact reviewed document in every mode.
+
+### Tell the person who approves
+
+Some things don't rule an action out, but the person who agrees to it should know:
+
+```text
+approval Driver {
+    mention lowPrice: "That's below what this lane usually pays." when d.total < Usual(d.load).low
+    bind all expires 15m uses 1
+}
+```
+
+If the condition holds, `policy.evaluate` lists it under `mentions` and `policy.mentions(result)`
+returns the words. `Runner` adds them to its question. Other hosts have to show them. A case in
+`cases.json` can list the names it expects, as in `"mentions": ["lowPrice"]`.
+
+A yes covers what was mentioned with it. If something else applies by the time the action runs, it
+asks again. If a condition can't be evaluated, nobody is asked and the verdict is
+`NEEDS_EVIDENCE`. The words themselves stay outside the digest, like `because`.
 
 ## Describe fields
 

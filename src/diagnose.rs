@@ -25,7 +25,7 @@ fn nearest<'a>(name: &str, options: impl Iterator<Item = &'a str>) -> Option<&'a
         .min_by_key(close)
         .filter(|o| close(o) * 3 <= name.len().max(3))
 }
-const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because step undo within graph version";
+const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because mention fresh step undo within graph version";
 
 /// Explain a message, given the source text of the rule it is about.
 fn explain(text: &str, r: &V, names: &V) -> Option<String> {
@@ -91,7 +91,24 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "LANGUAGE_VERSION" => format!("This compiler reads language {}.", syntax::LANGUAGE),
         "GOAL_MULTIPLE" => "A module has one goal. Put the others in modules of their own.".into(),
         "GOAL" => "Declare a goal.".into(),
-        "ALLOW_DUPLICATE" => "Allow an action once, with every requirement in that block.".into(),
+        "ALLOW_DUPLICATE" => "Give an action one block of its own. Rules it shares can go in `allow This, Other as p { ... }`.".into(),
+        "ALLOW_ALIAS" => format!("Another block calls this proposal {last}. Use the same name in both."),
+        "ACTION_INCOMPLETE" => format!("Add `action {second} for ... observes ... {{ ... }}` to say what confirms it."),
+        "ACTION_SHARED" => format!("A block for several actions can't confirm one. Put this in a declaration of {second} by itself."),
+        "ACTION_INPUT" => format!("Every block about {second} has to give its proposal the same name and type."),
+        "UNCHECKED" => {
+            let value = words[1..].join(" ");
+            format!("It may be missing. Check it first, as in `when {value} is known`, or give another with `{value} else ...`.")
+        }
+        "ELSE_ALWAYS" => "This is always there, so nothing after `else` would ever be used.".into(),
+        "DURATION" => "Give a length of time, as in 30m, 4h or 2d.".into(),
+        "FRESH_ITEM" => format!("Each item reads another row of {second}, so one rule can't check the age of them all. Leave `fresh` out of the fact and check it in this rule."),
+        "FRESH_READ" => format!("Only an action declared here can check how old {second} is. Leave `fresh` out of the fact, or don't read it here."),
+        "FRESH_POLICY" => "A policy's approval can't check how old a fact is. Ask for this approval in the action instead.".into(),
+        "FRESH_PROOF" => format!("A receipt is judged after the write, too late to look {last} up again. Read it in a rule of the action or the goal, or leave `fresh` out of the fact."),
+        "INCLUDE_MISSING" => format!("There is no file {second} to include."),
+        "INCLUDE_NESTED" => "An included file holds declarations only. Put its imports and includes in the module.".into(),
+        "INCLUDE_KIND" => format!("A {second} belongs to one module. Share constants, functions, facts, claims and evidence."),
         "MISSING_CONFIRM" => "Say what proves this succeeded with a confirm clause.".into(),
         "MISSING_AUTHORITY" => "Name the authority this action needs.".into(),
         "PROOF_PATH" => "An action that writes must confirm with evidence, as in `confirm Proof(p, e)`.".into(),
@@ -121,7 +138,7 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "ORDER" => "These values have no order. Compare them with == or in.".into(),
         "LET_UNUSED" => "Use this name or delete it.".into(),
         "SYNTAX_COMPARE" => "Split a chained comparison with and.".into(),
-        "OPTIONAL" => "Check `present(x)` and read it with `value(x)`.".into(),
+        "OPTIONAL" => "Only a value that may be missing can be checked with `is known`.".into(),
         "ROLE_MISSING" => "Say what this step does with a role, such as compute, review, approval, effect or verification.".into(),
         "ROLE" => "A step's role has to match its tools and results. See Workflow graphs in LANGUAGE.md.".into(),
         "NODE_RESERVED" => format!("{second} is a way to end a run. Give this step another name."),
@@ -180,11 +197,10 @@ fn locate(source: &str, text: &str, span: (usize, usize)) -> (usize, usize) {
         .map_or(span, |m| (span.0 + m.start(), span.0 + m.end()))
 }
 pub fn report(r: &V, problems: &[Problem]) -> V {
-    let source = s(&r["source"]);
-    let file = s(&r["file"]);
+    let own = s(&r["file"]);
     let module = s(&r["module"]);
     // Parsing again is cheap, and errors are rare.
-    let ast = syntax::parse(module, source, file).unwrap_or(V::Null);
+    let ast = syntax::parse(module, s(&r["source"]), own, &r["includes"]).unwrap_or(V::Null);
     let spans = &ast["sourceMap"];
     let names: V = obj(&ast["decls"])
         .keys()
@@ -199,6 +215,18 @@ pub fn report(r: &V, problems: &[Problem]) -> V {
         {
             rule = parent
         }
+        let file: &str = if let Some(file) = &p.file {
+            file
+        } else if p.at.is_none() {
+            spans[rule]["file"].as_str().unwrap_or(own)
+        } else {
+            own
+        };
+        let source = if file == own {
+            s(&r["source"])
+        } else {
+            s(&r["includes"][file])
+        };
         let n = |v: &V| s(v).parse::<usize>().ok();
         let span = p.at.or_else(|| {
             let span = &spans[rule];

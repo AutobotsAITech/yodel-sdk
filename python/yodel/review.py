@@ -17,7 +17,13 @@ COMMENT = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*|/\*.*?\*/', re.S)
 class Side:
     """One version of a policy, with the text of each of its rules."""
 
-    def __init__(self, bundle: Data, source: str, exports: Data):
+    def __init__(
+        self,
+        bundle: Data,
+        source: str,
+        exports: Data,
+        includes: dict[str, str] | None = None,
+    ):
         self.decls: Data = bundle["semantic"]["decls"]
         self.semantic: Data = bundle["semantic"]
         self.fields: Data = bundle.get("fields", {})
@@ -25,13 +31,15 @@ class Side:
         self.messages: Data = bundle.get("messages", {})
         self.unasked: Data = bundle.get("unasked", {})
         self.source = source.encode()
+        self.includes = {k: v.encode() for k, v in (includes or {}).items()}
         self.exports = exports
 
     def text(self, rule: str) -> str:
         if rule not in self.spans:
             return ""
         span = self.spans[rule]
-        raw = self.source[int(span["start"]) : int(span["end"])].decode()
+        source = self.includes.get(span.get("file", ""), self.source)
+        raw = source[int(span["start"]) : int(span["end"])].decode()
         plain = COMMENT.sub(lambda m: m[0] if m[0][0] == '"' else " ", raw)
         return " ".join(plain.split())
 

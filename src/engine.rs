@@ -952,10 +952,12 @@ const CLAUSES: [(&str, &str); 13] = [
         "kind input returns exclusive waits rules otherwise outcomes",
     ),
     ("allow", "action alias require prefer track budget"),
-    ("approval", "role when bind expires uses mode contract name"),
+    (
+        "approval",
+        "role when bind expires uses mode contract name mention",
+    ),
 ];
-const FEATURES: &str =
-    "claims graph graphContracts typedEvidence expressions approvalBinding decisions plans";
+const FEATURES: &str = "claims graph graphContracts typedEvidence expressions approvalBinding decisions plans mentions";
 /// Snapshot fields that affect a decision. A misspelled one is refused, because
 /// ignoring `prohibited` would allow what the host meant to stop.
 const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";
@@ -1273,6 +1275,7 @@ fn decide(r: &V) -> Res {
     let mut fingerprint = String::new();
     let mut costs = json!({});
     let mut required = false;
+    let mut mentions: Vec<V> = vec![];
     if let Some((_, p, test, sights)) = candidates.into_iter().next() {
         ctx.sights = sights;
         selected = p.clone();
@@ -1302,6 +1305,20 @@ fn decide(r: &V) -> Res {
                 String::new()
             }
         };
+        // A yes covers what the person was told, so another warning needs another yes.
+        let mut told: BTreeMap<String, Vec<(&str, Finding)>> = BTreeMap::new();
+        for (i, a) in arr(&action["approval"]).iter().enumerate() {
+            for m in arr(&a["mention"]) {
+                let found = finding(ctx.expr(&m[1]));
+                let list = told.entry(approval_id(action_id, i, a)).or_default();
+                list.push((s(&m[0]), found));
+            }
+        }
+        if !told.is_empty() && !fingerprint.is_empty() {
+            let said = told.values().flatten().filter(|m| m.1 == True);
+            let said: Vec<&str> = said.map(|m| m.0).collect();
+            fingerprint = digest(&json!([fingerprint, "mentions", said]));
+        }
         if r["op"] == "verify" {
             // Every proof the action or the goal names has to hold.
             let named = |rules: &V, id: &str| {
@@ -1390,6 +1407,14 @@ fn decide(r: &V) -> Res {
                         snap["cutoff"]
                     ])));
                     dec.approvals.insert(id.clone());
+                    for (rule, found) in told.get(&id).into_iter().flatten() {
+                        match *found {
+                            True => mentions.push(json!([id, rule])),
+                            False => (),
+                            // Nobody is asked before it is clear what to tell them.
+                            f => dec.check(rule, f, snap, &snap["evidence"]),
+                        }
+                    }
                     if let Some((priority, code)) =
                         unapproved(snap, &a["role"], &fingerprint, &a["expires"][2])
                     {
@@ -1431,6 +1456,9 @@ fn decide(r: &V) -> Res {
     }
     let operation = operation_id(program, snap, &selected);
     let mut out = json!({"decision":dec.finish(&costs),"selected":selected,"operation":operation,"fingerprint":fingerprint,"approvalRequired":required,"evidence":snap["evidence"]});
+    if !mentions.is_empty() {
+        out["mentions"] = json!(mentions);
+    }
     if !ctx.sights.is_empty() {
         let now = millis(&snap["instant"]).map_err(|_| "INSTANT")?;
         let facts: Vec<_> = ctx

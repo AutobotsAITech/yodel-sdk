@@ -221,6 +221,19 @@ class Policy:
             for rule, code in decision["reasons"]
         ]
 
+    def mentions(self, result: Data, approval: str | None = None) -> list[str]:
+        """What the policy wants whoever approves this to be told, in its own words.
+
+        Show it with the proposal. The yes covers it. `approval` leaves out what is
+        for the people another approval asks.
+        """
+        words = self.bundle.get("messages", {})
+        return [
+            words[mention]
+            for asked, mention in result.get("mentions", [])
+            if approval in (None, asked)
+        ]
+
     def decide(
         self, decision: str, state: Data, *, instant: datetime | str, tenant: str
     ) -> Data:
