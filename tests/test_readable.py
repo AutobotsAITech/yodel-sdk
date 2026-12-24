@@ -351,6 +351,24 @@ class Same(Case):
                 base, 'include "../common.yodel"\n// include "x.yodel"\n'
             )
             self.assertEqual(found, {"../common.yodel": FACTS})
+            line = 'include "../common.yodel"'
+            for source in (
+                "  " + line,
+                "\t" + line,
+                "/* Shared */ " + line,
+                "/* Shared\n */" + line,
+                f"language 2.0 import deals.core {line}",
+                'include // Shared\r\n "../common.yodel"',
+                HEAD + "  " + line + "\n" + RULES,
+            ):
+                with self.subTest(source=source):
+                    self.assertEqual(y.included(base, source), found)
+            (base / "other.yodel").write_text(FACTS)
+            both = y.included(base, f'  {line} include "other.yodel"')
+            self.assertEqual([*both], ["../common.yodel", "other.yodel"])
+            for source in (f"// {line}", f"/*\n{line}\n*/", f"const A = $1\n{line}"):
+                with self.subTest(source=source):
+                    self.assertEqual(y.included(base, source), {})
             for bad in ("../../secret.yodel", "/etc/passwd", "../common.txt"):
                 with (
                     self.subTest(bad=bad),
@@ -633,6 +651,25 @@ class Mentions(Case):
         far = self.judge(source, deadhead="150", yes=[near["yes"]])
         self.assertEqual(
             (far["verdict"], far["told"]), ("NEEDS_APPROVAL", ["It's far."])
+        )
+        told = self.judge(source, deadhead="150", yes=[far["yes"]])
+        self.assertEqual(told["verdict"], "ALLOW")
+
+    def test_a_yes_covers_only_what_was_shown(self):
+        """The second approval's warning always holds, but it isn't always asked for."""
+        second = (
+            "approval far: Owner when Posting(d.load).deadhead > 100.5 "
+            '{ mention long: "It\'s a long way." when d.total > $1 '
+            "bind all expires 15m uses 1 }\n    "
+        )
+        source = self.swap((self.BIND, second + self.BIND))
+        near = self.judge(source, deadhead="45")
+        self.assertEqual((near["verdict"], near["told"]), ("NEEDS_APPROVAL", []))
+        again = self.judge(source, deadhead="45", yes=[near["yes"]])
+        self.assertEqual(again["verdict"], "ALLOW")
+        far = self.judge(source, deadhead="150", yes=[near["yes"]])
+        self.assertEqual(
+            (far["verdict"], far["told"]), ("NEEDS_APPROVAL", ["It's a long way."])
         )
         told = self.judge(source, deadhead="150", yes=[far["yes"]])
         self.assertEqual(told["verdict"], "ALLOW")

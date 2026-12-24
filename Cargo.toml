@@ -13,5 +13,7 @@ chrono = { version="0.4", default-features=false, features=["std"] }
 bigdecimal = "0.4"
 
 [profile.release]
-# Symbols push the Linux binary past the 4 MiB limit on release files.
+# Release files can't be over 4 MiB, and without these the Linux binary is. LTO would shrink
+# it too, but on macOS the same source then gives different bytes in another folder.
 strip = true
+codegen-units = 1

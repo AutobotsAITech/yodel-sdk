@@ -922,8 +922,10 @@ returns the words. `Runner` adds them to its question. Other hosts have to show 
 `cases.json` can list the names it expects, as in `"mentions": ["lowPrice"]`.
 
 A yes covers what was mentioned with it. If something else applies by the time the action runs, it
-asks again. If a condition can't be evaluated, nobody is asked and the verdict is
-`NEEDS_EVIDENCE`. The words themselves stay outside the digest, like `because`.
+asks again. A plan's review doesn't show what an undo would mention, so an undo that mentions
+something to the role that agreed to the plan asks again too. If a condition can't be evaluated,
+nobody is asked and the verdict is `NEEDS_EVIDENCE`. The words themselves stay outside the digest,
+like `because`.
 
 ## Describe fields
 

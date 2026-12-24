@@ -167,7 +167,16 @@ def inputs(name: str, source: str | None = None, file: str = "module.yodel") -> 
     return gather(directory(name), name, source, file)
 
 
-INCLUDE = re.compile(r'^include\s+("(?:[^"\\]|\\.)*")', re.M)
+# What a module opens with, once its comments are gone. Like `header` in src/syntax.rs,
+# this takes any space between words, and it doesn't matter where a line starts.
+SPACE = r"[ \t\r\n]*"
+TEXT = r'"(?:[^"\\\x00-\x1f]|\\.)*"'
+WORD = r"[A-Za-z_][A-Za-z0-9_]*"
+HEADER = re.compile(
+    rf"{SPACE}(?:language\b{SPACE}[^ \t\r\n]+{SPACE})?"
+    rf"(?:import\b{SPACE}{WORD}(?:{SPACE}\.{SPACE}{WORD})*{SPACE})*"
+    rf"((?:include{SPACE}{TEXT}{SPACE})*)"
+)
 NOTE = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
 
 
@@ -179,7 +188,8 @@ def included(base: Path, source: str) -> dict[str, str]:
     """
     found = {}
     plain = NOTE.sub(lambda m: m[1] or " ", source)
-    for name in map(json.loads, INCLUDE.findall(plain)):
+    header = HEADER.match(plain)
+    for name in map(json.loads, re.findall(TEXT, header[1] if header else "")):
         path = Path(os.path.normpath(base / name))
         root = base.parent if path.parent == base.parent else base
         if (

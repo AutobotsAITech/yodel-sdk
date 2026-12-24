@@ -209,7 +209,8 @@ pub fn review(r: &V) -> Res {
 /// the plan it was given for and `paid` what earlier undos have cost.
 ///
 /// The yes covers an undo while the total stays within the plan's limit. Past that,
-/// or if the yes was revoked, the verdict stays NEEDS_APPROVAL.
+/// or if the yes was revoked, the verdict stays NEEDS_APPROVAL. It also does if the
+/// undo has something to tell whoever agreed, because the review didn't show it.
 pub fn undo(r: &V) -> Res {
     let (_, plan) = find(r)?;
     let ex = &r["exports"];
@@ -240,8 +241,15 @@ pub fn undo(r: &V) -> Res {
             && consent["fingerprint"] == r["fingerprint"]
             && consent["declined"] != true
             && consent["revoked"] != true;
+        let untold = arr(&r["program"]["decls"][s(&step[2])]["approval"])
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a["role"] == plan["approval"]["role"])
+            .map(|(i, a)| engine::approval_id(s(&step[2]), i, a))
+            .any(|id| arr(&found["mentions"]).iter().any(|m| m[0] == id));
         if found["decision"]["verdict"] == "NEEDS_APPROVAL"
             && agreed
+            && !untold
             && !limit.is_null()
             && !over(&total, &limit)?
         {

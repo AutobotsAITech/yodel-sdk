@@ -348,6 +348,25 @@ class Deciding(Base):
                 verdict = self.policy.authorize(snap)["verdict"]
                 self.assertEqual(verdict, "ALLOW" if covered else "NEEDS_APPROVAL")
 
+    def test_a_yes_covers_no_undo_with_something_new_to_say(self):
+        asks = "approval Traveler { bind all"
+        self.assertIn(asks, SOURCE)
+        about = 'mention costly: "You lose some of it." when c.fee > $50'
+        source = SOURCE.replace(asks, f"approval Traveler {{ {about} bind all")
+        self.policy = y.Policy(compiled(source), y.closure(TRIP)[0])
+        self.addCleanup(self.policy.close)
+        self.plan = Plan(self.policy, "WholeTrip")
+        plan = self.agreed()
+        self.assertTrue(plan.undo("out", self.cancel("out", 50))["covered"])
+        snap = self.cancel("out", 60)
+        found = plan.undo("out", snap)
+        self.assertEqual((found["covered"], found["approvals"]), (False, []))
+        self.assertEqual(found["decision"]["verdict"], "NEEDS_APPROVAL")
+        self.assertEqual(self.policy.mentions(found), ["You lose some of it."])
+        # Whoever is then told and agrees has agreed to this undo.
+        snap["approvals"] = [self.policy.approval(found, "Traveler", at=self.world.now)]
+        self.assertEqual(self.policy.authorize(snap)["verdict"], "ALLOW")
+
     def test_a_request_cannot_raise_the_limit_later(self):
         plan = self.agreed()
         self.task["undoLimit"] = "900"

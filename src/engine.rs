@@ -1306,16 +1306,28 @@ fn decide(r: &V) -> Res {
             }
         };
         // A yes covers what the person was told, so another warning needs another yes.
-        let mut told: BTreeMap<String, Vec<(&str, Finding)>> = BTreeMap::new();
-        for (i, a) in arr(&action["approval"]).iter().enumerate() {
-            for m in arr(&a["mention"]) {
-                let found = finding(ctx.expr(&m[1]));
-                let list = told.entry(approval_id(action_id, i, a)).or_default();
-                list.push((s(&m[0]), found));
+        // Only an approval that is asked for tells anybody anything.
+        let mentioning = arr(&action["approval"])
+            .iter()
+            .any(|a| !arr(&a["mention"]).is_empty());
+        let mut asks = vec![];
+        if mentioning || r["op"] != "verify" {
+            for t in triggers(action_id, action, goal, decls) {
+                let asked = t
+                    .when
+                    .iter()
+                    .fold(False, |f, w| f.combine(finding(ctx.expr(w)), false));
+                let mut told = vec![];
+                if asked == True {
+                    for m in arr(&t.terms["mention"]) {
+                        told.push((s(&m[0]), finding(ctx.expr(&m[1]))))
+                    }
+                }
+                asks.push((t, asked, told));
             }
         }
-        if !told.is_empty() && !fingerprint.is_empty() {
-            let said = told.values().flatten().filter(|m| m.1 == True);
+        if mentioning && !fingerprint.is_empty() {
+            let said = asks.iter().flat_map(|x| &x.2).filter(|m| m.1 == True);
             let said: Vec<&str> = said.map(|m| m.0).collect();
             fingerprint = digest(&json!([fingerprint, "mentions", said]));
         }
@@ -1391,10 +1403,7 @@ fn decide(r: &V) -> Res {
                     Err(f) => dec.check(s(&claim[2]), f, snap, &snap["evidence"]),
                 }
             }
-            for Trigger { id, terms: a, when } in triggers(action_id, action, goal, decls) {
-                let trigger = when
-                    .iter()
-                    .fold(False, |f, w| f.combine(finding(ctx.expr(w)), false));
+            for (Trigger { id, terms: a, .. }, trigger, told) in asks {
                 if trigger == True && a.is_null() {
                     dec.reason(4, &id, "APPROVAL_REQUIRED")
                 } else if trigger == True {
@@ -1407,8 +1416,8 @@ fn decide(r: &V) -> Res {
                         snap["cutoff"]
                     ])));
                     dec.approvals.insert(id.clone());
-                    for (rule, found) in told.get(&id).into_iter().flatten() {
-                        match *found {
+                    for (rule, found) in told {
+                        match found {
                             True => mentions.push(json!([id, rule])),
                             False => (),
                             // Nobody is asked before it is clear what to tell them.
