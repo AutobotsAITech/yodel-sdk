@@ -1,0 +1,61 @@
+language 2.0
+import retail.core
+
+policy Session {
+    invariant history.active
+    budget { writes: 1 }
+}
+
+goal Serve for t: Request {
+    subject t.subject
+    apply Session
+    allow Write as p {
+        require p.intent == t.subject
+        require p.kind in ["pay","resume","book","order","warranty","finish","picker","priority","standard","legacy","bagEnd","xray","echo","stop","end"]
+        require p.started <= p.stopped when p.kind in ["bagEnd","xray","end"]
+        require p.echoStart <= p.echoStop when p.kind in ["echo","end"]
+        require p.status == "overdue" when p.kind == "pay"
+        require p.status in ["paid","issued","draft","disputed"] when p.kind == "resume"
+        require p.tier != "" and p.passengers >= 1 and p.passengers <= 5 when p.kind == "book"
+        require p.certificates <= 1 and p.cards <= 1 and p.gifts <= 3 when p.kind == "book"
+        require p.paid == max(0, p.bags - allowance(p)) when p.kind == "book"
+        require p.quantity >= 1 and not p.reported when p.kind in ["picker","priority","standard"]
+        require p.stock when p.kind == "picker"
+        require not p.stock and p.days > 0 and p.days < 7 when p.kind == "priority"
+        require not p.stock and (p.days == 7 or (p.days > 7 and p.empty)) when p.kind == "standard"
+        require not p.stock and p.days > 7 when p.kind == "legacy"
+        require p.price <= 1000 + p.balance when p.kind == "order"
+        require p.price + 120 <= 1000 + p.balance when p.kind == "order" and p.reserve and p.device == "X1"
+        require p.price + 60 <= 1000 + p.balance when p.kind == "order" and p.reserve and p.device != "X1"
+        require p.device != "X1" or p.warranty == 120 when p.kind == "warranty"
+        require p.price + p.warranty <= 1000 + p.balance when p.kind in ["warranty","finish"]
+        require p.warranty > 0 when p.kind == "finish"
+    }
+    confirm history.verified
+}
+
+function allowance(p: Offer) returns Int64 {
+    let n = p.passengers
+    let membership = match p.tier { "gold" => n + n, "silver" => n, otherwise => 0 }
+    let seat = match p.cabin { "business" => n + n, "economy" => n, otherwise => 0 }
+    membership + seat
+}
+claim Unique (intent: EntityRef<Intent>) {
+    suppress 86400s
+}
+
+fact Current for intent: EntityRef<Intent> returns Offer from Inventory
+
+evidence Receipt for p: Offer observes e: Record {
+    issuer Records
+    require e.intent == p.intent and e.id == p.id
+    require e.kind == p.kind
+    confirm e.ok
+}
+
+action Write for p: Offer observes e: Record {
+    authority Execute
+    require fresh(Current(p.intent), 10m)
+    acquire Unique(p.intent)
+    confirm Receipt(p, e)
+}

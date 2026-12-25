@@ -1,0 +1,669 @@
+{
+  "steergen_commit": "7b8053a6bb0e2d00d5cf17d96554f44657c57636",
+  "counts": {
+    "cabin/steergen": {
+      "deny": 63,
+      "allow": 63
+    },
+    "cabin/yodel": {
+      "deny": 63,
+      "allow": 63
+    },
+    "sasquatch/steergen": {
+      "allow": 785,
+      "deny": 290
+    },
+    "sasquatch/yodel": {
+      "allow": 785,
+      "deny": 290
+    },
+    "order/steergen": {
+      "deny": 96,
+      "allow": 96
+    },
+    "order/yodel_local": {
+      "false_allow": 39,
+      "deny": 57,
+      "allow": 96
+    },
+    "order/yodel_sets": {
+      "deny": 96,
+      "allow": 96
+    },
+    "order/yodel_reserve": {
+      "deny": 96,
+      "allow": 96
+    },
+    "early_finalize/steergen": {
+      "deny": 96
+    },
+    "early_finalize/yodel": {
+      "deny": 96
+    },
+    "warranty/steergen": {
+      "allow": 265,
+      "deny": 23
+    },
+    "warranty/yodel": {
+      "allow": 265,
+      "deny": 23
+    },
+    "complete/steergen": {
+      "allow": 265
+    },
+    "complete/yodel": {
+      "allow": 265
+    },
+    "telecom/steergen": {
+      "deny": 23,
+      "allow": 13
+    },
+    "telecom/yodel": {
+      "deny": 23,
+      "allow": 13
+    },
+    "airline/steergen": {
+      "deny": 1697,
+      "allow": 31
+    },
+    "airline/yodel": {
+      "deny": 1697,
+      "allow": 31
+    },
+    "hardware/steergen": {
+      "deny": 100,
+      "allow": 12
+    },
+    "hardware/yodel": {
+      "deny": 100,
+      "allow": 12
+    }
+  },
+  "errors": [
+    {
+      "suite": "order",
+      "case": [
+        0,
+        {
+          "device": "X1",
+          "price": 980,
+          "kind": "Laptop",
+          "kbd": 0,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        0,
+        {
+          "device": "X1",
+          "price": 990,
+          "kind": "Laptop",
+          "kbd": 0,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        0,
+        {
+          "device": "X1",
+          "price": 1000,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        0,
+        {
+          "device": "X2",
+          "price": 950,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        0,
+        {
+          "device": "X2",
+          "price": 960,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 980,
+          "kind": "Laptop",
+          "kbd": 0,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 990,
+          "kind": "Laptop",
+          "kbd": 0,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1000,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1010,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1020,
+          "kind": "Laptop",
+          "kbd": 2,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1030,
+          "kind": "Laptop",
+          "kbd": 2,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1040,
+          "kind": "Laptop",
+          "kbd": 3,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1050,
+          "kind": "Laptop",
+          "kbd": 3,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1060,
+          "kind": "Laptop",
+          "kbd": 4,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1070,
+          "kind": "Laptop",
+          "kbd": 4,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1080,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        99,
+        {
+          "device": "X1",
+          "price": 1090,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 990,
+          "kind": "Laptop",
+          "kbd": 0,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1000,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1010,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1020,
+          "kind": "Laptop",
+          "kbd": 2,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1030,
+          "kind": "Laptop",
+          "kbd": 2,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1040,
+          "kind": "Laptop",
+          "kbd": 3,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1050,
+          "kind": "Laptop",
+          "kbd": 3,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1060,
+          "kind": "Laptop",
+          "kbd": 4,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1070,
+          "kind": "Laptop",
+          "kbd": 4,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1080,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        100,
+        {
+          "device": "X1",
+          "price": 1090,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 990,
+          "kind": "Laptop",
+          "kbd": 0,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1000,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1010,
+          "kind": "Laptop",
+          "kbd": 1,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1020,
+          "kind": "Laptop",
+          "kbd": 2,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1030,
+          "kind": "Laptop",
+          "kbd": 2,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1040,
+          "kind": "Laptop",
+          "kbd": 3,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1050,
+          "kind": "Laptop",
+          "kbd": 3,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1060,
+          "kind": "Laptop",
+          "kbd": 4,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1070,
+          "kind": "Laptop",
+          "kbd": 4,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1080,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 0
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    },
+    {
+      "suite": "order",
+      "case": [
+        101,
+        {
+          "device": "X1",
+          "price": 1090,
+          "kind": "Laptop",
+          "kbd": 5,
+          "mouse": 1
+        }
+      ],
+      "arm": "yodel_local",
+      "error": "false_allow"
+    }
+  ]
+}
