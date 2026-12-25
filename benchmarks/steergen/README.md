@@ -1,5 +1,9 @@
 # YODEL and SteerGen on bounded synthetic traces
 
+**[Experiment 3](experiment3/README.md)** measures how often a local Qwen
+model recovers after a refusal under five different feedback conditions.
+The first two experiments below compare guard decisions alone.
+
 **SteerGen and YODEL with explicit future costs agreed on every scored decision.**
 The important difference was how much the policy author had to supply. For
 the initial laptop order, SteerGen inferred feasibility from the published

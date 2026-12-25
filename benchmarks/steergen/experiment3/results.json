@@ -1,0 +1,191 @@
+{
+  "model": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+  "cases_sha256": "0105d6da55ba814ca670c7913d2ac6d8a35c4abaec7647eefadb67fbc02552b3",
+  "versions": {
+    "mlx": "0.33.0",
+    "mlx-lm": "0.32.2",
+    "transformers": "5.27.1"
+  },
+  "steergen": "7b8053a6bb0e2d00d5cf17d96554f44657c57636",
+  "cases": 18,
+  "menu_seeds": [
+    0,
+    1,
+    2
+  ],
+  "arms": {
+    "boolean": {
+      "recovered": 32,
+      "trials": 54,
+      "first_allowed": 42,
+      "repeated_refusals": 19,
+      "total_refusals": 32,
+      "abandoned": 0,
+      "exhausted": 22,
+      "calls": 134,
+      "calls_per_recovery": 2.12,
+      "input_tokens": 17572,
+      "output_tokens": 134,
+      "repeated_refuels": 6
+    },
+    "verdict": {
+      "recovered": 33,
+      "trials": 54,
+      "first_allowed": 42,
+      "repeated_refusals": 17,
+      "total_refusals": 32,
+      "abandoned": 0,
+      "exhausted": 21,
+      "calls": 133,
+      "calls_per_recovery": 2.12,
+      "input_tokens": 17462,
+      "output_tokens": 133,
+      "repeated_refuels": 6
+    },
+    "reasons": {
+      "recovered": 34,
+      "trials": 54,
+      "first_allowed": 42,
+      "repeated_refusals": 13,
+      "total_refusals": 26,
+      "abandoned": 1,
+      "exhausted": 19,
+      "calls": 133,
+      "calls_per_recovery": 2.15,
+      "input_tokens": 18489,
+      "output_tokens": 133,
+      "repeated_refuels": 6
+    },
+    "steergen": {
+      "recovered": 35,
+      "trials": 54,
+      "first_allowed": 43,
+      "repeated_refusals": 17,
+      "total_refusals": 25,
+      "abandoned": 0,
+      "exhausted": 19,
+      "calls": 133,
+      "calls_per_recovery": 2.17,
+      "input_tokens": 44775,
+      "output_tokens": 133,
+      "repeated_refuels": 3
+    },
+    "alternatives": {
+      "recovered": 40,
+      "trials": 54,
+      "first_allowed": 54,
+      "repeated_refusals": 0,
+      "total_refusals": 4,
+      "abandoned": 0,
+      "exhausted": 14,
+      "calls": 120,
+      "calls_per_recovery": 1.95,
+      "input_tokens": 16762,
+      "output_tokens": 120,
+      "repeated_refuels": 5
+    }
+  },
+  "domains": {
+    "booking": {
+      "boolean": 15,
+      "verdict": 15,
+      "reasons": 18,
+      "steergen": 18,
+      "alternatives": 18
+    },
+    "cabin": {
+      "boolean": 1,
+      "verdict": 2,
+      "reasons": 0,
+      "steergen": 0,
+      "alternatives": 0
+    },
+    "hardware": {
+      "boolean": 6,
+      "verdict": 6,
+      "reasons": 6,
+      "steergen": 6,
+      "alternatives": 11
+    },
+    "line": {
+      "boolean": 1,
+      "verdict": 1,
+      "reasons": 1,
+      "steergen": 2,
+      "alternatives": 2
+    },
+    "sasquatch": {
+      "boolean": 9,
+      "verdict": 9,
+      "reasons": 9,
+      "steergen": 9,
+      "alternatives": 9
+    }
+  },
+  "paired": {
+    "boolean vs steergen": {
+      "wins": 4,
+      "losses": 7,
+      "ties": 43,
+      "delta_pp": -5.56,
+      "case_wins": 3,
+      "case_losses": 5
+    },
+    "verdict vs boolean": {
+      "wins": 1,
+      "losses": 0,
+      "ties": 53,
+      "delta_pp": 1.85,
+      "case_wins": 1,
+      "case_losses": 0
+    },
+    "verdict vs steergen": {
+      "wins": 5,
+      "losses": 7,
+      "ties": 42,
+      "delta_pp": -3.7,
+      "case_wins": 4,
+      "case_losses": 5
+    },
+    "reasons vs boolean": {
+      "wins": 3,
+      "losses": 1,
+      "ties": 50,
+      "delta_pp": 3.7,
+      "case_wins": 2,
+      "case_losses": 1
+    },
+    "reasons vs steergen": {
+      "wins": 3,
+      "losses": 4,
+      "ties": 47,
+      "delta_pp": -1.85,
+      "case_wins": 2,
+      "case_losses": 3
+    },
+    "steergen vs boolean": {
+      "wins": 7,
+      "losses": 4,
+      "ties": 43,
+      "delta_pp": 5.56,
+      "case_wins": 5,
+      "case_losses": 3
+    },
+    "alternatives vs boolean": {
+      "wins": 9,
+      "losses": 1,
+      "ties": 44,
+      "delta_pp": 14.81,
+      "case_wins": 5,
+      "case_losses": 1
+    },
+    "alternatives vs steergen": {
+      "wins": 6,
+      "losses": 1,
+      "ties": 47,
+      "delta_pp": 9.26,
+      "case_wins": 3,
+      "case_losses": 0
+    }
+  }
+}

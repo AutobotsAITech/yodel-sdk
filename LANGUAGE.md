@@ -585,6 +585,32 @@ digest, so do it while few approvals are open.
 Once one rule has `because`, `yodel check --strict` asks for a name and words on every
 other `require` and `invariant` that can refuse an action.
 
+### Help an agent recover from a refusal
+
+Use `policy.feedback` to get the verdict, the policy author's messages and
+the names of alternatives that pass now. The host supplies a label and a
+snapshot with one candidate for each alternative.
+
+```python
+decision = policy.authorize(requested)
+if decision["verdict"] == "DENY":
+    hint = policy.feedback(
+        decision,
+        alternatives=[("standard delivery", standard), ("pickup", pickup)],
+    )
+    print(hint["messages"], hint["alternatives"])
+```
+
+Only include labels, wording and choices the recipient may see. Build
+the snapshots from the same trusted facts as the original proposal.
+The helper checks alternatives only for `DENY`. A proposal that still
+needs approval or evidence stays off the list. Messages come from failed
+requirements and required approvals. A rule without wording contributes
+no message.
+
+The list says what passes this check. It makes no prediction about later
+steps. Check the selected proposal again with current facts before dispatch.
+
 ## Say it once
 
 A shorter form means exactly what it stands for. It gives the same program and digest as

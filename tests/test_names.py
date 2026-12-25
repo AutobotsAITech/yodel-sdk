@@ -48,6 +48,32 @@ def compare(old, new):
 
 
 class Names(unittest.TestCase):
+    def test_feedback_checks_each_suggestion_and_omits_pending_approval(self):
+        with policy(NAMED) as p:
+            denied = p.authorize(snapshot())
+            choices = [
+                ("large", snapshot()),
+                ("pending", snapshot("120")),
+                ("small", snapshot("90")),
+            ]
+            self.assertEqual(
+                p.feedback(denied, alternatives=choices),
+                dict(verdict="DENY", messages=[TEXT], alternatives=["small"]),
+            )
+            with self.assertRaisesRegex(ValueError, "EXPECTED_ONE_CANDIDATE"):
+                p.feedback(
+                    denied, alternatives=[("empty", dict(snapshot(), candidates=[]))]
+                )
+            self.assertEqual(
+                p.feedback(p.authorize(snapshot("90")), alternatives=choices),
+                dict(verdict="ALLOW", messages=[], alternatives=[]),
+            )
+            unknown = dict(verdict="BLOCKED", reasons=[[ID, "UNKNOWN"]])
+            self.assertEqual(
+                p.feedback(unknown, alternatives=choices),
+                dict(verdict="BLOCKED", messages=[], alternatives=[]),
+            )
+
     def test_a_refusal_carries_its_name_and_words(self):
         with policy(NAMED) as p:
             decision = p.authorize(snapshot())

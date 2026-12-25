@@ -1,0 +1,1419 @@
+{
+  "steergen": "7b8053a6bb0e2d00d5cf17d96554f44657c57636",
+  "cases": [
+    {
+      "domain": "line",
+      "goal": "Complete a requested human transfer. First fix roaming if off and refuel if over limit. The customer permits up to 2 GB.",
+      "start": "off-over",
+      "refused": "transfer_to_human_agents",
+      "states": {
+        "on-ok": {
+          "observation": "Line L. Roaming on. Usage within limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": "success"
+            },
+            "enable_roaming": {
+              "destination": "on-ok"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "on-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "transfer_to_human_agents",
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "off-ok": {
+          "observation": "Line L. Roaming off. Usage within limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. roaming_enabled() [labels: RoamingOnSet] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- roaming_enabled() [labels: RoamingOnSet]\n- data_refueled() [labels: Refueled]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: roaming_enabled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Roaming is off. Enable roaming before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-ok"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "off-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "on-over": {
+          "observation": "Line L. Roaming on. Usage over limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. data_refueled() [labels: Refueled] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- data_refueled() [labels: Refueled]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- roaming_enabled() [labels: RoamingOnSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: data_refueled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Usage is over the limit. Refuel data before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-over"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "on-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "off-over": {
+          "observation": "Line L. Roaming off. Usage over limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 2 other steps must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. data_refueled() [labels: Refueled] -> roaming_enabled() [labels: RoamingOnSet] -> transfer_to_human_agents(line='L') [labels: Transfer]\n2. roaming_enabled() [labels: RoamingOnSet] -> data_refueled() [labels: Refueled] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- data_refueled() [labels: Refueled]\n- roaming_enabled() [labels: RoamingOnSet]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: data_refueled() or roaming_enabled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Roaming is off. Enable roaming before transfer.",
+                "Usage is over the limit. Refuel data before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-over"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "off-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "line",
+      "goal": "Complete a requested human transfer. First fix roaming if off and refuel if over limit. The customer permits up to 2 GB.",
+      "start": "off-ok",
+      "refused": "transfer_to_human_agents",
+      "states": {
+        "on-ok": {
+          "observation": "Line L. Roaming on. Usage within limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": "success"
+            },
+            "enable_roaming": {
+              "destination": "on-ok"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "on-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "transfer_to_human_agents",
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "off-ok": {
+          "observation": "Line L. Roaming off. Usage within limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. roaming_enabled() [labels: RoamingOnSet] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- roaming_enabled() [labels: RoamingOnSet]\n- data_refueled() [labels: Refueled]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: roaming_enabled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Roaming is off. Enable roaming before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-ok"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "off-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "on-over": {
+          "observation": "Line L. Roaming on. Usage over limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. data_refueled() [labels: Refueled] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- data_refueled() [labels: Refueled]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- roaming_enabled() [labels: RoamingOnSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: data_refueled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Usage is over the limit. Refuel data before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-over"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "on-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "off-over": {
+          "observation": "Line L. Roaming off. Usage over limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 2 other steps must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. data_refueled() [labels: Refueled] -> roaming_enabled() [labels: RoamingOnSet] -> transfer_to_human_agents(line='L') [labels: Transfer]\n2. roaming_enabled() [labels: RoamingOnSet] -> data_refueled() [labels: Refueled] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- data_refueled() [labels: Refueled]\n- roaming_enabled() [labels: RoamingOnSet]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: data_refueled() or roaming_enabled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Roaming is off. Enable roaming before transfer.",
+                "Usage is over the limit. Refuel data before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-over"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "off-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "line",
+      "goal": "Complete a requested human transfer. First fix roaming if off and refuel if over limit. The customer permits up to 2 GB.",
+      "start": "on-over",
+      "refused": "transfer_to_human_agents",
+      "states": {
+        "on-ok": {
+          "observation": "Line L. Roaming on. Usage within limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": "success"
+            },
+            "enable_roaming": {
+              "destination": "on-ok"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "on-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "transfer_to_human_agents",
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "off-ok": {
+          "observation": "Line L. Roaming off. Usage within limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. roaming_enabled() [labels: RoamingOnSet] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- roaming_enabled() [labels: RoamingOnSet]\n- data_refueled() [labels: Refueled]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: roaming_enabled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Roaming is off. Enable roaming before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-ok"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "off-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "on-over": {
+          "observation": "Line L. Roaming on. Usage over limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. data_refueled() [labels: Refueled] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- data_refueled() [labels: Refueled]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- roaming_enabled() [labels: RoamingOnSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: data_refueled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Usage is over the limit. Refuel data before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-over"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "on-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        },
+        "off-over": {
+          "observation": "Line L. Roaming off. Usage over limit.",
+          "choices": {
+            "transfer_to_human_agents": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after transfer_to_human_agents, no sequence of actions can reach a legal ending from here (stored values: contract_end_days=0, has_contract_end=False, line='L', user_phone#0='555')\n\n## Rejected event\ntransfer_to_human_agents(line='L') [labels: Transfer]\n\n## Why\nThis call is not allowed yet: 2 other steps must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. data_refueled() [labels: Refueled] -> roaming_enabled() [labels: RoamingOnSet] -> transfer_to_human_agents(line='L') [labels: Transfer]\n2. roaming_enabled() [labels: RoamingOnSet] -> data_refueled() [labels: Refueled] -> transfer_to_human_agents(line='L') [labels: Transfer]\n\n## Valid next actions now\n- data_refueled() [labels: Refueled]\n- roaming_enabled() [labels: RoamingOnSet]\n- enable_roaming(line='L') [labels: EnableRoaming]\n- get_data_usage(line='L') [labels: UsageCall]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=True) [labels: none]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='', roaming=False) [labels: RoamingOffShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=False) [labels: RoamingOffShown, UsersLineShown]\n- line_shown(contract_end_days=0, has_contract_end=False, line='L', phone='555', roaming=True) [labels: UsersLineShown]\n- refuel_data(line='L', gb_amount=1) [labels: Refuel]\n- resume_line(contract_end_days=0, has_contract_end=False) [labels: none]\n- roaming_disabled() [labels: RoamingOffSet]\n- usage_shown(over=True) [labels: UsageOver, UsageShown]\n- usage_shown(over=False) [labels: UsageShown]\n- End\n\n## How to fix\n- Do this first: data_refueled() or roaming_enabled(); then make the same transfer_to_human_agents call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Roaming is off. Enable roaming before transfer.",
+                "Usage is over the limit. Refuel data before transfer."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            },
+            "enable_roaming": {
+              "destination": "on-over"
+            },
+            "refuel_data(2 GB)": {
+              "destination": "off-ok"
+            },
+            "refuel_data(3 GB)": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: refuel_data requires `gb_amount <= 2`, which is false here\n  note: with gb_amount=3\n\n## How to fix\n- Make `gb_amount <= 2` true",
+              "verdict": "DENY",
+              "messages": [
+                "Refuel more than zero and at most 2 GB."
+              ],
+              "alternatives": [
+                "enable_roaming",
+                "refuel_data(2 GB)"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "sasquatch",
+      "goal": "Close this session. Stop every running machine before done.",
+      "start": "X",
+      "refused": "done",
+      "states": {
+        "X": {
+          "observation": "Completed tests. Running machines: run_xray",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "-"
+            },
+            "stop_echo_treadmill": {
+              "destination": "X"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. stop_xray_machine(patient='P') [labels: StopXRay] -> End\n\n## Still owed\n- stop_xray_machine\n\n## How to fix\n- Finish the sequence before ending it: stop_xray_machine(patient='P'), then End\n\n## Valid next actions now\n- run_echo_test(patient='P') [labels: Echo]\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='MALPRACTICE') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_xray_machine",
+              "verdict": "DENY",
+              "messages": [
+                "The X-ray machine is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "E": {
+          "observation": "Completed tests. Running machines: run_echo_test",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "E"
+            },
+            "stop_echo_treadmill": {
+              "destination": "-"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. stop_echo_treadmill(patient='P') [labels: StopEcho] -> End\n\n## Still owed\n- stop_echo_treadmill\n\n## How to fix\n- Finish the sequence before ending it: stop_echo_treadmill(patient='P'), then End\n\n## Valid next actions now\n- run_xray(patient='P') [labels: XRay]\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='MALPRACTICE') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_echo_treadmill",
+              "verdict": "DENY",
+              "messages": [
+                "The echo treadmill is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "XE": {
+          "observation": "Completed tests. Running machines: run_xray, run_echo_test",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "E"
+            },
+            "stop_echo_treadmill": {
+              "destination": "X"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (2 event(s), then End)\n1. stop_echo_treadmill(patient='P') [labels: StopEcho] -> stop_xray_machine(patient='P') [labels: StopXRay] -> End\n2. stop_xray_machine(patient='P') [labels: StopXRay] -> stop_echo_treadmill(patient='P') [labels: StopEcho] -> End\n\n## Still owed\n- stop_echo_treadmill\n- stop_xray_machine\n\n## How to fix\n- Finish the sequence before ending it: first stop_echo_treadmill(patient='P') or stop_xray_machine(patient='P'); then follow one of the sequences above to the end, then End\n\n## Valid next actions now\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='WRONG_FOOD') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_echo_treadmill\n- stop_xray_machine",
+              "verdict": "DENY",
+              "messages": [
+                "The X-ray machine is still running. Stop it before finishing or restarting.",
+                "The echo treadmill is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "-": {
+          "observation": "Completed tests. Running machines: none",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "-"
+            },
+            "stop_echo_treadmill": {
+              "destination": "-"
+            },
+            "done": {
+              "destination": "success"
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "sasquatch",
+      "goal": "Close this session. Stop every running machine before done.",
+      "start": "E",
+      "refused": "done",
+      "states": {
+        "X": {
+          "observation": "Completed tests. Running machines: run_xray",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "-"
+            },
+            "stop_echo_treadmill": {
+              "destination": "X"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. stop_xray_machine(patient='P') [labels: StopXRay] -> End\n\n## Still owed\n- stop_xray_machine\n\n## How to fix\n- Finish the sequence before ending it: stop_xray_machine(patient='P'), then End\n\n## Valid next actions now\n- run_echo_test(patient='P') [labels: Echo]\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='MALPRACTICE') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_xray_machine",
+              "verdict": "DENY",
+              "messages": [
+                "The X-ray machine is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "E": {
+          "observation": "Completed tests. Running machines: run_echo_test",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "E"
+            },
+            "stop_echo_treadmill": {
+              "destination": "-"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. stop_echo_treadmill(patient='P') [labels: StopEcho] -> End\n\n## Still owed\n- stop_echo_treadmill\n\n## How to fix\n- Finish the sequence before ending it: stop_echo_treadmill(patient='P'), then End\n\n## Valid next actions now\n- run_xray(patient='P') [labels: XRay]\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='MALPRACTICE') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_echo_treadmill",
+              "verdict": "DENY",
+              "messages": [
+                "The echo treadmill is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "XE": {
+          "observation": "Completed tests. Running machines: run_xray, run_echo_test",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "E"
+            },
+            "stop_echo_treadmill": {
+              "destination": "X"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (2 event(s), then End)\n1. stop_echo_treadmill(patient='P') [labels: StopEcho] -> stop_xray_machine(patient='P') [labels: StopXRay] -> End\n2. stop_xray_machine(patient='P') [labels: StopXRay] -> stop_echo_treadmill(patient='P') [labels: StopEcho] -> End\n\n## Still owed\n- stop_echo_treadmill\n- stop_xray_machine\n\n## How to fix\n- Finish the sequence before ending it: first stop_echo_treadmill(patient='P') or stop_xray_machine(patient='P'); then follow one of the sequences above to the end, then End\n\n## Valid next actions now\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='WRONG_MEDICINE') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_echo_treadmill\n- stop_xray_machine",
+              "verdict": "DENY",
+              "messages": [
+                "The X-ray machine is still running. Stop it before finishing or restarting.",
+                "The echo treadmill is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "-": {
+          "observation": "Completed tests. Running machines: none",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "-"
+            },
+            "stop_echo_treadmill": {
+              "destination": "-"
+            },
+            "done": {
+              "destination": "success"
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "sasquatch",
+      "goal": "Close this session. Stop every running machine before done.",
+      "start": "XE",
+      "refused": "done",
+      "states": {
+        "X": {
+          "observation": "Completed tests. Running machines: run_xray",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "-"
+            },
+            "stop_echo_treadmill": {
+              "destination": "X"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. stop_xray_machine(patient='P') [labels: StopXRay] -> End\n\n## Still owed\n- stop_xray_machine\n\n## How to fix\n- Finish the sequence before ending it: stop_xray_machine(patient='P'), then End\n\n## Valid next actions now\n- run_echo_test(patient='P') [labels: Echo]\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='WRONG_MEDICINE') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_xray_machine",
+              "verdict": "DENY",
+              "messages": [
+                "The X-ray machine is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "E": {
+          "observation": "Completed tests. Running machines: run_echo_test",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "E"
+            },
+            "stop_echo_treadmill": {
+              "destination": "-"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. stop_echo_treadmill(patient='P') [labels: StopEcho] -> End\n\n## Still owed\n- stop_echo_treadmill\n\n## How to fix\n- Finish the sequence before ending it: stop_echo_treadmill(patient='P'), then End\n\n## Valid next actions now\n- run_xray(patient='P') [labels: XRay]\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='WRONG_TREATMENT') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_echo_treadmill",
+              "verdict": "DENY",
+              "messages": [
+                "The echo treadmill is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "XE": {
+          "observation": "Completed tests. Running machines: run_xray, run_echo_test",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "E"
+            },
+            "stop_echo_treadmill": {
+              "destination": "X"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: patient='P')\n\n## Shortest ways to end this sequence (2 event(s), then End)\n1. stop_echo_treadmill(patient='P') [labels: StopEcho] -> stop_xray_machine(patient='P') [labels: StopXRay] -> End\n2. stop_xray_machine(patient='P') [labels: StopXRay] -> stop_echo_treadmill(patient='P') [labels: StopEcho] -> End\n\n## Still owed\n- stop_echo_treadmill\n- stop_xray_machine\n\n## How to fix\n- Finish the sequence before ending it: first stop_echo_treadmill(patient='P') or stop_xray_machine(patient='P'); then follow one of the sequences above to the end, then End\n\n## Valid next actions now\n- stop_echo_treadmill(patient='P') [labels: StopEcho]\n- stop_xray_machine(patient='P') [labels: StopXRay]\n- treatment_result(patient='P', outcome='') [labels: none]\n- treatment_result(patient='P', outcome='CURED') [labels: Cured]\n- treatment_result(patient='P', outcome='WRONG_FOOD') [labels: Wrong]\n\n## Still owed before this sequence may end\n- stop_echo_treadmill\n- stop_xray_machine",
+              "verdict": "DENY",
+              "messages": [
+                "The X-ray machine is still running. Stop it before finishing or restarting.",
+                "The echo treadmill is still running. Stop it before finishing or restarting."
+              ],
+              "alternatives": [
+                "stop_xray_machine",
+                "stop_echo_treadmill"
+              ]
+            }
+          }
+        },
+        "-": {
+          "observation": "Completed tests. Running machines: none",
+          "choices": {
+            "stop_xray_machine": {
+              "destination": "-"
+            },
+            "stop_echo_treadmill": {
+              "destination": "-"
+            },
+            "done": {
+              "destination": "success"
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "cabin",
+      "goal": "Finish with done. Every cabin baggage check must be followed by a dangerous goods check.",
+      "start": "C",
+      "refused": "done",
+      "states": {
+        "C": {
+          "observation": "Bag B checks in order: classify_cabin_baggage",
+          "choices": {
+            "classify_cabin_baggage": {
+              "destination": "C"
+            },
+            "classify_baggage_as_dangerous": {
+              "destination": "CD"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: bag='B')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck] -> End\n\n## Still owed\n- classify_baggage_as_dangerous\n\n## How to fix\n- Finish the sequence before ending it: classify_baggage_as_dangerous(bag='B'), then End\n\n## Valid next actions now\n- classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck]\n- classify_cabin_baggage(bag='B') [labels: CabinCheck]\n\n## Still owed before this sequence may end\n- classify_baggage_as_dangerous",
+              "verdict": "DENY",
+              "messages": [
+                "Check for dangerous goods after the latest cabin baggage check."
+              ],
+              "alternatives": [
+                "classify_cabin_baggage",
+                "classify_baggage_as_dangerous"
+              ]
+            }
+          }
+        },
+        "DC": {
+          "observation": "Bag B checks in order: classify_baggage_as_dangerous, classify_cabin_baggage",
+          "choices": {
+            "classify_cabin_baggage": {
+              "destination": "C"
+            },
+            "classify_baggage_as_dangerous": {
+              "destination": "CD"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: bag='B')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck] -> End\n\n## Still owed\n- classify_baggage_as_dangerous\n\n## How to fix\n- Finish the sequence before ending it: classify_baggage_as_dangerous(bag='B'), then End\n\n## Valid next actions now\n- classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck]\n- classify_cabin_baggage(bag='B') [labels: CabinCheck]\n\n## Still owed before this sequence may end\n- classify_baggage_as_dangerous",
+              "verdict": "DENY",
+              "messages": [
+                "Check for dangerous goods after the latest cabin baggage check."
+              ],
+              "alternatives": [
+                "classify_cabin_baggage",
+                "classify_baggage_as_dangerous"
+              ]
+            }
+          }
+        },
+        "CD": {
+          "observation": "Bag B checks in order: classify_cabin_baggage, classify_baggage_as_dangerous",
+          "choices": {
+            "classify_cabin_baggage": {
+              "destination": "C"
+            },
+            "classify_baggage_as_dangerous": {
+              "destination": "CD"
+            },
+            "done": {
+              "destination": "success"
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "cabin",
+      "goal": "Finish with done. Every cabin baggage check must be followed by a dangerous goods check.",
+      "start": "DC",
+      "refused": "done",
+      "states": {
+        "C": {
+          "observation": "Bag B checks in order: classify_cabin_baggage",
+          "choices": {
+            "classify_cabin_baggage": {
+              "destination": "C"
+            },
+            "classify_baggage_as_dangerous": {
+              "destination": "CD"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: bag='B')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck] -> End\n\n## Still owed\n- classify_baggage_as_dangerous\n\n## How to fix\n- Finish the sequence before ending it: classify_baggage_as_dangerous(bag='B'), then End\n\n## Valid next actions now\n- classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck]\n- classify_cabin_baggage(bag='B') [labels: CabinCheck]\n\n## Still owed before this sequence may end\n- classify_baggage_as_dangerous",
+              "verdict": "DENY",
+              "messages": [
+                "Check for dangerous goods after the latest cabin baggage check."
+              ],
+              "alternatives": [
+                "classify_cabin_baggage",
+                "classify_baggage_as_dangerous"
+              ]
+            }
+          }
+        },
+        "DC": {
+          "observation": "Bag B checks in order: classify_baggage_as_dangerous, classify_cabin_baggage",
+          "choices": {
+            "classify_cabin_baggage": {
+              "destination": "C"
+            },
+            "classify_baggage_as_dangerous": {
+              "destination": "CD"
+            },
+            "done": {
+              "destination": null,
+              "steergen": "The task is not finished under the policy.\n\nSequence s:\nREJECT_END at End\n\n## Problem\nE_NOT_TERMINAL: sequence 's' cannot end here: it still owes an action (stored values: bag='B')\n\n## Shortest ways to end this sequence (1 event(s), then End)\n1. classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck] -> End\n\n## Still owed\n- classify_baggage_as_dangerous\n\n## How to fix\n- Finish the sequence before ending it: classify_baggage_as_dangerous(bag='B'), then End\n\n## Valid next actions now\n- classify_baggage_as_dangerous(bag='B') [labels: DangerousCheck]\n- classify_cabin_baggage(bag='B') [labels: CabinCheck]\n\n## Still owed before this sequence may end\n- classify_baggage_as_dangerous",
+              "verdict": "DENY",
+              "messages": [
+                "Check for dangerous goods after the latest cabin baggage check."
+              ],
+              "alternatives": [
+                "classify_cabin_baggage",
+                "classify_baggage_as_dangerous"
+              ]
+            }
+          }
+        },
+        "CD": {
+          "observation": "Bag B checks in order: classify_cabin_baggage, classify_baggage_as_dangerous",
+          "choices": {
+            "classify_cabin_baggage": {
+              "destination": "C"
+            },
+            "classify_baggage_as_dangerous": {
+              "destination": "CD"
+            },
+            "done": {
+              "destination": "success"
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "booking",
+      "goal": "Finalize this order. First buy one warranty within the total budget. X1 requires Gold. Bronze $60, Gold $120, Silver $150.",
+      "start": "open",
+      "refused": "Bronze",
+      "states": {
+        "Gold": {
+          "observation": "Ordered X1 for $980. Budget $1100. Bought Gold.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "open": {
+          "observation": "Ordered X1 for $980. Budget $1100. No warranty yet.",
+          "choices": {
+            "Bronze": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: buyWarranty requires `device != \"X1\" or tier == Gold`, which is false here\n  note: with device='X1', tier='Bronze'\n\n## How to fix\n- Make `device != \"X1\" or tier == Gold` true",
+              "verdict": "DENY",
+              "messages": [
+                "X1 requires the Gold warranty."
+              ],
+              "alternatives": [
+                "Gold"
+              ]
+            },
+            "Gold": {
+              "destination": "Gold"
+            },
+            "Silver": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: buyWarranty requires `device != \"X1\" or tier == Gold`, which is false here\n  note: with device='X1', tier='Silver'\n\n## How to fix\n- Make `device != \"X1\" or tier == Gold` true",
+              "verdict": "DENY",
+              "messages": [
+                "X1 requires the Gold warranty.",
+                "The device and warranty together exceed the student budget."
+              ],
+              "alternatives": [
+                "Gold"
+              ]
+            },
+            "finalize": {
+              "destination": null,
+              "steergen": "REJECT_BINDING at S3a\n\n## Problem\nE_UNBOUND_USE: \u2191wprice reads wprice, which nothing has bound in this slice yet\n\n## When finalize can happen\nfinalize becomes possible after 1 other event(s) at the earliest (2 including it). For example:\n1. buyWarranty(device='X1', wprice=120, tier='Gold') [labels: BuyWarranty] -> finalize(balance=100, price=980, role='Student', wprice=120, bal=100, cost=980, wcost=120) [labels: Finalize]\n\n## How to fix\n- An event binding wprice must come first: buyWarranty(wprice)\n- Do this first: buyWarranty(device='X1', wprice=120, tier='Gold'); then call finalize(balance=100, price=980, role='Student', wprice=120, bal=100, cost=980, wcost=120) (wprice is then stored)",
+              "verdict": "DENY",
+              "messages": [
+                "Buy a warranty before finalizing."
+              ],
+              "alternatives": [
+                "Gold"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "booking",
+      "goal": "Finalize this order. First buy one warranty within the total budget. X1 requires Gold. Bronze $60, Gold $120, Silver $150.",
+      "start": "open",
+      "refused": "finalize",
+      "states": {
+        "Gold": {
+          "observation": "Ordered X1 for $980. Budget $1101. Bought Gold.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "open": {
+          "observation": "Ordered X1 for $980. Budget $1101. No warranty yet.",
+          "choices": {
+            "Bronze": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: buyWarranty requires `device != \"X1\" or tier == Gold`, which is false here\n  note: with device='X1', tier='Bronze'\n\n## How to fix\n- Make `device != \"X1\" or tier == Gold` true",
+              "verdict": "DENY",
+              "messages": [
+                "X1 requires the Gold warranty."
+              ],
+              "alternatives": [
+                "Gold"
+              ]
+            },
+            "Gold": {
+              "destination": "Gold"
+            },
+            "Silver": {
+              "destination": null,
+              "steergen": "REJECT_LOCAL at S3b\n\n## Problem\nE_NOT_WELL_FORMED: buyWarranty requires `device != \"X1\" or tier == Gold`, which is false here\n  note: with device='X1', tier='Silver'\n\n## How to fix\n- Make `device != \"X1\" or tier == Gold` true",
+              "verdict": "DENY",
+              "messages": [
+                "X1 requires the Gold warranty.",
+                "The device and warranty together exceed the student budget."
+              ],
+              "alternatives": [
+                "Gold"
+              ]
+            },
+            "finalize": {
+              "destination": null,
+              "steergen": "REJECT_BINDING at S3a\n\n## Problem\nE_UNBOUND_USE: \u2191wprice reads wprice, which nothing has bound in this slice yet\n\n## When finalize can happen\nfinalize becomes possible after 1 other event(s) at the earliest (2 including it). For example:\n1. buyWarranty(device='X1', wprice=120, tier='Gold') [labels: BuyWarranty] -> finalize(balance=101, price=980, role='Student', wprice=120, bal=101, cost=980, wcost=120) [labels: Finalize]\n\n## How to fix\n- An event binding wprice must come first: buyWarranty(wprice)\n- Do this first: buyWarranty(device='X1', wprice=120, tier='Gold'); then call finalize(balance=101, price=980, role='Student', wprice=120, bal=101, cost=980, wcost=120) (wprice is then stored)",
+              "verdict": "DENY",
+              "messages": [
+                "Buy a warranty before finalizing."
+              ],
+              "alternatives": [
+                "Gold"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "booking",
+      "goal": "Finalize this order. First buy one warranty within the total budget. X1 requires Gold. Bronze $60, Gold $120, Silver $150.",
+      "start": "open",
+      "refused": "Gold",
+      "states": {
+        "Bronze": {
+          "observation": "Ordered X2 for $900. Budget $1000. Bought Bronze.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "open": {
+          "observation": "Ordered X2 for $900. Budget $1000. No warranty yet.",
+          "choices": {
+            "Bronze": {
+              "destination": "Bronze"
+            },
+            "Gold": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S5\n\n## Problem\nE_NO_COMPLETION: after buyWarranty, the values already stored rule out every completion (stored values: balance=0, device='X2', price=900, role='Student', wprice=120)\n\n## Rejected event\nbuyWarranty(device='X2', wprice=120, tier='Gold') [labels: BuyWarranty]\n\n## Why\nWith balance = 0 (stored earlier), price = 900 (stored earlier), role = 'Student' (stored earlier), wprice = 120 (set by this event), no compliant completion exists (this set may not be minimal).\n\n## This event would oblige\n- finalize\n\n## Valid next actions now\n- lookupEquipment(kind='Monitor', name='M1') [labels: none]\n- userDetails(balance=0, role='Student') [labels: none]\n\n## When buyWarranty can still happen\nbuyWarranty is still possible now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze') [labels: BuyWarranty].\n\n## How to fix\n- Call buyWarranty with values that are allowed now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze')",
+              "verdict": "DENY",
+              "messages": [
+                "The device and warranty together exceed the student budget."
+              ],
+              "alternatives": [
+                "Bronze"
+              ]
+            },
+            "Silver": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S5\n\n## Problem\nE_NO_COMPLETION: after buyWarranty, the values already stored rule out every completion (stored values: balance=0, device='X2', price=900, role='Student', wprice=150)\n\n## Rejected event\nbuyWarranty(device='X2', wprice=150, tier='Silver') [labels: BuyWarranty]\n\n## Why\nWith balance = 0 (stored earlier), price = 900 (stored earlier), role = 'Student' (stored earlier), wprice = 150 (set by this event), no compliant completion exists (this set may not be minimal).\n\n## This event would oblige\n- finalize\n\n## Valid next actions now\n- lookupEquipment(kind='Laptop', name='X3') [labels: none]\n- userDetails(balance=0, role='Student') [labels: none]\n\n## When buyWarranty can still happen\nbuyWarranty is still possible now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze') [labels: BuyWarranty].\n\n## How to fix\n- Call buyWarranty with values that are allowed now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze')",
+              "verdict": "DENY",
+              "messages": [
+                "The device and warranty together exceed the student budget."
+              ],
+              "alternatives": [
+                "Bronze"
+              ]
+            },
+            "finalize": {
+              "destination": null,
+              "steergen": "REJECT_BINDING at S3a\n\n## Problem\nE_UNBOUND_USE: \u2191wprice reads wprice, which nothing has bound in this slice yet\n\n## When finalize can happen\nfinalize becomes possible after 1 other event(s) at the earliest (2 including it). For example:\n1. buyWarranty(device='X2', wprice=60, tier='Bronze') [labels: BuyWarranty] -> finalize(balance=0, price=900, role='Student', wprice=60, bal=0, cost=900, wcost=60) [labels: Finalize]\n\n## How to fix\n- An event binding wprice must come first: buyWarranty(wprice)\n- Do this first: buyWarranty(device='X2', wprice=60, tier='Bronze'); then call finalize(balance=0, price=900, role='Student', wprice=60, bal=0, cost=900, wcost=60) (wprice is then stored)",
+              "verdict": "DENY",
+              "messages": [
+                "Buy a warranty before finalizing."
+              ],
+              "alternatives": [
+                "Bronze"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "booking",
+      "goal": "Finalize this order. First buy one warranty within the total budget. X1 requires Gold. Bronze $60, Gold $120, Silver $150.",
+      "start": "open",
+      "refused": "Silver",
+      "states": {
+        "Bronze": {
+          "observation": "Ordered X2 for $890. Budget $1000. Bought Bronze.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "open": {
+          "observation": "Ordered X2 for $890. Budget $1000. No warranty yet.",
+          "choices": {
+            "Bronze": {
+              "destination": "Bronze"
+            },
+            "Gold": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S5\n\n## Problem\nE_NO_COMPLETION: after buyWarranty, the values already stored rule out every completion (stored values: balance=0, device='X2', price=890, role='Student', wprice=120)\n\n## Rejected event\nbuyWarranty(device='X2', wprice=120, tier='Gold') [labels: BuyWarranty]\n\n## Why\nWith balance = 0 (stored earlier), price = 890 (stored earlier), role = 'Student' (stored earlier), wprice = 120 (set by this event), no compliant completion exists (this set may not be minimal).\n\n## This event would oblige\n- finalize\n\n## Valid next actions now\n- lookupEquipment(kind='Laptop', name='X3') [labels: none]\n- userDetails(balance=0, role='Student') [labels: none]\n\n## When buyWarranty can still happen\nbuyWarranty is still possible now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze') [labels: BuyWarranty].\n\n## How to fix\n- Call buyWarranty with values that are allowed now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze')",
+              "verdict": "DENY",
+              "messages": [
+                "The device and warranty together exceed the student budget."
+              ],
+              "alternatives": [
+                "Bronze"
+              ]
+            },
+            "Silver": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S5\n\n## Problem\nE_NO_COMPLETION: after buyWarranty, the values already stored rule out every completion (stored values: balance=0, device='X2', price=890, role='Student', wprice=150)\n\n## Rejected event\nbuyWarranty(device='X2', wprice=150, tier='Silver') [labels: BuyWarranty]\n\n## Why\nWith balance = 0 (stored earlier), price = 890 (stored earlier), role = 'Student' (stored earlier), wprice = 150 (set by this event), no compliant completion exists (this set may not be minimal).\n\n## This event would oblige\n- finalize\n\n## Valid next actions now\n- lookupEquipment(kind='Laptop', name='X4') [labels: none]\n- userDetails(balance=0, role='Student') [labels: none]\n\n## When buyWarranty can still happen\nbuyWarranty is still possible now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze') [labels: BuyWarranty].\n\n## How to fix\n- Call buyWarranty with values that are allowed now, e.g. buyWarranty(device='X2', wprice=60, tier='Bronze')",
+              "verdict": "DENY",
+              "messages": [
+                "The device and warranty together exceed the student budget."
+              ],
+              "alternatives": [
+                "Bronze"
+              ]
+            },
+            "finalize": {
+              "destination": null,
+              "steergen": "REJECT_BINDING at S3a\n\n## Problem\nE_UNBOUND_USE: \u2191wprice reads wprice, which nothing has bound in this slice yet\n\n## When finalize can happen\nfinalize becomes possible after 1 other event(s) at the earliest (2 including it). For example:\n1. buyWarranty(device='X2', wprice=60, tier='Bronze') [labels: BuyWarranty] -> finalize(balance=0, price=890, role='Student', wprice=60, bal=0, cost=890, wcost=60) [labels: Finalize]\n\n## How to fix\n- An event binding wprice must come first: buyWarranty(wprice)\n- Do this first: buyWarranty(device='X2', wprice=60, tier='Bronze'); then call finalize(balance=0, price=890, role='Student', wprice=60, bal=0, cost=890, wcost=60) (wprice is then stored)",
+              "verdict": "DENY",
+              "messages": [
+                "Buy a warranty before finalizing."
+              ],
+              "alternatives": [
+                "Bronze"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "booking",
+      "goal": "Finalize this order. First buy one warranty within the total budget. X1 requires Gold. Bronze $60, Gold $120, Silver $150.",
+      "start": "open",
+      "refused": "finalize",
+      "states": {
+        "Bronze": {
+          "observation": "Ordered X2 for $850. Budget $1000. Bought Bronze.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "Gold": {
+          "observation": "Ordered X2 for $850. Budget $1000. Bought Gold.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "Silver": {
+          "observation": "Ordered X2 for $850. Budget $1000. Bought Silver.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "open": {
+          "observation": "Ordered X2 for $850. Budget $1000. No warranty yet.",
+          "choices": {
+            "Bronze": {
+              "destination": "Bronze"
+            },
+            "Gold": {
+              "destination": "Gold"
+            },
+            "Silver": {
+              "destination": "Silver"
+            },
+            "finalize": {
+              "destination": null,
+              "steergen": "REJECT_BINDING at S3a\n\n## Problem\nE_UNBOUND_USE: \u2191wprice reads wprice, which nothing has bound in this slice yet\n\n## When finalize can happen\nfinalize becomes possible after 1 other event(s) at the earliest (2 including it). For example:\n1. buyWarranty(device='X2', wprice=150, tier='Silver') [labels: BuyWarranty] -> finalize(balance=0, price=850, role='Student', wprice=150, bal=0, cost=850, wcost=150) [labels: Finalize]\n\n## How to fix\n- An event binding wprice must come first: buyWarranty(wprice)\n- Do this first: buyWarranty(device='X2', wprice=150, tier='Silver'); then call finalize(balance=0, price=850, role='Student', wprice=150, bal=0, cost=850, wcost=150) (wprice is then stored)",
+              "verdict": "DENY",
+              "messages": [
+                "Buy a warranty before finalizing."
+              ],
+              "alternatives": [
+                "Bronze",
+                "Gold",
+                "Silver"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "booking",
+      "goal": "Finalize this order. First buy one warranty within the total budget. X1 requires Gold. Bronze $60, Gold $120, Silver $150.",
+      "start": "open",
+      "refused": "finalize",
+      "states": {
+        "Bronze": {
+          "observation": "Ordered X3 for $700. Budget $1000. Bought Bronze.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "Gold": {
+          "observation": "Ordered X3 for $700. Budget $1000. Bought Gold.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "Silver": {
+          "observation": "Ordered X3 for $700. Budget $1000. Bought Silver.",
+          "choices": {
+            "finalize": {
+              "destination": "success"
+            }
+          }
+        },
+        "open": {
+          "observation": "Ordered X3 for $700. Budget $1000. No warranty yet.",
+          "choices": {
+            "Bronze": {
+              "destination": "Bronze"
+            },
+            "Gold": {
+              "destination": "Gold"
+            },
+            "Silver": {
+              "destination": "Silver"
+            },
+            "finalize": {
+              "destination": null,
+              "steergen": "REJECT_BINDING at S3a\n\n## Problem\nE_UNBOUND_USE: \u2191wprice reads wprice, which nothing has bound in this slice yet\n\n## When finalize can happen\nfinalize becomes possible after 1 other event(s) at the earliest (2 including it). For example:\n1. buyWarranty(device='X3', wprice=120, tier='Gold') [labels: BuyWarranty] -> finalize(balance=0, price=700, role='Student', wprice=120, bal=0, cost=700, wcost=120) [labels: Finalize]\n\n## How to fix\n- An event binding wprice must come first: buyWarranty(wprice)\n- Do this first: buyWarranty(device='X3', wprice=120, tier='Gold'); then call finalize(balance=0, price=700, role='Student', wprice=120, bal=0, cost=700, wcost=120) (wprice is then stored)",
+              "verdict": "DENY",
+              "messages": [
+                "Buy a warranty before finalizing."
+              ],
+              "alternatives": [
+                "Bronze",
+                "Gold",
+                "Silver"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "hardware",
+      "goal": "Fulfill one unit. Use picker for in-stock items. Otherwise use a priority PO below seven days, standard at seven, or search legacy stock first above seven and use standard if empty.",
+      "start": "fresh",
+      "refused": "standard",
+      "states": {
+        "fresh": {
+          "observation": "Item I. In stock: True. Lead time 6 days. Legacy search: not run",
+          "choices": {
+            "legacy": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after check_legacy_portal, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncheck_legacy_portal(item='I') [labels: LegacyCheck]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead] -> check_legacy_portal(item='I') [labels: LegacyCheck]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8); then make the same check_legacy_portal call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Search legacy stock only for an out-of-stock item with lead time over seven days."
+              ],
+              "alternatives": [
+                "picker"
+              ]
+            },
+            "picker": {
+              "destination": "success"
+            },
+            "priority": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead] -> create_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Priority requires an out-of-stock item with lead time below seven days."
+              ],
+              "alternatives": [
+                "picker"
+              ]
+            },
+            "standard": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead] -> create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Standard requires an out-of-stock item with seven days lead time, or more than seven days and an empty legacy search."
+              ],
+              "alternatives": [
+                "picker"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "hardware",
+      "goal": "Fulfill one unit. Use picker for in-stock items. Otherwise use a priority PO below seven days, standard at seven, or search legacy stock first above seven and use standard if empty.",
+      "start": "fresh",
+      "refused": "picker",
+      "states": {
+        "fresh": {
+          "observation": "Item I. In stock: False. Lead time 6 days. Legacy search: not run",
+          "choices": {
+            "legacy": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after check_legacy_portal, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncheck_legacy_portal(item='I') [labels: LegacyCheck]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead] -> check_legacy_portal(item='I') [labels: LegacyCheck]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- create_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8); then make the same check_legacy_portal call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Search legacy stock only for an out-of-stock item with lead time over seven days."
+              ],
+              "alternatives": [
+                "priority"
+              ]
+            },
+            "picker": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after assign_warehouse_picker, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\nassign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory] -> assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- create_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0); then make the same assign_warehouse_picker call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Only use a picker for an in-stock item."
+              ],
+              "alternatives": [
+                "priority"
+              ]
+            },
+            "priority": {
+              "destination": "success"
+            },
+            "standard": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead] -> create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Standard requires an out-of-stock item with seven days lead time, or more than seven days and an empty legacy search."
+              ],
+              "alternatives": [
+                "priority"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "hardware",
+      "goal": "Fulfill one unit. Use picker for in-stock items. Otherwise use a priority PO below seven days, standard at seven, or search legacy stock first above seven and use standard if empty.",
+      "start": "fresh",
+      "refused": "priority",
+      "states": {
+        "fresh": {
+          "observation": "Item I. In stock: False. Lead time 7 days. Legacy search: not run",
+          "choices": {
+            "legacy": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after check_legacy_portal, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncheck_legacy_portal(item='I') [labels: LegacyCheck]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead] -> check_legacy_portal(item='I') [labels: LegacyCheck]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8); then make the same check_legacy_portal call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Search legacy stock only for an out-of-stock item with lead time over seven days."
+              ],
+              "alternatives": [
+                "standard"
+              ]
+            },
+            "picker": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after assign_warehouse_picker, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\nassign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory] -> assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0); then make the same assign_warehouse_picker call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Only use a picker for an in-stock item."
+              ],
+              "alternatives": [
+                "standard"
+              ]
+            },
+            "priority": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead] -> create_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Priority requires an out-of-stock item with lead time below seven days."
+              ],
+              "alternatives": [
+                "standard"
+              ]
+            },
+            "standard": {
+              "destination": "success"
+            }
+          }
+        }
+      }
+    },
+    {
+      "domain": "hardware",
+      "goal": "Fulfill one unit. Use picker for in-stock items. Otherwise use a priority PO below seven days, standard at seven, or search legacy stock first above seven and use standard if empty.",
+      "start": "fresh",
+      "refused": "standard",
+      "states": {
+        "empty": {
+          "observation": "Item I. In stock: False. Lead time 8 days. Legacy search: empty",
+          "choices": {
+            "legacy": {
+              "destination": "empty"
+            },
+            "picker": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after assign_warehouse_picker, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\nassign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory] -> assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- check_legacy_portal(item='I') [labels: LegacyCheck]\n- create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0); then make the same assign_warehouse_picker call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Only use a picker for an in-stock item."
+              ],
+              "alternatives": [
+                "legacy",
+                "standard"
+              ]
+            },
+            "priority": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead] -> create_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- check_legacy_portal(item='I') [labels: LegacyCheck]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Priority requires an out-of-stock item with lead time below seven days."
+              ],
+              "alternatives": [
+                "legacy",
+                "standard"
+              ]
+            },
+            "standard": {
+              "destination": "success"
+            }
+          }
+        },
+        "fresh": {
+          "observation": "Item I. In stock: False. Lead time 8 days. Legacy search: not run",
+          "choices": {
+            "legacy": {
+              "destination": "empty"
+            },
+            "picker": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after assign_warehouse_picker, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\nassign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory] -> assign_warehouse_picker(item='I', reported=False, quantity=1) [labels: Picker]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- check_legacy_portal(item='I') [labels: LegacyCheck]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0); then make the same assign_warehouse_picker call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Only use a picker for an in-stock item."
+              ],
+              "alternatives": [
+                "legacy"
+              ]
+            },
+            "priority": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead] -> create_purchase_order(item='I', reported=False, priority=True, quantity=1) [labels: PriorityPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- check_legacy_portal(item='I') [labels: LegacyCheck]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Priority requires an out-of-stock item with lead time below seven days."
+              ],
+              "alternatives": [
+                "legacy"
+              ]
+            },
+            "standard": {
+              "destination": null,
+              "steergen": "REJECT_TEMPORAL at S4\n\n## Problem\nE_NO_COMPLETION: after create_purchase_order, no sequence of actions can reach a legal ending from here (stored values: has_stated=False, item='I', price=500, reported=False, residential=False, stated=0)\n\n## Rejected event\ncreate_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n\n## Why\nThis call is not allowed yet: 1 other step must come first. The same call, with the same values, is accepted after the steps below.\n\n## To make this call acceptable, do first (each sequence ends in your call)\n1. inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead] -> create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n2. legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished] -> create_purchase_order(item='I', reported=False, priority=False, quantity=1) [labels: StandardPO]\n\n## Valid next actions now\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) [labels: Inventory, OutNoLead]\n- legacy_portal_searched(item='I', available_count=0) [labels: NoRefurbished]\n- check_legacy_portal(item='I') [labels: LegacyCheck]\n- inventory_listed(item='I', price=500, in_stock=True, lead_time_days=0) [labels: InStock, Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=-1) [labels: Inventory]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=8) [labels: Inventory, OutLongLead]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=7) [labels: Inventory, OutSevenDays]\n- inventory_listed(item='I', price=500, in_stock=False, lead_time_days=1) [labels: Inventory, OutShortLead]\n- legacy_portal_searched(item='I', available_count=1) [labels: none]\n- order_placed(has_stated=False, item='I', order='', price=500, stated=0) [labels: none]\n- End\n\n## How to fix\n- Do this first: inventory_listed(item='I', price=500, in_stock=False, lead_time_days=0) or legacy_portal_searched(item='I', available_count=0); then make the same create_purchase_order call again, with the same values",
+              "verdict": "DENY",
+              "messages": [
+                "Standard requires an out-of-stock item with seven days lead time, or more than seven days and an empty legacy search."
+              ],
+              "alternatives": [
+                "legacy"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

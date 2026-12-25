@@ -27,6 +27,8 @@ class Native(Core):
             kind="Text",
             reserve="Bool",
             stock="Bool",
+            roaming="Bool",
+            over="Bool",
             empty="Bool",
             reported="Bool",
             **dict.fromkeys(INTS, "Int64"),
@@ -40,12 +42,14 @@ class Native(Core):
             source=(HERE / "guard.yodel").read_text(),
             lock=lock,
         )
+        self.bundle = bundle
         self.prefix = json.dumps(
             dict(exports=self.exports, program=bundle["semantic"]),
             separators=(",", ":"),
         ).encode()[:-1]
 
-    def allow(self, kind, **facts):
+    @staticmethod
+    def snapshot(kind, **facts):
         subject = dict(id="proposal", type="Intent", tenant="store", catalog="session")
         offer = dict(
             intent=subject,
@@ -53,6 +57,8 @@ class Native(Core):
             kind=kind,
             reserve=False,
             stock=False,
+            roaming=False,
+            over=False,
             empty=False,
             reported=False,
             **dict.fromkeys(TEXT, ""),
@@ -60,7 +66,7 @@ class Native(Core):
         )
         offer.update({k: str(v) if k in INTS else v for k, v in facts.items()})
         stamp = "2027-01-01T00:00:00.000Z"
-        snap = dict(
+        return dict(
             request=dict(subject=subject, kind=kind, user="u", authenticated=True),
             subject=subject,
             tenant="store",
@@ -80,7 +86,11 @@ class Native(Core):
             usage=dict(writes="0"),
             history=dict(active=True, verified=False, entitled=True),
         )
-        decision = self.call("authorize", snapshot=snap)["decision"]
+
+    def allow(self, kind, **facts):
+        decision = self.call("authorize", snapshot=self.snapshot(kind, **facts))[
+            "decision"
+        ]
         if decision["verdict"] not in ("ALLOW", "DENY"):
             raise ValueError(decision)
         return decision["verdict"] == "ALLOW"

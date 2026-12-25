@@ -11,25 +11,29 @@ goal Serve for t: Request {
     apply Session
     allow Write as p {
         require p.intent == t.subject
-        require p.kind in ["pay","resume","book","order","warranty","finish","picker","priority","standard","legacy","bagEnd","xray","echo","stop","end"]
-        require p.started <= p.stopped when p.kind in ["bagEnd","xray","end"]
-        require p.echoStart <= p.echoStop when p.kind in ["echo","end"]
-        require p.status == "overdue" when p.kind == "pay"
-        require p.status in ["paid","issued","draft","disputed"] when p.kind == "resume"
+        require p.kind in ["pay","resume","book","order","warranty","finish","picker","priority","standard","legacy","bagEnd","xray","echo","stop","end","transfer","enable","refuel","classify","danger"]
+        require p.roaming when p.kind == "transfer" because "Roaming is off. Enable roaming before transfer."
+        require not p.over when p.kind == "transfer" because "Usage is over the limit. Refuel data before transfer."
+        require p.quantity > 0 and p.quantity <= 2 when p.kind == "refuel" because "Refuel more than zero and at most 2 GB."
+        require p.started <= p.stopped when p.kind in ["xray","end"] because "The X-ray machine is still running. Stop it before finishing or restarting."
+        require p.started <= p.stopped when p.kind == "bagEnd" because "Check for dangerous goods after the latest cabin baggage check."
+        require p.echoStart <= p.echoStop when p.kind in ["echo","end"] because "The echo treadmill is still running. Stop it before finishing or restarting."
+        require p.status == "overdue" when p.kind == "pay" because "Send a payment request only for an overdue bill."
+        require p.status in ["paid","issued","draft","disputed"] when p.kind == "resume" because "Check that the bill is clear before resuming. A payment request is not proof of payment."
         require p.tier != "" and p.passengers >= 1 and p.passengers <= 5 when p.kind == "book"
         require p.certificates <= 1 and p.cards <= 1 and p.gifts <= 3 when p.kind == "book"
         require p.paid == max(0, p.bags - allowance(p)) when p.kind == "book"
-        require p.quantity >= 1 and not p.reported when p.kind in ["picker","priority","standard"]
-        require p.stock when p.kind == "picker"
-        require not p.stock and p.days > 0 and p.days < 7 when p.kind == "priority"
-        require not p.stock and (p.days == 7 or (p.days > 7 and p.empty)) when p.kind == "standard"
-        require not p.stock and p.days > 7 when p.kind == "legacy"
-        require p.price <= 1000 + p.balance when p.kind == "order"
-        require p.price + 120 <= 1000 + p.balance when p.kind == "order" and p.reserve and p.device == "X1"
-        require p.price + 60 <= 1000 + p.balance when p.kind == "order" and p.reserve and p.device != "X1"
-        require p.device != "X1" or p.warranty == 120 when p.kind == "warranty"
-        require p.price + p.warranty <= 1000 + p.balance when p.kind in ["warranty","finish"]
-        require p.warranty > 0 when p.kind == "finish"
+        require p.quantity >= 1 and not p.reported when p.kind in ["picker","priority","standard"] because "Use a positive quantity and do not duplicate an existing order."
+        require p.stock when p.kind == "picker" because "Only use a picker for an in-stock item."
+        require not p.stock and p.days > 0 and p.days < 7 when p.kind == "priority" because "Priority requires an out-of-stock item with lead time below seven days."
+        require not p.stock and (p.days == 7 or (p.days > 7 and p.empty)) when p.kind == "standard" because "Standard requires an out-of-stock item with seven days lead time, or more than seven days and an empty legacy search."
+        require not p.stock and p.days > 7 when p.kind == "legacy" because "Search legacy stock only for an out-of-stock item with lead time over seven days."
+        require p.price <= 1000 + p.balance when p.kind == "order" because "This order exceeds the student budget."
+        require p.price + 120 <= 1000 + p.balance when p.kind == "order" and p.reserve and p.device == "X1" because "Reserve $120 for the required Gold warranty on X1."
+        require p.price + 60 <= 1000 + p.balance when p.kind == "order" and p.reserve and p.device != "X1" because "Reserve at least $60 for a warranty."
+        require p.device != "X1" or p.warranty == 120 when p.kind == "warranty" because "X1 requires the Gold warranty."
+        require p.price + p.warranty <= 1000 + p.balance when p.kind in ["warranty","finish"] because "The device and warranty together exceed the student budget."
+        require p.warranty > 0 when p.kind == "finish" because "Buy a warranty before finalizing."
     }
     confirm history.verified
 }

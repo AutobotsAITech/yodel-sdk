@@ -221,6 +221,30 @@ class Policy:
             for rule, code in decision["reasons"]
         ]
 
+    def feedback(
+        self, decision: Data, *, alternatives: Iterable[tuple[str, Data]] = ()
+    ) -> Data:
+        """Explain a refusal and check host-supplied, single-proposal alternatives.
+
+        Only supply labels and rule wording safe for the recipient. Suggestions
+        are advisory. Reauthorize the chosen proposal against current facts.
+        """
+        verdict = decision["verdict"]
+        messages = [
+            reason["because"]
+            for reason in self.reasons(decision)
+            if reason["because"]
+            and reason["code"] in ("REQUIREMENT_FAILED", "APPROVAL_REQUIRED")
+        ]
+        allowed = []
+        if verdict == "DENY":
+            for label, snapshot in alternatives:
+                if len(snapshot["candidates"]) != 1:
+                    raise ValueError("EXPECTED_ONE_CANDIDATE")
+                if self.authorize(snapshot)["verdict"] == "ALLOW":
+                    allowed.append(label)
+        return dict(verdict=verdict, messages=messages, alternatives=allowed)
+
     def mentions(self, result: Data, approval: str | None = None) -> list[str]:
         """What the policy wants whoever approves this to be told, in its own words.
 

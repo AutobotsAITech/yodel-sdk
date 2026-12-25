@@ -6,6 +6,7 @@ ROOT = Path(src.__file__).resolve().parents[1]
 PATHS = dict(
     booking="paper/equipment_booking",
     telecom="tau2/telecom/telecom_bill",
+    line="tau2/telecom/telecom_line",
     airline="tau2/airline/airline_user",
     hardware="mantra/operation/operations_hardware",
     cabin="mantra/cabin_safety/cabin_bag",
@@ -13,10 +14,10 @@ PATHS = dict(
 )
 
 
-def monitor(domain):
+def monitor(domain, *, explain=False):
     return Steer(
         ROOT / "policies" / (PATHS[domain] + ".policy"),
-        explain=False,
+        explain=explain,
         verbose=False,
         cache_dir=ROOT / "out/yodel-comparison",
     )
