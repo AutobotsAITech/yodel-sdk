@@ -159,10 +159,6 @@
   "roles": [
     "Principal"
   ],
-  "authorities": [
-    "Submit",
-    "Inspect"
-  ],
   "excluded": [],
   "readActions": {
     "Search": {
@@ -176,7 +172,6 @@
       "maxAttempts": "1",
       "retries": "0",
       "onUnknown": "stop",
-      "authority": "Inspect",
       "cost": {
         "reads": "1",
         "steps": "1"
@@ -194,7 +189,6 @@
       "maxAttempts": "1",
       "retries": "0",
       "onUnknown": "stop",
-      "authority": "Inspect",
       "cost": {
         "reads": "1",
         "steps": "1"

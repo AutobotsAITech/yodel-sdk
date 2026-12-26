@@ -25,7 +25,7 @@ SHOP = y.inputs("shopping")
 RULES = SHOP["source"][
     SHOP["source"].index("require p.newItem") : SHOP["source"].index("prefer p.brand")
 ]
-BIND = "bind all\n"
+EXPIRES = "expires 30m\n"
 TENANT = "tenant"
 STATE = dict(
     status="Pending",
@@ -35,6 +35,7 @@ STATE = dict(
     votes=[],
     deadline="2027-01-01T00:00:00.000Z",
     note=None,
+    waited="0",
 )
 NEXT = """
 decision NextAction for s: ReservationState {
@@ -67,6 +68,7 @@ def package(source=None, change=None, extra=""):
             votes="List<Vote>",
             deadline="Instant",
             note="Optional<Text>",
+            waited="Duration",
         ),
     )
     if change:
@@ -147,7 +149,7 @@ class Case(unittest.TestCase):
             shop(*args, **kwargs)
 
     def valid(self, built):
-        schema = y.decode(y.read(y.ROOT / "schemas", "ir-2.0.json"))
+        schema = y.decode(y.read(y.ROOT / "schemas", "ir-2.1.json"))
         jsonschema.Draft202012Validator(schema).validate(built[0])
 
 
@@ -185,7 +187,6 @@ function affordable(p: DeliveredPrice) { p.total <= Limit }
                     (("s.status == New", "Reserve"), ("s.lookedUp", "Wait")),
                     otherwise="Lookup",
                     returns="Command",
-                    waits=("Wait", "s.deadline", "Release"),
                 ),
                 Record(
                     "Vote",
@@ -198,14 +199,8 @@ function affordable(p: DeliveredPrice) { p.total <= Limit }
         )
         self.valid(built := compiled(extra="\n" + source))
         self.assertEqual(built[0]["fields"]["Vote"]["yes"]["description"], 'Said "yes"')
-        self.assertIn(
-            "bind material { p.a p.b }",
-            Approval("R", "1m", material=("p.a", "p.b")).render(),
-        )
-        self.assertIn("{ bind all expires", Approval("R", "1m").render())
-        self.assertIn("bind contract T", Approval("R", "1m", contract="T").render())
-        with self.assertRaisesRegex(ValueError, "BINDING"):
-            Approval("R", "1m", material=("p.a",), contract="T").render()
+        self.assertIn("{ expires 1m }", Approval("R", "1m").render())
+        self.assertIn("{ bind T expires", Approval("R", "1m", contract="T").render())
 
     def test_invalid_names_and_types_have_specific_diagnostics(self):
         rule = "require p.newItem\n"
@@ -217,6 +212,9 @@ function affordable(p: DeliveredPrice) { p.total <= Limit }
             ("FUNCTION_CYCLE", "", "function a(p: DeliveredPrice) { a(p) }"),
             ("NAME_UNKNOWN", "", "function a(p: DeliveredPrice) { t.subject == p.intent }"),
             ("NAME_UNKNOWN", "", "function a(p: DeliveredPrice) { history.clear }"),
+            ("REMOVED value", "require value(p.total) > $1", ""),
+            ("REMOVED verified", "require verified(p)", ""),
+            ("REMOVED complete", "require complete(p)", ""),
             ("TYPE", "require a(p.total)", "function a(p: DeliveredPrice) { p.newItem }"),
             ("ARITY", "require a(p, p)", "function a(p: DeliveredPrice) { p.newItem }"),
             ("TYPE", "", "function a(p: DeliveredPrice) { p.total }"),
@@ -280,6 +278,7 @@ function affordable(p: DeliveredPrice) { p.total <= Limit }
             's.deadline - 1h == instant "2026-12-31T23:00:00Z"',
             's.deadline - instant "2026-12-31T00:00:00Z" == 1d',
             "match s.status { New or Reserved => false, Pending => s.needed == 2 }",
+            '(s.note else "none") == "none" and s.note is unknown',
             "match s.needed { 1 => $1, 2 => $2, otherwise => $3 } == $2",
         ]:
             with self.subTest(body=body):
@@ -288,7 +287,6 @@ function affordable(p: DeliveredPrice) { p.total <= Limit }
         for body, value, finding in [
             ("s.needed + 1 > 0", big, "ERROR"),
             ("s.needed * s.needed > 0", big, "ERROR"),
-            ('value(s.note) == "x"', STATE, "UNKNOWN"),
             ("any(v in s.votes, v.yes)", dict(STATE, votes=votes * 129), "ERROR"),
         ]:
             with self.subTest(body=body):
@@ -317,9 +315,13 @@ function affordable(p: DeliveredPrice) { p.total <= Limit }
         ]:
             moved = seen(snap, dict(chosen, **change))
             self.assertEqual(evaluate(built, moved)["decision"]["verdict"], verdict)
-        for changed in (seen(snap), dict(snap, trusted=False), dict(snap, facts={})):
+        for changed, expected in [
+            (seen(snap), "NEEDS_EVIDENCE"),
+            (dict(snap, facts={}), "NEEDS_EVIDENCE"),
+            (dict(snap, trusted=False), "BLOCKED"),
+        ]:
             verdict = evaluate(built, changed)["decision"]["verdict"]
-            self.assertEqual(verdict, "NEEDS_EVIDENCE")
+            self.assertEqual(verdict, expected)
         twice = [chosen, dict(chosen, version="9")]
         verdict = evaluate(built, seen(snap, *twice))["decision"]["verdict"]
         self.assertEqual(verdict, "BLOCKED")
@@ -344,7 +346,6 @@ class Decisions(Case):
                 self.assertEqual(result["outcome"], outcome)
         warnings = codes(built)
         self.assertIn(("AMBIGUOUS_PRIORITY", "NextAction.when.5"), warnings)
-        self.assertIn(("UNBOUNDED_WAIT", "NextAction"), warnings)
         self.assertIn(("OVERLAP", "NextAction.when.3"), codes(built, "PROVEN"))
 
     def test_dead_missing_and_overlapping_rows_are_rejected(self):
@@ -355,17 +356,15 @@ class Decisions(Case):
             ("DECISION_UNREACHABLE otherwise", "when s.lookedUp => A when not s.lookedUp => B otherwise => C"),
             ("DECISION_MISSING_CASE when s.status is Reserved", "when s.status in [New, Pending] => A"),
             ("DECISION_MISSING_CASE when s.price is 5", "when s.price < $5 => A when s.price > $5 => B"),
-            ("DECISION_IMPURE", "when s.lookedUp and verified(s) => A otherwise => B"),
             ("NAME_UNKNOWN", "when history.clear => A otherwise => B"),
             ("SYNTAX|DECISION_UNREACHABLE", "when s.lookedUp => A otherwise => B when s.lookedUp => C"),
         ]:  # fmt: skip
             with self.subTest(rows=rows):
                 extra = f"\ndecision D for s: ReservationState {{ {rows} }}"
                 self.refuses(code, extra=extra)
-        self.refuses(
-            "DECISION_OVERLAP .*when.1 and .*when.2 when",
-            extra="\ndecision D for s: ReservationState exclusive { when s.lookedUp => A when s.status == New => B otherwise => C }",
-        )
+        for gone in ("exclusive {", "{ waits Wait until s.deadline => A"):
+            table = f"\ndecision D for s: ReservationState {gone} when s.lookedUp => A otherwise => C }}"
+            self.refuses("REMOVED", extra=table)
 
     def test_exhaustive_tables_need_no_fallback(self):
         for rows in [
@@ -375,9 +374,7 @@ class Decisions(Case):
             "when match s.status { New => s.lookedUp, otherwise => true } => A when s.status == New and not s.lookedUp => B",
         ]:
             with self.subTest(rows=rows):
-                compiled(
-                    extra=f"\ndecision D for s: ReservationState exclusive {{ {rows} }}"
-                )
+                compiled(extra=f"\ndecision D for s: ReservationState {{ {rows} }}")
 
     def test_declared_outcomes_reveal_a_command_that_is_never_chosen(self):
         rows = (
@@ -391,33 +388,23 @@ class Decisions(Case):
         self.assertEqual(detail, ["Never returns Wait, Release."])
         self.refuses("OUTCOME Halt", extra=head.format(rows.format("Halt")))
 
-    def test_a_bounded_wait_escalates_at_its_deadline(self):
-        built = compiled(
-            extra="""
-decision D for s: ReservationState {
-    waits Wait until s.deadline => Release
-    when value(s.note) == "go" => Commit
-    otherwise => Wait
-}"""
-        )
-        self.assertEqual(codes(built), set())
-        for note, instant, outcome, expired in [
-            ("go", STATE["deadline"], "Commit", False),
-            ("no", "2026-12-31T23:59:59.999Z", "Wait", False),
-            ("no", STATE["deadline"], "Release", True),
-            (None, "2026-12-31T23:59:59.999Z", "Wait", False),
-            (None, STATE["deadline"], "Release", True),
-        ]:
-            result = choose(built, "D", dict(STATE, note=note), instant)
-            self.assertEqual((result["outcome"], result["expired"]), (outcome, expired))
-        # Without the clause the same table is reported.
-        built = compiled(
-            extra='\ndecision D for s: ReservationState { when value(s.note) == "go" => Commit otherwise => Wait }'
-        )
-        self.assertEqual({c for c, _ in codes(built)}, {"UNBOUNDED_WAIT", "UNRESOLVED_INPUT"})  # fmt: skip
+    def test_a_value_that_may_be_missing_is_checked_in_a_table_too(self):
+        table = "\ndecision D for s: ReservationState {{ when {} => Commit otherwise => Wait }}"
+        self.refuses("UNCHECKED", extra=table.format('s.note == "go"'))
+        built = compiled(extra=table.format('s.note is known and s.note == "go"'))
+        self.assertEqual(codes(built), {("UNREAD", "Checkout")})
+        for note, outcome in [("go", "Commit"), ("no", "Wait"), (None, "Wait")]:
+            result = choose(built, "D", dict(STATE, note=note))
+            self.assertEqual(result["outcome"], outcome)
 
 
-MATERIAL = "bind material { p.item p.seller p.quote p.quantity p.total }\n"
+TERMS = """
+contract Terms version {} for p: DeliveredPrice {{
+    p.id p.version p.item p.seller p.quote p.quantity p.total
+}}
+"""
+BOUND = "bind Terms expires 30m\n"
+MATERIAL = dict(extra=TERMS.format(1))
 
 
 class Binding(Case):
@@ -436,11 +423,11 @@ class Binding(Case):
 
     def test_only_material_changes_need_another_approval(self):
         full = shop()
-        material = shop((BIND, MATERIAL))
+        material = shop((EXPIRES, BOUND), **MATERIAL)
         self.valid(material)
         self.assertEqual(self.approve(material), "ALLOW")
-        self.assertEqual(self.approve(full, dict(version="7")), "NEEDS_APPROVAL")
-        self.assertEqual(self.approve(material, dict(version="7")), "ALLOW")
+        self.assertEqual(self.approve(full, dict(brand="other")), "NEEDS_APPROVAL")
+        self.assertEqual(self.approve(material, dict(brand="other")), "ALLOW")
         other = offered("BUY03")["candidates"][0]["seller"]
         for change in [
             dict(seller=dict(other, id="someone else")),
@@ -448,8 +435,8 @@ class Binding(Case):
         ]:
             self.assertEqual(self.approve(material, change), "NEEDS_APPROVAL")
 
-    def test_an_approval_never_replaces_current_rules_budgets_or_authority(self):
-        built = shop((BIND, MATERIAL))
+    def test_an_approval_never_replaces_current_rules_budgets_or_rights(self):
+        built = shop((EXPIRES, BOUND), **MATERIAL)
         for change, override, verdict in [
             (dict(inStock=False), {}, "DENY"),
             (dict(approved=False), {}, "DENY"),
@@ -460,21 +447,26 @@ class Binding(Case):
             ({}, dict(spendCap="290"), "NEEDS_APPROVAL"),
             ({}, dict(principal="someone else"), "NEEDS_APPROVAL"),
             ({}, dict(epoch="2"), "NEEDS_APPROVAL"),
-            ({}, dict(trusted=False), "NEEDS_EVIDENCE"),
+            ({}, dict(trusted=False), "BLOCKED"),
         ]:
             with self.subTest(change=change, override=override):
                 self.assertEqual(self.approve(built, change, **override), verdict)
 
-    def test_bind_all_covers_fields_no_rule_mentions(self):
-        self.assertEqual(self.approve(shop(), dict(version="7")), "NEEDS_APPROVAL")
+    def test_an_approval_covers_fields_no_rule_mentions(self):
+        self.assertEqual(self.approve(shop(), dict(brand="other")), "NEEDS_APPROVAL")
+
+    def test_covering_everything_can_be_written_out(self):
+        written = shop((EXPIRES, "bind all " + EXPIRES))
+        self.assertEqual(written[0]["semanticDigest"], shop()[0]["semanticDigest"])
 
     def test_dropped_forms_are_rejected_rather_than_reinterpreted(self):
         for code, *edits in [
-            ("BINDING", (BIND, "bind p.total\n")),
-            ("BINDING", (BIND, "bind p.id bind p.total\n")),
-            ("APPROVAL_USES", ("uses 1", "uses 2")),
+            ("NAME_UNKNOWN contract p.total", (EXPIRES, "bind p.total " + EXPIRES)),
+            ("REMOVED", (EXPIRES, "bind material { p.total } " + EXPIRES)),
+            ("REMOVED", (EXPIRES, "bind contract Terms " + EXPIRES)),
+            ("REMOVED uses", (EXPIRES, "expires 30m uses 1\n")),
             ("SYNTAX", ("suppress 2h", "scope tenant identity canonical conflicts overlap suppress 2h onUnknown retain")),
-            ("SYNTAX", ("invariant history.clear", "require history.clear")),
+            ("REMOVED invariant", ("require history.clear", "invariant history.clear")),
         ]:  # fmt: skip
             with self.subTest(edits=edits):
                 self.refuses(code, *edits)
@@ -491,23 +483,25 @@ class Binding(Case):
         )
 
     def test_approvals_on_one_action_share_their_terms(self):
-        second = "approval Principal when p.total > $290 {{ {} expires 30m uses 1 }} acquire Once(p.intent)"
+        second = "approval Principal when p.total > $290 {{ {}expires 30m }} acquire Once(p.intent)"
         claim = "acquire Once(p.intent)"
-        built = shop(
-            (BIND, MATERIAL), (claim, second.format("bind material { p.version }"))
-        )
+        more = TERMS.format(1).replace(" p.version", "")
+        more += "contract More version 1 for p: DeliveredPrice { p.version p.miles }"
+        more = more.replace(" p.miles", " p.newItem")
+        both = (EXPIRES, BOUND), (claim, second.format("bind More "))
+        built = shop(*both, extra=more)
         self.assertEqual(self.approve(built), "ALLOW")
         self.assertEqual(self.approve(built, dict(brand="other")), "ALLOW")
-        # A term listed by either approval is covered by both.
-        self.assertEqual(self.approve(built, dict(version="7")), "NEEDS_APPROVAL")
         self.refuses(
             "APPROVAL_MATERIAL omits p.quantity in",
-            (BIND, MATERIAL.replace("p.quantity ", "")),
-            (claim, second.format("bind material { p.version }")),
+            *both,
+            extra=more.replace(" p.quantity", ""),
         )
         # One approval that binds everything covers everything for the action.
         built = shop(
-            (BIND, "bind material { p.total }\n"), (claim, second.format("bind all"))
+            (EXPIRES, BOUND),
+            (claim, second.format("")),
+            extra=TERMS.format(1).replace("p.id p.version p.item ", ""),
         )
         self.assertEqual(self.approve(built, dict(brand="other")), "NEEDS_APPROVAL")
 
@@ -520,7 +514,8 @@ class Binding(Case):
             with self.subTest(omitted=omitted, why=source):
                 self.refuses(
                     f"APPROVAL_MATERIAL omits p.{omitted}",
-                    (BIND, MATERIAL.replace(f"p.{omitted} ", "")),
+                    (EXPIRES, BOUND),
+                    extra=re.sub(rf"p\.{omitted}\b", "", TERMS.format(1)),
                 )
         fields = SHOP["exports"]["records"]["DeliveredPrice"]
         rows = " ".join(
@@ -529,14 +524,16 @@ class Binding(Case):
         ).replace("brand: Text uses [effect, policy]", "brand: Text uses [effect, ranking]")  # fmt: skip
         self.refuses(
             "omits p.brand",
-            (BIND, MATERIAL),
-            extra=f"\nrecord DeliveredPrice {{ {rows} }}",
+            (EXPIRES, BOUND),
+            extra=f"{TERMS.format(1)}record DeliveredPrice {{ {rows} }}",
         )
-        self.refuses("APPROVAL_TERM", (BIND, "bind material { subject.id }\n"))
+        for term in ("subject.id", "q.total"):
+            terms = TERMS.format(1).replace("p.total", term)
+            self.refuses("APPROVAL_TERM|NAME", (EXPIRES, BOUND), extra=terms)
 
     def test_contracts_are_versioned_and_survive_unrelated_edits(self):
-        terms = "\ncontract Terms version {} for o: DeliveredPrice {{ o.item o.seller o.quote o.quantity o.total }}"
-        edit = (BIND, "bind contract Terms\n")
+        terms = TERMS.replace("p.", "o.").replace("p:", "o:")
+        edit = (EXPIRES, BOUND)
         snap = offered("BUY03")
 
         def fingerprint(built):
@@ -544,17 +541,14 @@ class Binding(Case):
             return evaluate(built, snap)["fingerprint"]
 
         base = fingerprint(shop(edit, extra=terms.format(1)))
-        self.assertEqual(self.approve(shop(edit, extra=terms.format(1)), dict(version="7")), "ALLOW")  # fmt: skip
+        self.assertEqual(self.approve(shop(edit, extra=terms.format(1)), dict(brand="other")), "ALLOW")  # fmt: skip
         self.assertNotEqual(fingerprint(shop(edit, extra=terms.format(2))), base)
         stricter = ("p.total <= $300", "p.total <= $299")
         self.assertEqual(fingerprint(shop(edit, stricter, extra=terms.format(1))), base)
-        longer = ("expires 30m", "expires 60m")
-        self.assertNotEqual(fingerprint(shop(edit, longer, extra=terms.format(1))), base)  # fmt: skip
-        # Inline terms stay tied to the whole program.
-        inline = (BIND, MATERIAL)
-        self.assertNotEqual(
-            fingerprint(shop(inline)), fingerprint(shop(inline, stricter))
-        )
+        longer = (EXPIRES, BOUND.replace("30m", "60m"))
+        self.assertNotEqual(fingerprint(shop(longer, extra=terms.format(1))), base)
+        # Without a contract, a yes is tied to the whole program.
+        self.assertNotEqual(fingerprint(shop()), fingerprint(shop(stricter)))
         self.refuses("NAME_UNKNOWN contract", edit)
         self.refuses(
             "omits p.total", edit, extra=terms.format(1).replace(" o.total", "")
@@ -620,20 +614,21 @@ class Fields(Case):
     def test_completions_list_every_standard_function(self):
         found = describe.completions(*compiled())
         names = {c["label"] for c in found if c["kind"] == "standard"}
-        self.assertLessEqual({"verified", "complete", "fresh", "round", "sum"}, names)
+        self.assertLessEqual({"fresh", "round", "sum", "min"}, names)
+        self.assertTrue(names.isdisjoint({"verified", "complete", "known", "value"}))
 
     def test_records_must_match_the_exported_type(self):
         for code, extra in [
             ("RECORD_MISMATCH maybe", 'record Vote { maybe description "x" }'),
             ("EMPTY", "record Vote { yes }"),
-            ("FIELD_ATTRIBUTE yes trust", "record Vote { yes trust provider }"),
+            ("REMOVED|SYNTAX|FIELD_ATTRIBUTE", "record Vote { yes trust provider }"),
             ("EMPTY", "record Vote { yes sensitivity restricted }"),
             ("RECORD_MISMATCH yes", "record Vote { yes: Text weight: Int64 cost: USD }"),
             ("TYPE_UNKNOWN", "record Ballot { yes: Bool }"),
             ("TYPE", "record Vote { yes: Bool weight: Int64 example $3 cost: USD }"),
             ("EXAMPLE weight", "record Vote { yes: Bool weight: Int64 example 3 counterexample 3 cost: USD }"),
-            ("FIELD_ATTRIBUTE yes trust", "record Vote { yes: Bool trust maybe weight: Int64 cost: USD }"),
-            ("NAME_UNKNOWN issuers", "record Vote { yes: Bool source Nobody weight: Int64 cost: USD }"),
+            ("REMOVED|SYNTAX|FIELD_ATTRIBUTE", "record Vote { yes: Bool freshness 5m weight: Int64 cost: USD }"),
+            ("REMOVED|SYNTAX|FIELD_ATTRIBUTE", "record Vote { yes: Bool source Catalog weight: Int64 cost: USD }"),
             ("DUPLICATE", 'record Vote { yes: Bool unit "a" unit "b" weight: Int64 cost: USD }'),
         ]:  # fmt: skip
             with self.subTest(extra=extra):
@@ -649,22 +644,19 @@ class Fields(Case):
         )
         self.assertEqual(built[0]["fields"]["Vote"]["unit"]["unit"], "label")
 
-    def test_rules_must_respect_trust_uses_freshness_and_disclosure(self):
+    def test_rules_must_respect_uses_and_disclosure(self):
         for code, notes in [
-            ("FIELD_TRUST DeliveredPrice.approved", dict(approved="trust model")),
             ("FIELD_USE DeliveredPrice.total policy", dict(total="uses [approval]")),
             ("FIELD_USE DeliveredPrice.total approval", dict(total="uses [policy]")),
             ("FIELD_USE DeliveredPrice.brand ranking", dict(brand="uses [approval]")),
-            ("FIELD_FRESHNESS DeliveredPrice.inStock", dict(inStock="freshness 5m")),
             ("FIELD_DISCLOSURE DeliveredPrice.quantity", dict(quantity="uses [policy, approval]")),
         ]:  # fmt: skip
             with self.subTest(notes=notes):
                 self.refuses(code, extra=self.offer(**notes))
         shop(
             extra=self.offer(
-                brand="trust model uses [ranking, approval]",
+                brand="uses [ranking, approval]",
                 total="uses [policy, approval]",
-                inStock="freshness 60m source Catalog",
                 quantity="uses [policy, approval, disclosure]",
             )
         )
@@ -678,11 +670,12 @@ class Guide(Case):
         uses = "require eligible(p) require withinBudget(p) "
         built = shop(
             (RULES, uses + RULES),
-            (BIND, "bind contract CheckoutTerms\n"),
+            (EXPIRES, "bind CheckoutTerms " + EXPIRES),
             extra="\n" + "\n".join(blocks),
         )
         self.valid(built)
-        self.assertEqual(codes(built), set())
+        # The contract isn't a rule, so what it lists still needs one.
+        self.assertEqual(codes(built), {("UNREAD", "Checkout")})
         snap = offered("BUY01")
         self.assertEqual(evaluate(built, snap)["decision"]["verdict"], "ALLOW")
 
@@ -690,61 +683,40 @@ class Guide(Case):
 class Shorter(Case):
     """Forms that leave out what the compiler already knows."""
 
-    LONG = """    effect { commit disclose external irreversible write }
-    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
-"""
-
     def same(self, *edits, extra="", than=()):
         self.assertEqual(
             shop(*edits, extra=extra)[0]["semanticDigest"],
             shop(*than)[0]["semanticDigest"],
         )
 
-    def test_the_manifest_supplies_what_an_action_leaves_out(self):
-        self.same(("    authority Submit\n", self.LONG + "    authority Submit\n"))
+    def test_the_manifest_says_how_an_action_is_carried_out(self):
         action = shop()[0]["semantic"]["decls"]["shopping.Checkout"]
         self.assertEqual(action["execution"]["onUnknown"], "reconcile")
         self.assertIn("irreversible", action["effect"])
         self.assertEqual(len(action["requires"]), 4)
-        # Writing a clause out still has to agree with the manifest.
-        for old, new in [
-            ("commit disclose external", "disclose external"),
-            ("requires AtomicGuard ", ""),
-            ("maxAttempts 1", "maxAttempts 2"),
-        ]:
-            self.refuses(
-                "CAPABILITY|COUNT|PROFILE",
-                (
-                    "    authority Submit\n",
-                    self.LONG.replace(old, new) + "    authority Submit\n",
-                ),
-            )
+        claim = "    acquire Once(p.intent)\n"
+        for clause in (
+            "effect { write }",
+            "execution { profile SingleAttempt }",
+            "requires AtomicGuard",
+        ):
+            self.refuses("REMOVED", (claim, f"    {clause}\n{claim}"))
 
-    def test_two_manifests_need_a_binding(self):
+    def test_one_manifest_carries_out_an_action(self):
         def second(ex):
             ex["connectors"]["Other"] = copy.deepcopy(ex["connectors"]["Contract"])
 
         self.refuses("BINDING_REQUIRED", change=second)
-        bound = (
-            "\nconnector Shop { manifest Contract }"
-            "\nbinding Checkout { connector Shop implementation Synthetic }\n"
-        )
-        shop(extra=bound, change=second)
 
     def test_a_requirement_can_apply_only_sometimes(self):
-        for clause in ("require", "invariant"):
-            old = (
-                "require p.inStock\n"
-                if clause == "require"
-                else "invariant history.clear"
-            )
-            what = "p.inStock" if clause == "require" else "history.clear"
-            when = "p.quantity == 1" if clause == "require" else "history.complete"
-            end = "\n" if clause == "require" else ""
+        for what, when in [
+            ("p.inStock", "p.quantity == 1"),
+            ("history.clear", "history.complete"),
+        ]:
+            old = f"require {what}\n"
             self.same(
-                (old, f"{clause} {what} when {when}{end}"),
-                than=[(old, f"{clause} not ({when}) or {what}{end}")],
+                (old, f"require {what} when {when}\n"),
+                than=[(old, f"require not ({when}) or {what}\n")],
             )
         self.same(
             ("e.complete and e.unique", "e.unique when e.complete or e.accepted"),
@@ -770,7 +742,8 @@ class Shorter(Case):
 
     def test_clauses_of_an_action_can_come_in_any_order(self):
         fresh = "    require fresh(Current(p.intent), 60m)\n"
-        self.same(("    authority Submit\n" + fresh, fresh + "    authority Submit\n"))
+        claim = "    acquire Once(p.intent)\n"
+        self.same((fresh, ""), (claim, claim + fresh))
 
     def test_the_compiler_warns_about_rules_that_say_something_odd(self):
         fresh = "    require fresh(Current(p.intent), 60m)\n"
@@ -789,12 +762,13 @@ class Shorter(Case):
             ),
             ("Checkout", "NOT_FRESH", [(fresh, "")], ""),
             ("Spare", "UNUSED", [], "\nconst Spare = $1\n"),
-            ("Later", "UNUSED", [], "\nclaim Later(i: EntityRef<Intent>) { suppress 1h }\n"),
+            ("Later", "UNUSED", [], "\nclaim Later(i: Intent) { suppress 1h }\n"),
         ]:  # fmt: skip
             with self.subTest(code=code, rule=rule):
                 self.assertIn((code, rule), codes(shop(*edits, extra=extra)))
-        self.assertEqual(codes(shop()), set())
-        self.assertEqual(codes(shop(("p.total > $250", "p.total > $299.99"))), set())
+        asked = {("UNREAD", "Checkout")}
+        self.assertEqual(codes(shop()), asked)
+        self.assertEqual(codes(shop(("p.total > $250", "p.total > $299.99"))), asked)
 
     def test_builders_can_leave_out_the_same_things(self):
         from yodel.builder import Action
@@ -802,12 +776,10 @@ class Shorter(Case):
         action = Action(
             name="Checkout",
             input="p: DeliveredPrice",
-            observes="e: AcceptedOrder",
-            authority="Submit",
             require=("fresh(Current(p.intent), 60m)",),
             approval=(Approval("Principal", "30m", when="p.total > $250"),),
             acquire="Once(p.intent)",
-            confirm=("Proof(p, e)",),
+            confirm="Proof",
         )
         source = SHOP["source"]
         start = source.index("action Checkout")
@@ -830,7 +802,10 @@ class CommandLine(unittest.TestCase):
             )
         )
         self.assertEqual([c["label"] for c in found], ["round"])
-        self.assertIn("shopping", json.loads(self.run_cli("check", "--strict")))
+        self.assertIn("refund", self.run_cli("check", "refund", "--strict"))
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            self.run_cli("check", "shopping", "--strict")
+        self.assertIn("UNREAD", caught.exception.stderr + caught.exception.stdout)
 
 
 if __name__ == "__main__":

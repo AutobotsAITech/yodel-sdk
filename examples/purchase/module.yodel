@@ -1,16 +1,11 @@
-language 2.0
+language 2.1
 import purchase.core
-
-// Limits on everything this policy allows.
-policy Limits {
-    invariant history.clear // nothing from an earlier attempt is unresolved
-    budget { writes: 1 spend: $300 }
-}
 
 // What the assistant may do on its own, and what counts as done.
 goal BuyItem for t: Request {
     subject t.subject
-    apply Limits
+    require history.clear // nothing from an earlier attempt is unresolved
+    budget { writes: 1 spend: $300 }
     allow PlaceOrder as p {
         require p.intent == t.subject
         require p.item == t.item
@@ -18,22 +13,17 @@ goal BuyItem for t: Request {
         require p.total <= $300
         prefer p.delivery <= 3d
     }
-    confirm history.verified
 }
 
-action PlaceOrder for p: Offer observes e: Order {
-    authority Buy
-    require fresh(Current(p.intent), 15m)
-    approval Buyer when p.total > $100 {
-        bind all
-        expires 30m uses 1
-    }
+action PlaceOrder for p: Offer {
+    require p == Current(p.intent)
+    approval Buyer when p.total > $100 { expires 30m }
     acquire Once(p.intent)
-    confirm Placed(p, e)
+    confirm Placed
 }
 
 // What the shop says now. A stale or missing answer blocks the order.
-fact Current for intent: Purchase returns Offer from Catalog
+fact Current for intent: Purchase returns Offer from Catalog fresh 15m
 
 // Stops a second order for the same request.
 claim Once(intent: Purchase) { suppress 24h }
@@ -42,5 +32,5 @@ claim Once(intent: Purchase) { suppress 24h }
 evidence Placed for p: Offer observes e: Order {
     issuer Shop
     require e matches p on intent, item
-    confirm e.accepted and e.charged == p.total
+    require e.accepted and e.charged == p.total
 }

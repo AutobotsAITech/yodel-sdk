@@ -408,7 +408,7 @@ class Contracts(unittest.TestCase):
     def test_schema_describes_compiled_graphs(self):
         import jsonschema
 
-        schema = json.loads((y.ROOT / "schemas/ir-2.0.json").read_text())
+        schema = json.loads((y.ROOT / "schemas/ir-2.1.json").read_text())
         for name in SHIPPED:
             jsonschema.validate(compiled(name), schema)
 

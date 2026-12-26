@@ -121,7 +121,6 @@ class Author(unittest.TestCase):
         package = y.Package("test")
         for fn in (
             lambda: y.USD(0.3),
-            lambda: package.predicate("p", lambda: True),
             lambda: package.record(Request),
             lambda: package.constant("n", 2**63),
         ):
@@ -283,7 +282,7 @@ class Operations(LabCase):
             )
 
     def test_X05_repeat_refund_conflicts_while_second_line_is_allowed(self):
-        self.assertEqual(y.compile("inquiry")["semantic"]["ir"], "2.0")
+        self.assertEqual(y.compile("inquiry")["semantic"]["ir"], "2.1")
         for key, line in (("one", "L1"), ("repeat", "L1"), ("other", "L2")):
             ref = reference("Line", line, self.dep.tenant)
             credit = dict(line=ref, amount="80", operation=key)

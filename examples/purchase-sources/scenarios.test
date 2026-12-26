@@ -4,7 +4,7 @@
 test "A small order needs nobody" for BuyItem {
     given fixture("base")
     expect ALLOW
-    expect requirement CurrentQuote is SATISFIED
+    expect fact Current is CURRENT
 }
 
 test "At the threshold" for BuyItem {
@@ -37,7 +37,6 @@ test "The backup is enough when the first quote is old" for BuyItem {
         facts.Current.observed = instant "2027-01-04T17:45:00.000Z"
     }
     expect ALLOW
-    expect requirement CurrentQuote is SATISFIED
     expect fact Backup is CURRENT
 }
 
@@ -47,8 +46,7 @@ test "Both quotes expire at the exact boundary" for BuyItem {
         facts.Backup.observed = instant "2027-01-04T17:55:00.000Z"
     }
     expect NEEDS_EVIDENCE
-    expect rule PlaceOrder.CurrentQuote failed
-    expect requirement CurrentQuote is UNSATISFIED
+    expect rule PlaceOrder.require.1 failed
     expect fact Current is STALE
     expect refresh Current
     expect refresh Backup
@@ -66,12 +64,11 @@ test "A price that moved in both catalogs needs a new proposal" for BuyItem {
 test "An answer from the wrong issuer blocks the order" for BuyItem {
     given fixture("base") with { facts.Backup.issuer = "Mallory" }
     expect BLOCKED
-    expect requirement CurrentQuote is BLOCKED
     expect fact Backup is ISSUER
 }
 
 test "A second order is refused" for BuyItem {
     given fixture("base") with { usage.writes = 1 }
     expect BUDGET_EXHAUSTED
-    expect rule Limits.budget.writes failed
+    expect rule BuyItem.budget.writes failed
 }

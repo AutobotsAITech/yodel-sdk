@@ -11,7 +11,9 @@ from yodel.sdk import pin
 ROOT = y.ROOT / "examples/concierge/shopping"
 SOURCE = (ROOT / "module.yodel").read_text()
 USE = re.search(r"strategy Steps .*?\n}\n", SOURCE, re.S)[0]
-ACT = "        act PlaceOrder\n"
+CHOOSE = "        choose with Chooser\n"
+LOOK = CHOOSE + "        look Carts, Wallet\n"
+FULL = SOURCE.replace(CHOOSE, LOOK + "        act PlaceOrder\n")
 KEPT = y.decode((y.ROOT / "tests/look_ask_act.json").read_bytes())
 WRITES = dict(
     shopping="Checkout",
@@ -125,17 +127,23 @@ class Language(unittest.TestCase):
         self.assertNotIn("State", ex["records"])
 
     def test_the_order_of_a_list_means_nothing(self):
-        turned = SOURCE.replace("look Carts, Wallet", "look Wallet, Carts")
-        self.assertNotEqual(turned, SOURCE)
+        turned = FULL.replace("look Carts, Wallet", "look Wallet, Carts")
+        self.assertNotEqual(turned, FULL)
         self.assertEqual(compiled(turned)["semantic"], compiled()["semantic"])
 
+    def test_a_step_that_is_left_out_covers_everything(self):
+        self.assertNotEqual(FULL, SOURCE)
+        self.assertEqual(compiled(FULL)["semantic"], compiled()["semantic"])
+        fewer = FULL.replace("look Carts, Wallet", "look Carts")
+        self.assertNotEqual(compiled(fewer)["semantic"], compiled()["semantic"])
+
     def test_the_host_chooses_if_no_agent_is_named(self):
-        bundle = compiled(SOURCE.replace("        choose with Chooser\n", ""))
+        bundle = compiled(FULL.replace(CHOOSE, ""))
         self.assertIsNone(graph(bundle)["nodes"]["choose"]["agent"])
         self.assertEqual(graph(compiled())["nodes"]["choose"]["agent"], "Chooser")
 
     def test_limits_come_from_the_module_the_policy_and_the_workflow(self):
-        limited = SOURCE.replace(ACT, ACT + "        limit { replans: 2 }\n")
+        limited = SOURCE.replace(CHOOSE, CHOOSE + "        limit { replans: 2 }\n")
         bounds = graph(compiled(limited))["bounds"]
         self.assertEqual(bounds["replans"], "2")
         self.assertEqual(bounds["elapsedSeconds"], "172800")
@@ -144,8 +152,8 @@ class Language(unittest.TestCase):
         self.assertEqual(graph(compiled(shorter))["bounds"]["elapsedSeconds"], "600")
 
     def test_a_named_time_limit_counts_too(self):
-        source = SOURCE.replace("const AskAbove", "const Longest = 600\nconst AskAbove")
-        source = source.replace("elapsed: 48h", "elapsedSeconds: Longest")
+        source = SOURCE.replace("const AskAbove", "const Longest = 10m\nconst AskAbove")
+        source = source.replace("elapsed: 48h", "elapsed: Longest")
         self.assertEqual(graph(compiled(source))["bounds"]["elapsedSeconds"], "600")
 
     def test_malformed_exports_are_refused_and_stop_nothing(self):
@@ -166,21 +174,20 @@ class Language(unittest.TestCase):
             ("WORKFLOW_UNKNOWN", "version 1", "version 2", "use"),
             ("WORKFLOW_UNKNOWN", "LookAskAct", "LookAct", "use"),
             ("WORKFLOW_CLAUSE", "act PlaceOrder", "send PlaceOrder", "send"),
-            ("WORKFLOW_MISSING", ACT, "", "use"),
             ("WORKFLOW_ACTION", "act PlaceOrder", "act PayRent", "act"),
             ("WORKFLOW_FORM", "act PlaceOrder", "act with PlaceOrder", "act"),
             ("WORKFLOW_FORM", "choose with Chooser", "choose Chooser", "choose"),
             ("WORKFLOW_AGENT", "with Chooser", "with Somebody", "choose"),
             ("WORKFLOW_TWICE", "look Carts,", "look Wallet,", "look"),
             ("NAME_UNKNOWN", "look Carts,", "look Prices,", "look"),
-            ("WORKFLOW_LIMIT", ACT, ACT + "limit { sleep: 1 }", "limit.sleep"),
+            ("WORKFLOW_LIMIT", CHOOSE, CHOOSE + "limit { sleep: 1 }", "limit.sleep"),
             ("WORKFLOW_BUDGET", "elapsed: 48h", "", "use"),
         ]:
             with self.subTest(code=code, new=new):
-                self.refused(code, old, new, rule)
+                self.refused(code, old, new, rule, FULL)
 
     def test_a_fact_cannot_take_the_place_of_a_result(self):
-        source = SOURCE.replace("Carts", "Choice")
+        source = FULL.replace("Carts", "Choice")
         self.refused("WORKFLOW_FIELD", "Wallet", "Wallet", "look", source)
 
     def test_the_exports_cannot_replace_what_the_workflow_makes(self):
@@ -189,7 +196,7 @@ class Language(unittest.TestCase):
         self.refused("WORKFLOW_NAME State", USE, USE, "use", ex=ex)
 
     def test_a_clause_is_written_once(self):
-        self.refused("DUPLICATE", ACT, ACT * 2)
+        self.refused("DUPLICATE", CHOOSE, CHOOSE * 2)
         self.refused("EMPTY", USE, re.sub(r"1 \{.*?\n    \}", "1 { }", USE, flags=re.S))
 
     def test_a_module_uses_one_standard_workflow(self):
@@ -210,7 +217,7 @@ class Language(unittest.TestCase):
 
 
 class Changes(unittest.TestCase):
-    def rows(self, new, old=SOURCE):
+    def rows(self, new, old=FULL):
         self.assertNotEqual(old, new)
         sides = [review.Side(compiled(s), s, exports()) for s in (old, new)]
         return [
@@ -219,7 +226,7 @@ class Changes(unittest.TestCase):
         ]
 
     def limited(self, n):
-        return SOURCE.replace(ACT, ACT + f"        limit {{ replans: {n} }}\n")
+        return FULL.replace(CHOOSE, CHOOSE + f"        limit {{ replans: {n} }}\n")
 
     def test_a_limit_says_which_way_it_moved(self):
         self.assertEqual(
@@ -235,19 +242,19 @@ class Changes(unittest.TestCase):
         self.assertEqual(self.rows(self.limited(4)), [])
 
     def test_a_step_that_changed_hands_is_shown(self):
-        new = SOURCE.replace("        choose with Chooser\n", "")
+        new = FULL.replace(CHOOSE, "")
         self.assertEqual(
             self.rows(new), [("unclear", "Steps.choose", "choose with Chooser", "")]
         )
 
     def test_a_policy_budget_is_reported_once(self):
-        rows = self.rows(SOURCE.replace("steps: 64", "steps: 40"))
-        self.assertEqual([r[1] for r in rows], ["HouseRules.budget.steps"])
+        rows = self.rows(FULL.replace("steps: 64", "steps: 40"))
+        self.assertEqual([r[1] for r in rows], ["BuyThings.budget.steps"])
 
     def test_an_action_a_run_may_take_is_looser(self):
         root = y.ROOT / "examples/concierge/aftercare"
         source, ex = (root / "module.yodel").read_text(), y.closure(root)[0]
-        fewer = source.replace("act CancelBooking, ReturnItem", "act CancelBooking")
+        fewer = source.replace("version 1 {", "version 1 {\n        act CancelBooking")
         sides = [
             review.Side(
                 y.call("compile", **dict(request(s, ex), module="aftercare")), s, ex
@@ -257,6 +264,7 @@ class Changes(unittest.TestCase):
         (row,) = review.compare(*sides)
         self.assertEqual(row["rule"], "aftercare.Steps.act")
         self.assertEqual(row["effect"], "looser")
+        self.assertEqual(row["new"], "")  # Left out, it means every action.
         (row,) = review.compare(*reversed(sides))
         self.assertEqual(row["effect"], "tighter")
 

@@ -89,7 +89,7 @@
         "facts.Current.observed": "2027-01-04T17:45:00.000Z"
       },
       "expect": "NEEDS_EVIDENCE",
-      "rule": "PlaceOrder.require.1"
+      "rule": "Current.fresh"
     },
     {
       "name": "a second order is refused",
@@ -97,7 +97,7 @@
         "usage.writes": "1"
       },
       "expect": "BUDGET_EXHAUSTED",
-      "rule": "Limits.budget.writes"
+      "rule": "BuyItem.budget.writes"
     }
   ]
 }

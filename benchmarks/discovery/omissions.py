@@ -33,7 +33,7 @@ AGENTS = {
 }
 # Agents whose workflow is written out by hand. The others use a standard one.
 GRAPHS = ("headphones", "invoices")
-STARTS = re.compile(r"(require|invariant|confirm|acquire|approval|budget|when|prohibit)\b")
+STARTS = re.compile(r"(require|confirm|acquire|approval|budget|when)\b")
 REROUTED = 80
 SEED = 1729
 
@@ -89,7 +89,7 @@ def parts(rule):
 def owner(lines, i):
     """The innermost named block a line is in."""
     for line in reversed(lines[:i]):
-        if m := re.match(r"\s*(allow \w+|(?:action|evidence|goal|policy|plan|decision) \w+)", line):
+        if m := re.match(r"\s*(allow \w+|(?:action|evidence|goal|plan|decision) \w+)", line):
             return m[1]
     return "module"
 
@@ -196,7 +196,7 @@ def tidy(given, found):
         if m := re.fullmatch(r"UNUSED [\w.]*?(\w+)", text):
             lines = given["source"].split("\n")
             for i, line in enumerate(lines):
-                if re.match(rf"(const|function|claim|contract|policy)\s+{m[1]}\b", line):
+                if re.match(rf"(const|param|function|claim|contract)\s+{m[1]}\b", line):
                     j, depth = i, line.count("{") - line.count("}")
                     while depth > 0:
                         j += 1

@@ -1,17 +1,13 @@
-language 2.0
+language 2.1
 import refunds.core
 
 const Most = $500
 const AskAbove = $100
 
-policy HouseRules {
-    invariant history.clear // no earlier request for this line is unresolved
-    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 2592000 }
-}
-
 goal RefundLine for t: Request {
     subject t.line
-    apply HouseRules
+    require history.clear // no earlier request for this line is unresolved
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 720h }
     allow Look
     allow Lookup
     allow IssueRefund as p {
@@ -24,7 +20,6 @@ goal RefundLine for t: Request {
         require context.businessInstant <= line.delivered + 30d
         require p.payment == line.payment
     }
-    confirm history.verified
 }
 
 strategy Steps for RefundLine {
@@ -34,16 +29,15 @@ strategy Steps for RefundLine {
     }
 }
 
-fact Order for line: EntityRef<Line> returns LineRecord from OrderSystem
+fact Order for line: Line returns LineRecord from OrderSystem
 
-claim Once(line: EntityRef<Line>) { suppress 48h }
+claim Once(line: Line) { suppress 48h }
 
-action IssueRefund for p: Credit observes r: Receipt {
-    authority Act
+action IssueRefund for p: Credit {
     require fresh(Order(p.line), 5m)
-    approval Manager when p.amount > AskAbove { bind all expires 30m uses 1 }
+    approval Manager when p.amount > AskAbove { expires 30m }
     acquire Once(p.line)
-    confirm Refunded(p, r)
+    confirm Refunded
 }
 
 // The provider saying "accepted" isn't proof. The ledger has to show the money.
@@ -52,5 +46,5 @@ evidence Refunded for p: Credit observes r: Receipt {
     require r.line == p.line
     require r.amount == p.amount
     require r.payment == p.payment
-    confirm r.posted and not r.reversed
+    require r.posted and not r.reversed
 }

@@ -13,7 +13,7 @@ from yodel.snapshot import (
 from yodel.world import instant, reference
 
 from .advanced import schemas
-from .dialect import check_bindings, modern
+from .dialect import check_bindings, holds, modern
 from . import concurrent, stages
 
 
@@ -108,7 +108,7 @@ class Native:
             or action["observes"][1] != "Receipt"
         ):
             raise ValueError("wrong workflow signature")
-        self.reconcile = action["execution"]["onUnknown"] == "reconcile"
+        self.reconcile = not holds(source)
 
     def evaluate(self, op, snap):
         return yodel.call(op, **trusted_parameters(self.bundle, self.exports, snap))

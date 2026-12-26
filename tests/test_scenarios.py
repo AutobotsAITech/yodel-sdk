@@ -5,7 +5,7 @@ import unittest
 
 import yodel as y
 from yodel import cases, scenarios
-from sources import EXAMPLE, Case
+from sources import Case
 
 PURCHASE = y.ROOT / "examples/purchase"
 # Every case in examples/purchase/cases.json, in the same order.
@@ -42,14 +42,14 @@ test "an old price is not good enough" for BuyItem {
         facts.Current.observed = instant "2027-01-04T17:45:00.000Z"
     }
     expect NEEDS_EVIDENCE
-    expect rule PlaceOrder.require.1 failed
+    expect rule Current.fresh failed
     expect fact Current is STALE
     expect refresh Current
 }
 test "a second order is refused" for BuyItem {
     given fixture("base") with { usage.writes = 1 }
     expect BUDGET_EXHAUSTED
-    expect rule Limits.budget.writes failed
+    expect rule BuyItem.budget.writes failed
 }
 """
 
@@ -114,8 +114,6 @@ class Suites(Case):
                 found = self.failed("\n" + text)
                 self.assertIn("scenarios.test:2: T: ", found)
                 self.assertIn(said, found)
-        text = one(then="expect ALLOW expect requirement CurrentQuote is BLOCKED")
-        self.assertIn("got SATISFIED", self.failed(text, EXAMPLE))
 
     def test_a_met_approval_is_not_outstanding(self):
         then = "approve Buyer expect ALLOW expect approval Buyer"
@@ -128,7 +126,6 @@ class Suites(Case):
             (one(then="expect ALLOW expect approval Seller"), "NAME_UNKNOWN role"),
             (one(then="expect ALLOW expect rule PlaceOrder.require.9 failed"), "rule"),
             (one(then="expect ALLOW expect fact Now is STALE"), "NAME_UNKNOWN fact"),
-            (one(then="expect ALLOW expect requirement X is BLOCKED"), "requirement X"),
             (one("candidates[0].total = 100"), "SCENARIO_TYPE"),
             (one('candidates[0].total = "100"'), "SCENARIO_TYPE"),
             (one("candidates[0].item = 3"), "SCENARIO_TYPE"),

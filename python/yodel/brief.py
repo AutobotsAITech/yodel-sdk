@@ -11,7 +11,6 @@ from datetime import datetime
 from typing import Any
 from . import Data, digest
 from .describe import fields as described, model_context
-from .facts import options
 from .policy import Policy, stamp
 from .snapshot import declaration, limits
 
@@ -24,7 +23,6 @@ COUNTS = dict(
     contacts=("contact", "contacts"),
     disclosures=("disclosure", "disclosures"),
     interruptions=("question to a person", "questions to a person"),
-    replans=("change of plan", "changes of plan"),
 )
 # What each code means for the next step, for a rule without words of its own.
 NEEDED = dict(
@@ -128,12 +126,11 @@ def brief(
     if "\n" in objective or len(objective) > 500:
         raise ValueError("OBJECTIVE One line of up to 500 characters")
     allowed = {words(a["action"]): a["action"] for a in goal["allow"]}
-    prohibited = {
-        words(a) for p in (goal, *map(decls.get, goal["apply"])) for a in p["prohibit"]
-    }
+    # The compiler refuses a goal that allows one of these.
+    prohibited = {words(a) for a in ex["excluded"]}
     offered: Data = {}
     for name in actions:
-        if name not in allowed or name in prohibited:
+        if name not in allowed:
             raise ValueError(f"NOT_ALLOWED {name}")
         shown, lost = marked(policy, decls[allowed[name]]["input"][1])
         offered[name] = {k: v.get("description", "") for k, v in shown.items()}
@@ -144,15 +141,6 @@ def brief(
     for fact in (result or {}).get("facts", []):
         if fact["status"] != "CURRENT":
             needed.append(f"Look up {words(fact['fact'])} again.")
-    for choice in options(result or {}):
-        ways = [
-            " and ".join(f"look up {words(f)} again" for f, _, act in way)
-            for way in choice
-            if way and all(act == "REFRESH" for _, _, act in way)
-        ]
-        if ways:
-            text = ", or ".join(ways)
-            needed.append(f"{text[0].upper()}{text[1:]}.")
     decision = (result or {}).get("decision", {"reasons": []})
     for reason in policy.reasons(decision):
         code, because = reason["code"], reason["because"]

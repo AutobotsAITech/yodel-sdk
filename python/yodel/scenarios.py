@@ -10,7 +10,6 @@ from typing import Any
 
 from . import Data, call, decode, read
 from .cases import prepare, settle, told
-from .facts import leaves
 from .policy import Policy, load
 from .primitives import TYPES, expand
 from .snapshot import declaration, declarations
@@ -102,24 +101,6 @@ class Suite:
             return name
         raise Mistake(f"NAME_UNKNOWN rule {name}")
 
-    def group(self, name: str) -> set[str]:
-        """What a requirement is called: its declaration, or its place in an action."""
-        found: set[str] = set()
-
-        def walk(node: Data) -> None:
-            names = {node["id"], node.get("name", node["id"])}
-            if name in names | {short(n, self.module) for n in names}:
-                found.add(node["id"])
-            for child in node.get("of", []):
-                walk(child)
-
-        for d in declarations(self.policy.bundle, "action").values():
-            for group in d.get("requirements", []):
-                walk(group)
-        if not found:
-            raise Mistake(f"NAME_UNKNOWN requirement {name}")
-        return found
-
     def type(self, base: Data, path: list[str | int]) -> str:
         """The type of what a patch sets, read from the schema and not from the data."""
         text = spelled(path)
@@ -195,8 +176,6 @@ class Suite:
                 target = self.rule(name)
             elif kind == "approval":
                 target = self.role(name)
-            elif kind == "requirement":
-                target = self.group(name)
             else:
                 target = self.full("fact", name)
             expected.append((a, target))
@@ -246,22 +225,14 @@ class Suite:
                 if target in roles
                 else f"expected to ask {name}, and it asks {seen}"
             )
-        if kind == "requirement":
-            found = {n["status"] for n in nodes(result) if n["id"] in target}
-            if found == {a["is"]}:
-                return None
-            seen = " and ".join(sorted(found)) or "not evaluated"
-            return f"expected requirement {name} to be {a['is']}, got {seen}"
         view = [f for f in result.get("facts", []) if f["fact"] == target]
-        asked = [f for f in leaves(result) if f["fact"] == target]
         if kind == "refresh":
-            if any(f["action"] == "REFRESH" for f in view + asked):
+            if any(f["action"] == "REFRESH" for f in view):
                 return None
-            seen = ", ".join(sorted({fact_status(f) for f in view + asked}))
+            seen = ", ".join(sorted({f["status"] for f in view}))
             return f"expected to refresh {name}, got {seen or 'a fact nothing reads'}"
-        subjects = {str(f["subject"]) for f in view + asked}
-        # What the decision rests on comes first. An unused limit may say otherwise.
-        statuses = {fact_status(f) for f in view or asked}
+        subjects = {str(f["subject"]) for f in view}
+        statuses = {f["status"] for f in view}
         if len(subjects) > 1 or len(statuses) > 1:
             raise Mistake(
                 f"SCENARIO_AMBIGUOUS fact {name} was read more than once, with "
@@ -271,19 +242,6 @@ class Suite:
             return None
         seen = "".join(statuses) or "not read"
         return f"expected fact {name} to be {a['is']}, got {seen}"
-
-
-def fact_status(f: Data) -> str:
-    return str(f.get("observation", f["status"]))
-
-
-def nodes(result: Data) -> list[Data]:
-    found: list[Data] = []
-    waiting = list(result.get("requirements", []))
-    while waiting:
-        found.append(node := waiting.pop())
-        waiting += node.get("of", [])
-    return found
 
 
 def spelled(path: list[str | int]) -> str:

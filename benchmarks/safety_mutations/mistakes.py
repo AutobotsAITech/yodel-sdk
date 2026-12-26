@@ -68,7 +68,10 @@ MISTAKES = {
     ),
     "M10": dict(
         python=[(PR, "a.terms == terms and", "(a.terms.line, a.terms.payment) == (terms.line, terms.payment) and")],
-        yodel=[(YR, "{ bind all expires", "{ bind material { p.line p.payment } expires")],
+        yodel=[
+            (YR, "{ expires 30m }", "{ bind Terms expires 30m }"),
+            (YR, "action IssueRefund", "contract Terms version 1 for p: Credit { p.line p.payment }\n\naction IssueRefund"),
+        ],
     ),
     "M11": dict(
         python=[drop(PR, "        and receipt.amount == terms.amount\n")],
@@ -107,11 +110,11 @@ MISTAKES = {
     ),
     "M17": dict(
         python=[drop(PR, "        and receipt.posted\n")],
-        yodel=[(YR, "confirm r.posted and not r.reversed", "confirm not r.reversed")],
+        yodel=[(YR, "require r.posted and not r.reversed", "require not r.reversed")],
     ),
     "M18": dict(
         python=[drop(PR, "        and not receipt.reversed\n")],
-        yodel=[(YR, "confirm r.posted and not r.reversed", "confirm r.posted")],
+        yodel=[(YR, "require r.posted and not r.reversed", "require r.posted")],
     ),
     "M19": dict(
         python=[
@@ -271,7 +274,7 @@ MISTAKES = {
             )
         ],
         yodel=[
-            (YR, "claim Once(line: EntityRef<Line>)", "claim Once(line: EntityRef<Line>, amount: USD)"),
+            (YR, "claim Once(line: Line)", "claim Once(line: EntityRef<Line>, amount: USD)"),
             (YR, "acquire Once(p.line)", "acquire Once(p.line, p.amount)"),
         ],
     ),
@@ -703,7 +706,7 @@ HARMLESS = {
             (PR, "(now <= line.delivered + REFUND_WINDOW,", "(in_time(line, now),"),
         ],
         yodel=[
-            (YR, "policy HouseRules {", "function inTime(line: LineRecord, now: Instant) { now <= line.delivered + 30d }\n\npolicy HouseRules {"),
+            (YR, "goal RefundLine for", "function inTime(line: LineRecord, now: Instant) { now <= line.delivered + 30d }\n\ngoal RefundLine for"),
             (YR, "require context.businessInstant <= line.delivered + 30d", "require inTime(line, context.businessInstant)"),
         ],
     ),

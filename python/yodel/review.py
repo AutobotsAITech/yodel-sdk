@@ -185,10 +185,10 @@ class Review:
             self.add(rule[0], effect or TIGHTER, "", self.new.text(rule[0]))
 
     def names(self, id: str, what: str, old: Any, new: Any, added: str) -> None:
-        """Compare two lists of names, such as prohibited actions."""
+        """Compare two lists of names, such as the effects of an action."""
         for name in sorted({*old} ^ {*new}):
             gone = name in old
-            line = f"{what} {name.rsplit('.', 1)[-1] if what != 'track' else name}"
+            line = f"{what} {name.rsplit('.', 1)[-1]}"
             effect = FLIP[added] if gone else added
             self.add(id, effect, line if gone else "", "" if gone else line)
 
@@ -222,7 +222,11 @@ class Review:
                             (LOOSER if longer else TIGHTER) if known else UNCLEAR
                         )
                     if a.get("contract") != b.get("contract"):
-                        effects.add(UNCLEAR)
+                        # Naming terms covers fewer fields, and outlives other rules.
+                        if "contract" in a and "contract" in b:
+                            effects.add(UNCLEAR)
+                        else:
+                            effects.add(LOOSER if "contract" in b else TIGHTER)
                     elif a["bind"] != b["bind"]:
                         less, more = set(b["bind"]), set(a["bind"])
                         effects.add(
@@ -232,11 +236,6 @@ class Review:
                             if more < less
                             else UNCLEAR
                         )
-                    modes = {a.get("mode"), b.get("mode")}
-                    if len(modes) == 2 and (
-                        "contract" in modes or a["bind"] == b["bind"]
-                    ):
-                        effects.add(UNCLEAR)
                     done = {"when", "expires", "contract", "bind", "role", "mode"}
                     done.add("name")
                     if any(a.get(k) != b.get(k) for k in (a.keys() | b.keys()) - done):
@@ -265,9 +264,8 @@ class Review:
                 x = rename(x, x["alias"], y["alias"])
             self.rules(x["require"], y["require"])
             self.rules(x["prefer"], y["prefer"], UNCLEAR)
-            self.names(rule, "track", x["track"], y["track"], UNCLEAR)
             self.limits(id, x["budget"], y["budget"], rule)
-            self.rest(rule, x, y, {"alias", "require", "prefer", "track", "budget"})
+            self.rest(rule, x, y, {"alias", "require", "prefer", "budget"})
 
     def rest(self, id: str, old: Data, new: Data, done: set[str]) -> None:
         """Report whatever the rules above don't understand."""
@@ -282,7 +280,7 @@ class Review:
             self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
             return
         done = set()
-        for key in ("require", "confirm", "invariant"):
+        for key in ("require", "confirm"):
             if isinstance(old.get(key), list) and isinstance(new.get(key), list):
                 self.rules(old[key], new[key])
                 done.add(key)
@@ -290,17 +288,12 @@ class Review:
             self.limits(id, old["budget"], new["budget"])
             done.add("budget")
         for key, added in (
-            ("prohibit", TIGHTER),
-            ("apply", TIGHTER),
             ("requires", TIGHTER),
             ("effect", LOOSER),
         ):
             if key in old:
                 self.names(id, key, old[key], new[key], added)
                 done.add(key)
-        if "requirements" in old or "requirements" in new:
-            self.requirements(old.get("requirements", []), new.get("requirements", []))
-            done.add("requirements")
         if old["kind"] == "action":
             self.approvals(id, old["approval"], new["approval"])
             done.add("approval")
@@ -316,29 +309,17 @@ class Review:
         if old["kind"] == "plan":
             self.undone(id, old, new)
             done |= {"undo", "steps", "approval"}
+        if old["kind"] == "fact" and old | dict(fresh=0) == new | dict(fresh=0):
+            # Only its age moved. Without one it is good for as long as a rule says.
+            x, y = (Decimal(d.get("fresh", "Infinity")) for d in (old, new))
+            effect = LOOSER if y > x else TIGHTER
+            self.add(id, effect, self.old.text(id), self.new.text(id))
+            return
         if old["kind"] in ("function", "const", "decision", "fact", "contract"):
             if old != new:
                 self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
             return
         self.rest(id, old, new, done)
-
-    def requirements(self, old: list[Data], new: list[Data]) -> None:
-        """Pair the requirements of an action by name. Asking for more is tighter."""
-        a, b = ({g["id"]: g for g in groups} for groups in (old, new))
-        for id in sorted(a.keys() | b.keys()):
-            if id not in b or id not in a:
-                effect = LOOSER if id in a else TIGHTER
-                self.add(id, effect, self.old.text(id), self.new.text(id))
-            elif a[id] != b[id]:
-                before: list[Decimal] = []
-                after: list[Decimal] = []
-                same = shape(a[id], before) == shape(b[id], after)
-                effect = UNCLEAR
-                if same and all(x <= y for x, y in zip(before, after)):
-                    effect = LOOSER
-                elif same and all(x >= y for x, y in zip(before, after)):
-                    effect = TIGHTER
-                self.add(id, effect, self.old.text(id), self.new.text(id))
 
     def settings(self) -> None:
         """Parameters that came out differently, with the rules each has a part in."""
@@ -416,6 +397,9 @@ class Review:
                     effect = LOOSER if now > was else TIGHTER
                 elif clause != "use":
                     a, b = listed(x), listed(y)
+                    # A step that isn't written covers every action.
+                    if not (a and b) and a | b <= writes(old) | writes(new):
+                        a, b = writes(old), writes(new)
                     if a == b:
                         continue
                     # A run can only write with the actions its graph lists.
@@ -464,7 +448,7 @@ class Review:
         # The rest of the program is worked out from the rules and the exports.
         self.wording()
         self.settings()
-        derived = {"decls", "dependencies", "features", "graphs", "packages"}
+        derived = {"decls", "features", "graphs", "packages"}
         derived.add("parameters")
         self.rest("", a.semantic, b.semantic, derived)
         for part in sorted(a.exports.keys() | b.exports.keys()):
@@ -494,14 +478,6 @@ class Review:
         return self.rows
 
 
-def shape(node: Data, found: list[Decimal]) -> Data:
-    """A requirement without its ages, which are collected in `found`."""
-    if node["op"] == "need":
-        found.append(Decimal(node["age"]))
-        return {k: v for k, v in node.items() if k != "age"}
-    return dict(node, of=[shape(child, found) for child in node["of"]])
-
-
 def shown(ty: str, value: Any) -> str:
     """A value the way the policy would write it."""
     if ty == "Duration":
@@ -514,7 +490,7 @@ def shown(ty: str, value: Any) -> str:
     return f"${value}" if ty == "USD" else f'"{value}"' if ty == "Text" else str(value)
 
 
-PLACE = re.compile(r"\.(require|invariant|prefer|confirm|approval)\.\d+$")
+PLACE = re.compile(r"\.(require|prefer|confirm|approval)\.\d+$")
 
 
 def approval(action: str, place: int, a: Data) -> str:
@@ -550,7 +526,6 @@ def rename(allow: Data, old: str, new: str) -> Data:
     allow = copy.deepcopy(allow)
     for key in ("require", "prefer"):
         allow[key] = [[id, walk(e)] for id, e in allow[key]]
-    allow["track"] = [re.sub(rf"^{old}(?=\.|$)", new, p) for p in allow["track"]]
     return allow
 
 

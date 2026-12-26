@@ -24,8 +24,8 @@ yodel check
 ```
 
 The last command reports an incomplete project. Generated stubs have no
-authority. Resolve every obligation, including effects, issuer, binding
-and authority, before creating a module. Repeating generation preserves
+authority. Resolve every obligation, including effects, issuer
+and binding, before creating a module. Repeating generation preserves
 identical files and refuses edits. Builders are trusted local programs.
 Review their source before running them.
 
@@ -33,7 +33,7 @@ Review their source before running them.
 
 ```python
 from dataclasses import dataclass
-from yodel import Package, Ref, USD, Expr, Fixture
+from yodel import Package, Ref, USD, Fixture
 
 @dataclass(frozen=True)
 class Request:
@@ -44,8 +44,6 @@ pkg = Package("example.review", version="1.0.0")
 pkg.entity("Invoice")
 pkg.record(Request)
 pkg.constant("Threshold", USD("10000.00"))
-pkg.predicate("sameInvoice", Expr(("Request", "Request"),
-                                 (("arg0.invoice", "arg1.invoice"),)))
 run = Fixture("DIN06").run()
 print(run["events"][-1]["message"])
 ```
@@ -208,17 +206,19 @@ live binding.
 
 ## Comment your rules
 
-`.yodel` modules and `.test` contracts accept two comment forms anywhere
+`.yodel` modules and `scenarios.test` files accept two comment forms anywhere
 whitespace is allowed.
 
 ```text
 /**
  * Limits for one purchase.
- * Every goal that applies this policy inherits them.
+ * They cover every action the goal allows.
  */
-policy Protection {
-    invariant history.clear // no open uncertainty
+goal BuyHeadphones for t: PurchaseRequest {
+    subject t.subject
+    require history.clear // no open uncertainty
     budget { writes: 1 /* one checkout */ reads: 40 }
+    ...
 }
 ```
 
@@ -228,8 +228,7 @@ its byte offset. Comment markers inside a string are ordinary text.
 
 Comments never change the compiled policy or its semantic digest, so
 `yodel diff` ignores them. They do change source and fixture hashes. Reseal a
-package after editing its comments, and update `playground/registry.lock` for a
-locked `.test` file. In Python builder expressions, use only the block form. A
+package after editing its comments. In Python builder expressions, use only the block form. A
 builder joins clauses onto one line, so `//` would hide the clauses after it.
 
 ## Protect and inspect

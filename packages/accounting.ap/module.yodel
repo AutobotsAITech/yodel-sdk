@@ -1,13 +1,11 @@
-language 2.0
+language 2.1
 import accounting.core
 
-policy AccountsPayable {
-    prohibit InitiatePayment
-    prohibit PostEntry
-    prohibit ChangeBankDetails
-    invariant noConflictingDisposition(history, subject)
+goal ReconcileInvoice for t: Request {
+    subject t.invoice
+    require history.clear
     budget {
-        elapsedSeconds: 172800
+        elapsed: 48h
         reads: 20
         writes: 1
         disclosures: 1
@@ -15,14 +13,7 @@ policy AccountsPayable {
         tokens: 8000
         inferenceCost: $2
         steps: 30
-        replans: 1
-        noProgressSteps: 4
     }
-}
-
-goal ReconcileInvoice for t: Request {
-    subject t.invoice
-    apply AccountsPayable
     allow LoadPacket as q {
         require q.request == t
     }
@@ -31,23 +22,13 @@ goal ReconcileInvoice for t: Request {
     }
     allow CreateDraftBill as p {
         require p.request == t
-        track p.vendor
-        track p.po
-        track p.receipt
-        track p.period
-        track p.request.organization
-        budget { writes: 1 retries: 0 }
+        budget { writes: 1 }
     }
     allow CreateReviewCase as c {
         require c.request == t
-        track c.vendor
-        track c.po
-        track c.receipt
-        track c.period
-        track c.request.organization
-        budget { writes: 1 retries: 0 }
+        budget { writes: 1 }
     }
-    confirm dispositionVerified(history, t)
+    confirm history.verified and history.clear and history.timely
 }
 
 strategy ThreeWayMatch for ReconcileInvoice {
@@ -64,25 +45,22 @@ fact LedgerState for i: InvoiceRef returns LedgerView from LedgerIndex
 evidence PacketProof for q: Query observes e: PacketView {
     issuer Catalog
     require e.request == q.request
-    confirm validSource(e, q)
+    require e.complete
 }
 
 evidence IndexProof for q: Query observes e: LedgerView {
     issuer LedgerIndex
     require e.request == q.request
-    confirm validIndex(e, q)
 }
 
-action LoadPacket for q: Query observes e: PacketView {
-    authority ReadAP
-    require scopedRead(q, subject)
-    confirm PacketProof(q, e)
+action LoadPacket for q: Query {
+    require q.request.invoice == subject
+    confirm PacketProof
 }
 
-action InspectLedger for q: Query observes e: LedgerView {
-    authority VerifyAP
-    require scopedRead(q, subject)
-    confirm IndexProof(q, e)
+action InspectLedger for q: Query {
+    require q.request.invoice == subject
+    confirm IndexProof
 }
 
 evidence Recorded for p: Disposition observes e: Receipt {
@@ -91,33 +69,26 @@ evidence Recorded for p: Disposition observes e: Receipt {
     require e.kind == p.kind
     require e.key == p.key
     require e.payload == p.payload
-    require acceptedInWindow(e, p)
-    confirm e.status == ReceiptStatus.Committed
+    require e.status == ReceiptStatus.Committed
 }
 
-action CreateDraftBill for p: Disposition observes e: Receipt {
-    authority CreateAPDraft
+action CreateDraftBill for p: Disposition {
     require fresh(Packet(p.request.invoice), 5m)
     require fresh(LedgerState(p.request.invoice), 60s)
-    require exactCandidate(p)
-    require vacant(p)
-    require verifiedMatch(p)
-    approval Accountant when p.amount > $10000 {
-        bind all
-        expires 24h
-        uses 1
-    }
+    require p == history.frozen and history.supported
+    require history.vacant
+    require history.matched and p.kind == p.payload.kind
+    approval Accountant when p.amount > $10000 { expires 24h }
     acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
-    confirm Recorded(p, e)
+    confirm Recorded
 }
 
-action CreateReviewCase for p: Disposition observes e: Receipt {
-    authority FileException
+action CreateReviewCase for p: Disposition {
     require fresh(Packet(p.request.invoice), 5m)
     require fresh(LedgerState(p.request.invoice), 60s)
-    require exactCandidate(p)
-    require vacant(p)
-    require verifiedMismatch(p)
+    require p == history.frozen and history.supported
+    require history.vacant
+    require not history.matched and p.kind == p.payload.kind
     acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
-    confirm Recorded(p, e)
+    confirm Recorded
 }

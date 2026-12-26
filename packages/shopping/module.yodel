@@ -1,29 +1,20 @@
-language 2.0
+language 2.1
 import shopping.core
-
-policy Protection {
-    invariant history.clear
-    invariant history.complete
-    budget {
-        elapsedSeconds: 7200 activeSeconds: 300 steps: 64 reads: 40
-        interruptions: 2 writes: 1 disclosures: 1 contacts: 1
-        clarifications: 1 replans: 0 tokens: 0 inferenceCost: $0
-        lookups: 3 refreshes: 1 candidateChecks: 2 updates: 16
-        spend: $300
-    }
-}
 
 goal BuyHeadphones for t: PurchaseRequest {
     subject t.subject
-    apply Protection
+    require history.clear
+    require history.complete
+    budget {
+        elapsed: 2h steps: 64 reads: 40
+        interruptions: 2 writes: 1 disclosures: 1 contacts: 1
+        tokens: 0 inferenceCost: $0
+        spend: $300
+    }
     allow Search
     allow Lookup
     allow Checkout as p {
         require p.intent == t.subject
-        track p.seller
-        track p.item
-        track p.quote
-        track p.stock
         require p.newItem
         require p.approved
         require p.inStock
@@ -32,16 +23,15 @@ goal BuyHeadphones for t: PurchaseRequest {
         require p.total <= $300
         prefer p.brand in ["Sony","Bose"]
     }
-    confirm history.verified
 }
 
 strategy Direct for BuyHeadphones { graph Workflow }
 
-claim Once (intent: EntityRef<Intent>) {
+claim Once (intent: Intent) {
     suppress 2h
 }
 
-fact Current for intent: EntityRef<Intent> returns DeliveredPrice from Catalog
+fact Current for intent: Intent returns DeliveredPrice from Catalog
 
 evidence Proof for p: DeliveredPrice observes e: AcceptedOrder {
     issuer Merchant
@@ -49,17 +39,14 @@ evidence Proof for p: DeliveredPrice observes e: AcceptedOrder {
     require e.version == p.version
     require e.id == p.id
     require e.complete and e.unique
-    confirm e.accepted and e.commitment == p.total and e.quantity == 1
+    require e.accepted and e.commitment == p.total and e.quantity == 1
 }
 
-// Effect, execution, capabilities and connector come from the manifest.
-action Checkout for p: DeliveredPrice observes e: AcceptedOrder {
-    authority Submit
+action Checkout for p: DeliveredPrice {
     require fresh(Current(p.intent), 60m)
     approval Principal when p.total > $250 {
-        bind all
-        expires 30m uses 1
+        expires 30m
     }
     acquire Once(p.intent)
-    confirm Proof(p, e)
+    confirm Proof
 }

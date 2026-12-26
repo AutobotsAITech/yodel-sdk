@@ -1,6 +1,6 @@
 # Yodel implementation plan for evidence requirements, typed parameters and native tests
 
-**Status** — Implemented as language 2.1. See the [language guide](LANGUAGE.md#versions). Nobody had deployed 2.0 yet, so the frozen 2.0 baselines in section 1 and the offline comparison under Rollout were left out.
+**Status** — Implemented as language 2.1, then simplified in the same version before anybody used it. `requirement` became `fresh(...) or fresh(...)`, and `policy`, `authority` and several other words below are gone. The excerpts here show the original design. See the [language guide](LANGUAGE.md#versions). Nobody had deployed 2.0 yet, so the frozen 2.0 baselines in section 1 and the offline comparison under Rollout were left out.
 
 ## End state
 

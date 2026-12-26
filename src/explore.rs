@@ -422,13 +422,14 @@ impl<'a> Report<'a, '_> {
         self.row(
             "authorization",
             "RUNTIME_CHECK",
-            format!("{name} needs the {} authority", short(s(&a["authority"]))),
+            format!("Only an authenticated caller can start {name}"),
             json!({"guard":TOKEN,"rule":w.id}),
         );
         self.approvals(w)?;
 
         // Freshness. A pause can outlast any lookup made before it.
-        let limits = ages(a, self.ex);
+        let (_, goal) = engine::only(self.decls, "goal")?;
+        let limits = ages(w.id, goal, self.ex, self.decls);
         let claim = format!("Nothing pauses between the last lookup and {name}");
         match self.arrives(w, |t| t.aged) {
             None => self.row("freshness", "PROVEN", claim, json!({})),
@@ -443,7 +444,7 @@ impl<'a> Report<'a, '_> {
                     "freshness",
                     "COUNTEREXAMPLE",
                     claim,
-                    json!({"detail":"No requirement is sure to refuse an old fact either","example":ce}),
+                    json!({"detail":"No rule is sure to refuse an old fact either","example":ce}),
                 );
             }
             Some(path) => {
@@ -453,7 +454,7 @@ impl<'a> Report<'a, '_> {
                     path,
                     json!({}),
                 );
-                let more = json!({"guard":"The evaluator refuses facts older than fresh() allows","rule":limits[0],"example":ce});
+                let more = json!({"guard":"The evaluator refuses facts older than the policy allows","rule":limits[0],"example":ce});
                 self.row("freshness", "RUNTIME_CHECK", claim, more);
             }
         }
@@ -504,12 +505,11 @@ impl<'a> Report<'a, '_> {
     fn approvals(&mut self, w: &Write) -> Result<(), String> {
         let name = short(w.id);
         let unasked = self.arrives(w, |t| !t.granted);
-        let (_, goal) = engine::only(self.decls, "goal")?;
         let alias = s(&w.action["input"][0]);
-        for t in engine::triggers(w.id, w.action, goal, self.decls) {
-            let role = short(t.terms["role"].as_str().unwrap_or(&t.id));
-            let rule = &t.id;
-            let when = &either(&t.when, alias);
+        for (i, a) in arr(&w.action["approval"]).iter().enumerate() {
+            let role = short(s(&a["role"]));
+            let rule = &engine::approval_id(w.id, i, a);
+            let when = &a["when"];
             let limits: Vec<_> = arr(&w.action["require"]).iter().map(|r| &r[1]).collect();
             let found = decision::witness(when, &limits, self.ex)?;
             let claim = if *when == json!(["Bool", "lit", true]) {
@@ -607,56 +607,49 @@ impl<'a> Report<'a, '_> {
     }
 }
 
-/// A condition that holds when any of these do. A policy calls the proposal
-/// `candidate`, so use the action's own name for it throughout.
-fn either(when: &[&V], alias: &str) -> V {
-    fn renamed(e: &V, alias: &str) -> V {
-        if e[1] == "path"
-            && let Some(rest) = s(&e[2]).strip_prefix("candidate")
-            && (rest.is_empty() || rest.starts_with('.'))
-        {
-            return json!([e[0], "path", format!("{alias}{rest}")]);
-        }
-        match e {
-            V::Array(a) => a.iter().map(|x| renamed(x, alias)).collect(),
-            _ => e.clone(),
-        }
-    }
-    let lit = |b: bool| json!(["Bool", "lit", b]);
-    let mut parts: Vec<_> = when.iter().map(|w| renamed(w, alias)).collect();
-    parts.retain(|w| *w != lit(false));
-    if parts.contains(&lit(true)) {
-        return lit(true);
-    }
-    let any = parts.into_iter().reduce(|a, b| json!(["Bool", "or", a, b]));
-    any.unwrap_or(lit(false))
+/// The rules that refuse a fact once it is too old. Mentioning an age is not enough:
+/// the action must have no way to pass once everything that has one is out of date.
+fn ages<'a>(id: &str, goal: &'a V, ex: &V, decls: &'a V) -> Vec<&'a V> {
+    let allow = arr(&goal["allow"]).iter().find(|a| a["action"] == id);
+    let owners = [Some(&decls[id]), allow, Some(goal)].into_iter().flatten();
+    let rules: Vec<_> = owners.flat_map(|d| arr(&d["require"])).collect();
+    let late: Vec<V> = rules.iter().map(|r| expired(&r[1], true, decls)).collect();
+    let all: Vec<_> = late.iter().collect();
+    let refuses = |rules: &[&V]| decision::satisfiable(rules, ex) == Ok(Some(false));
+    let together = refuses(&all);
+    let aged = rules.iter().zip(&late).filter(|(r, late)| r[1] != **late);
+    aged.filter(|(_, late)| together || refuses(&[late]))
+        .map(|(r, _)| &r[0])
+        .collect()
 }
-
-/// The requirements that refuse a fact once it is too old. Mentioning `fresh` is
-/// not enough: the action must have no way to pass while that call is false.
-fn ages<'a>(action: &'a V, ex: &V) -> Vec<&'a V> {
-    let rules = arr(&action["require"]);
-    let all: Vec<_> = rules.iter().map(|r| &r[1]).collect();
-    let mut found = vec![];
-    for r in rules {
-        let mut enforced = false;
-        compiler::visit(&r[1], &mut |e| {
-            if e[1] == "call" && e[2] == "builtin.fresh" {
-                let stale = json!(["Bool", "not", e]);
-                let refuses = |rules: &[&V]| {
-                    let rules = [rules, &[&stale]].concat();
-                    decision::satisfiable(&rules, ex) == Ok(Some(false))
-                };
-                enforced = enforced || refuses(&[&r[1]]) || refuses(&all);
-            }
-        });
-        if enforced {
-            found.push(&r[0])
+/// A condition once every fact with an age limit is too old. Reading one then settles
+/// nothing, so whatever depends on it counts against the condition as a whole.
+fn expired(e: &V, wanted: bool, decls: &V) -> V {
+    let mut aged = false;
+    compiler::visit(e, &mut |x| {
+        aged |=
+            x[1] == "call" && (x[2] == "builtin.fresh" || decls[s(&x[2])].get("fresh").is_some())
+    });
+    match s(&e[1]) {
+        _ if !aged => e.clone(),
+        op @ ("and" | "or") => {
+            let [a, b] = [&e[2], &e[3]].map(|x| expired(x, wanted, decls));
+            json!(["Bool", op, a, b])
         }
+        "not" => json!(["Bool", "not", expired(&e[2], !wanted, decls)]),
+        "match" if e[0] == "Bool" && e[2] == expired(&e[2], wanted, decls) => {
+            let arms = arr(&e[3]).iter();
+            let arms: V = arms
+                .map(|arm| json!([arm[0], expired(&arm[1], wanted, decls)]))
+                .collect();
+            let rest = match &e[4] {
+                V::Null => V::Null,
+                rest => expired(rest, wanted, decls),
+            };
+            json!(["Bool", "match", e[2], arms, rest])
+        }
+        _ => json!(["Bool", "lit", !wanted]),
     }
-    // No way to satisfy a requirement gets by without a fact of some age.
-    found.extend(arr(&action["requirements"]).iter().map(|g| &g["id"]));
-    found
 }
 
 /// The shortest path that reaches a write after more than `limit` results. An
@@ -861,7 +854,13 @@ fn replay(ce: &V, m: &Model, writes: &[Write], ex: &V, decls: &V) -> Res {
     let open = match kind {
         "NO_EXIT" => stuck(m, &at),
         "GRAPH_EXPANSION" => m.bound("steps").is_none() && seen[..seen.len() - 1].contains(&at),
-        "STALE_WRITE" => at.aged && write.is_some_and(|w| ages(w.action, ex).is_empty()),
+        "STALE_WRITE" => {
+            at.aged
+                && write.is_some_and(|w| {
+                    let goal = engine::only(decls, "goal").map_or(&V::Null, |g| g.1);
+                    ages(w.id, goal, ex, decls).is_empty()
+                })
+        }
         "RECOVERY_RESERVE" => {
             m.bound("steps").is_none()
                 && write.is_some_and(|w| steps.len() as u32 + recovery(m, w.node) > m.steps(decls))

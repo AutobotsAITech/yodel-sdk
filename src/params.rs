@@ -1,6 +1,6 @@
 //! Values a policy lets its project set. They are settled once, before anything else
 //! is compiled, and every rule then reads the plain literal.
-use crate::syntax::{LANGUAGE, Problem, SCALARS};
+use crate::syntax::{Problem, SCALARS};
 use crate::*;
 
 fn ordered(ty: &str) -> bool {
@@ -65,13 +65,8 @@ pub fn resolve(ast: &mut V, given: &V, module: &str) -> Result<Option<(V, V)>, V
         ..Default::default()
     };
     let fail = |text: &str| vec![about(module.into(), text.into())];
-    let empty = given.is_null() || given.as_object().is_some_and(|m| m.is_empty());
     if !given.is_null() && !given.is_object() {
         return Err(fail("PARAM_TYPE parameters is not a table"));
-    }
-    let language = ast["language"].as_str().unwrap_or(LANGUAGE);
-    if language == LANGUAGE && !empty {
-        return Err(fail("PARAM_LANGUAGE"));
     }
     let mut problems = vec![];
     let mut values = json!({});

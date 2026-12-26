@@ -18,4 +18,4 @@ Restore visibility by repeating DIN06. Compare the active holds in each run.
 
 [Ranking and approval](../../packages/dinner/module.yodel) ·
 [Restaurant data](../../packages/dinner/world.json) ·
-[Lost reply assertions](../../packages/dinner/DIN06.test)
+[Lost reply assertions](../../python/yodel/oracle.py)

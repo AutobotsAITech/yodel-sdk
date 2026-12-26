@@ -1,20 +1,15 @@
-language 2.0
+language 2.1
 import agent.core
-
-policy HouseRules {
-    invariant history.clear
-    budget { writes: 1 interruptions: 4 steps: 64 elapsedSeconds: 172800 }
-}
 
 goal MakeChange for t: Request {
     subject t.item
-    apply HouseRules
+    require history.clear
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h }
     allow Look
     allow Lookup
     allow Change as p {
         require p.item == t.item
     }
-    confirm history.verified
 }
 
 strategy Steps for MakeChange {
@@ -24,19 +19,18 @@ strategy Steps for MakeChange {
     }
 }
 
-fact Current for item: EntityRef<Item> returns ItemRecord from Directory
+fact Current for item: Item returns ItemRecord from Directory
 
-claim Once(item: EntityRef<Item>) { suppress 1h }
+claim Once(item: Item) { suppress 1h }
 
-action Change for p: Proposal observes r: Receipt {
-    authority Act
+action Change for p: Proposal {
     require fresh(Current(p.item), 1h)
     acquire Once(p.item)
-    confirm Done(p, r)
+    confirm Done
 }
 
 evidence Done for p: Proposal observes r: Receipt {
     issuer Service
     require r.item == p.item
-    confirm r.done
+    require r.done
 }

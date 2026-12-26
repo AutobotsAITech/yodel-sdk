@@ -55,14 +55,7 @@ fn unused(written: &V, module: &str) -> Vec<V> {
         let kind = s(&d["kind"]);
         if !matches!(
             kind,
-            "policy"
-                | "fact"
-                | "claim"
-                | "evidence"
-                | "function"
-                | "const"
-                | "contract"
-                | "requirement"
+            "fact" | "claim" | "evidence" | "function" | "const" | "contract"
         ) {
             continue;
         }
@@ -88,21 +81,19 @@ pub fn unexplained(messages: &V, decls: &V) -> Vec<V> {
         return checks;
     }
     for d in obj(decls).values() {
-        if !matches!(s(&d["kind"]), "goal" | "policy" | "action") {
+        if !matches!(s(&d["kind"]), "goal" | "action") {
             continue;
         }
         for owner in std::iter::once(d).chain(arr(&d["allow"])) {
-            for key in ["require", "invariant"] {
-                for (i, r) in arr(&owner[key]).iter().enumerate() {
-                    let id = s(&r[0]);
-                    if messages.get(id).is_none() {
-                        let detail = "Other rules say why they refuse. Add because \"...\" here.";
-                        checks.push(warn(id, "UNEXPLAINED", detail.into()))
-                    }
-                    if id.ends_with(&format!(".{key}.{}", i + 1)) {
-                        let detail = "Adding a rule above this one changes its ID. Give it a name.";
-                        checks.push(warn(id, "UNNAMED", detail.into()))
-                    }
+            for (i, r) in arr(&owner["require"]).iter().enumerate() {
+                let id = s(&r[0]);
+                if messages.get(id).is_none() {
+                    let detail = "Other rules say why they refuse. Add because \"...\" here.";
+                    checks.push(warn(id, "UNEXPLAINED", detail.into()))
+                }
+                if id.ends_with(&format!(".require.{}", i + 1)) {
+                    let detail = "Adding a rule above this one changes its ID. Give it a name.";
+                    checks.push(warn(id, "UNNAMED", detail.into()))
                 }
             }
         }
@@ -117,18 +108,11 @@ pub fn mixed(rules: &V) -> Vec<V> {
         .map(|r| warn(s(r), "MIXED_LOGIC", detail.into()))
         .collect()
 }
-/// An explicit `value(...)` that a rule reads whether or not anything is there.
-pub fn unchecked(rules: &BTreeSet<String>) -> Vec<V> {
-    let detail = "This reads a `value(...)` that may be missing. Check it first, as in `when x is known`, or give another with `else`.";
-    rules
-        .iter()
-        .map(|r| warn(r, "UNCHECKED_VALUE", detail.into()))
-        .collect()
-}
 pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, String> {
     let mut checks = unused(written, module);
     let goal = obj(decls).values().find(|d| d["kind"] == "goal");
-    for allow in goal.into_iter().flat_map(|g| arr(&g["allow"])) {
+    let goal = goal.unwrap_or(&V::Null);
+    for allow in arr(&goal["allow"]) {
         let id = s(&allow["action"]);
         let action = &decls[id];
         let input = s(&action["input"][0]);
@@ -181,24 +165,25 @@ pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, St
                 ))
             }
         }
-        // Every way to satisfy a requirement needs at least one fact of some age.
-        let mut fresh = !arr(&action["requirements"]).is_empty();
-        for r in arr(&action["require"]).iter().chain(arr(&allow["require"])) {
-            compiler::visit(&r[1], &mut |e| fresh |= e[2] == "builtin.fresh")
+        let mut fresh = false;
+        for owner in [goal, allow, action] {
+            for r in arr(&owner["require"]) {
+                compiler::visit(&r[1], &mut |e| {
+                    let ages = decls[s(&e[2])].get("fresh").is_some();
+                    fresh |= e[2] == "builtin.fresh" || e[1] == "call" && ages
+                })
+            }
         }
         if !fresh && arr(&action["effect"]).iter().any(|e| e == "write") {
             checks.push(warn(
                 id,
                 "NOT_FRESH",
-                "This write never checks the age of what it relies on. Require fresh(...).".into(),
+                "This write never checks the age of what it relies on. Give a fact an age, as in `fresh 15m`.".into(),
             ))
         }
     }
     Ok(checks)
 }
-/// Questions about a fact that don't read what it says.
-const ABOUT: [&str; 3] = ["builtin.fresh", "builtin.known", "builtin.verified"];
-
 /// What some rules read from one value.
 #[derive(Default)]
 struct Reads {
@@ -215,6 +200,10 @@ impl Reads {
             }
             if e[1] == "path" {
                 return self.path(s(&e[2]), name);
+            }
+            // Equal to a row that was looked up. `quoted` says what that settles.
+            if lookups.is_some_and(|decls| copies(e, name, decls).is_some()) {
+                return;
             }
         }
         for x in arr(e) {
@@ -239,58 +228,61 @@ fn calls(e: &V, decls: &V, kind: &str) -> bool {
 /// The conditions and limits in one block, apart from what it confirms.
 pub fn tests(d: &V) -> Vec<&V> {
     let mut found = vec![];
-    for key in ["require", "prefer", "invariant"] {
+    for key in ["require", "prefer"] {
         found.extend(arr(&d[key]).iter().map(|r| &r[1]))
     }
     for a in arr(&d["approval"]) {
-        if a.is_object() {
-            found.push(&a["when"]);
-            found.extend(arr(&a["mention"]).iter().map(|m| &m[1]))
-        } else {
-            found.push(&a[2])
-        }
+        found.push(&a["when"]);
+        found.extend(arr(&a["mention"]).iter().map(|m| &m[1]))
     }
     found.extend(obj(&d["budget"]).values());
     found
 }
-/// If satisfying a requirement always holds the proposal to a row that was looked up,
-/// the fields that row is found by.
-fn quoted<'a>(node: &V, proposal: &str, decls: &'a V) -> Option<BTreeSet<&'a str>> {
-    let of = arr(&node["of"]).iter().map(|x| quoted(x, proposal, decls));
-    match s(&node["op"]) {
-        "need" => {
-            let fact = &decls[s(&node["fact"])];
-            (fact["returns"] == proposal).then(|| found_by(fact).into_iter().collect())
-        }
-        "any" => of
-            .collect::<Option<Vec<_>>>()
-            .map(|all| all.into_iter().flatten().collect()),
-        _ => of
-            .flatten()
-            .reduce(|a, b| a.intersection(&b).copied().collect()),
+/// The fact that a whole proposal is compared with, as in `p == Current(p.intent)`.
+fn copies<'a>(e: &V, name: &str, decls: &'a V) -> Option<&'a V> {
+    let whole = |x: &V| x[1] == "path" && x[2] == name;
+    if e[1] != "==" {
+        return None;
     }
+    let pairs = [(&e[2], &e[3]), (&e[3], &e[2])].into_iter();
+    pairs
+        .filter(|(a, b)| whole(a) && calls(b, decls, "fact"))
+        .map(|(_, b)| &decls[s(&b[2])])
+        .next()
+}
+/// If a rule always holds the proposal to a row that was looked up, the fields that row
+/// is found by. Those can still be made up.
+fn quoted<'a>(e: &V, name: &str, ty: &str, decls: &'a V) -> Option<BTreeSet<&'a str>> {
+    let sides = || [&e[2], &e[3]].map(|x| quoted(x, name, ty, decls));
+    let found = match s(&e[1]) {
+        "or" => {
+            let [a, b] = sides();
+            return Some(a?.union(&b?).copied().collect());
+        }
+        "and" => {
+            return sides()
+                .into_iter()
+                .flatten()
+                .reduce(|a, b| a.intersection(&b).copied().collect());
+        }
+        "call" if e[2] == "builtin.fresh" => &decls[s(&e[3][0][2])],
+        _ => copies(e, name, decls)?,
+    };
+    (found["returns"] == ty).then(|| found_by(found).into_iter().collect())
 }
 /// The fields of a fact's record that say which row it is.
 fn found_by(fact: &V) -> Vec<&str> {
     let keys = arr(&fact["keys"]).iter();
     keys.filter_map(|k| s(k).split('.').next()).collect()
 }
-/// The parts of a rule that must all hold.
-pub fn conjuncts(e: &V) -> Vec<&V> {
-    if e[1] != "and" {
-        return vec![e];
-    }
-    [&e[2], &e[3]].into_iter().flat_map(conjuncts).collect()
-}
 fn confirms(d: &V) -> Vec<&V> {
     arr(&d["confirm"]).iter().map(|r| &r[1]).collect()
 }
 /// The meters that some budget limits for an action, in the goal or in a plan.
 fn meters<'a>(id: &str, allow: &'a V, goal: &'a V, decls: &'a V) -> BTreeSet<&'a str> {
-    let applied = arr(&goal["apply"]).iter().map(|p| &decls[s(p)]);
     let plans = obj(decls).values().filter(|d| d["kind"] == "plan");
     let steps = plans.flat_map(|p| arr(&p["steps"]).iter().map(move |step| (p, step)));
-    let mut owners: Vec<_> = applied.chain([goal, allow]).collect();
+    let mut owners = vec![goal, allow];
     let mut found = BTreeSet::new();
     for (plan, step) in steps {
         if step[1] == id {
@@ -367,13 +359,10 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
         }
     }
     for d in obj(decls).values() {
-        let name = match s(&d["kind"]) {
-            "policy" => "input",
-            "plan" => s(&d["input"][0]),
-            _ => continue,
-        };
-        for e in tests(d).into_iter().chain([&d["undo"]]) {
-            read.add(e, name, None)
+        if d["kind"] == "plan" {
+            for e in tests(d).into_iter().chain([&d["undo"]]) {
+                read.add(e, s(&d["input"][0]), None)
+            }
         }
     }
     asked.fields(goal_id, s(&goal["input"][1]), &read, &[]);
@@ -394,20 +383,9 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
             for e in tests(allow) {
                 read.add(e, alias, Some(decls))
             }
-            for p in arr(&allow["track"]) {
-                read.path(s(p), alias)
-            }
         }
         for e in tests(action) {
             read.add(e, s(&action["input"][0]), Some(decls))
-        }
-        // A policy that asks calls the proposal `candidate`.
-        for policy in arr(&goal["apply"]) {
-            for a in arr(&decls[s(policy)]["approval"]) {
-                if a[0] == id {
-                    read.add(&a[2], "candidate", Some(decls))
-                }
-            }
         }
         let binding = obj(decls)
             .values()
@@ -427,33 +405,22 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
         }
         // A proposal that has to equal a row that was looked up can't make up its
         // fields, apart from the key that says which row.
-        let mut keys = None;
-        let rules = arr(&action["require"]).iter().chain(arr(&allow["require"]));
-        for e in rules.flat_map(|r| conjuncts(&r[1])) {
-            let fact = &decls[s(&e[3][0][2])];
-            if e[2] == "builtin.fresh" && fact["returns"] == proposal {
-                keys = Some(found_by(fact))
-            }
-        }
-        for group in arr(&action["requirements"]) {
-            if let Some(found) = quoted(group, proposal, decls) {
-                keys = Some(found.into_iter().collect())
-            }
-        }
+        let owners = [(action, &action["input"][0]), (allow, &allow["alias"])];
+        let rules = owners
+            .into_iter()
+            .flat_map(|(d, name)| arr(&d["require"]).iter().map(move |r| (&r[1], s(name))));
+        let keys = rules
+            .filter_map(|(e, name)| quoted(e, name, proposal, decls))
+            .reduce(|a, b| a.intersection(&b).copied().collect());
         let mut receipt = Reads::default();
         let mut compared = Reads::default();
         for rule in confirms(action) {
             compiler::visit(rule, &mut |e| {
-                // The action can also read them itself. It passes them on whole.
-                if e[1] == "path" && s(&e[2]).contains('.') {
-                    receipt.path(s(&e[2]), s(&action["observes"][0]));
-                    compared.path(s(&e[2]), s(&action["input"][0]));
-                }
                 if !calls(e, decls, "evidence") {
                     return;
                 }
                 let proof = &decls[s(&e[2])];
-                for e in tests(proof).into_iter().chain(confirms(proof)) {
+                for e in tests(proof) {
                     receipt.add(e, s(&proof["observes"][0]), None);
                     compared.add(e, s(&proof["input"][0]), None)
                 }
@@ -473,7 +440,6 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
         asked.fields(id, proposal, &read, &["id", "operation"]);
         asked.fields(id, s(&action["observes"][1]), &receipt, &["operation"]);
 
-        // If a policy asks, the action has to say what that covers.
         if arr(&action["approval"]).is_empty() && unasked.get(id).is_none() {
             let detail = "Nobody is asked before this write. Add an approval, or say why none is needed with `approval none because \"...\"`.";
             asked.checks.push(warn(id, "UNASKED", detail.into()))
@@ -491,7 +457,7 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
             if e[1] == "field" && calls(&e[2], decls, "fact") {
                 let row = rows.entry(s(&e[2][2])).or_default();
                 row.fields.insert(s(&e[3]).to_owned());
-            } else if !ABOUT.iter().any(|name| e[2] == *name) {
+            } else if e[2] != "builtin.fresh" {
                 // The whole row, as an argument, an item, a value or an operand.
                 let parts: Vec<&V> = match s(&e[1]) {
                     "call" => arr(&e[3]).iter().collect(),
@@ -511,10 +477,7 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
             // A host function may read any field of a source it depends on.
             let function = &ex["functions"][short(s(&e[2]))];
             if e[1] == "call" && function.is_object() {
-                let mut sources = &function["dependencies"];
-                if !sources.is_array() {
-                    sources = &compiler::PRIMITIVES[s(&function["implementationDigest"])]
-                }
+                let sources = &compiler::PRIMITIVES[s(&function["implementationDigest"])];
                 for x in arr(sources) {
                     let issuer = short(s(x).trim_end_matches(".*"));
                     passed.insert(format!("{prefix}{issuer}"));

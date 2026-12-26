@@ -713,7 +713,7 @@ struct Cost {
     reads: bool,
 }
 
-/// The lowest limit a policy or goal sets on this meter.
+/// The lowest limit the goal sets on this meter.
 pub fn declared(decls: &V, key: &str) -> Option<u32> {
     obj(decls)
         .values()

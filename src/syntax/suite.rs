@@ -17,7 +17,7 @@ impl<'a> Parser<'a> {
         let mut name = self.word()?.to_owned();
         while self.take(".") {
             let part = self.pop()?;
-            // `Group.1.2` reaches here as the one number 1.2.
+            // `require.1.2` would reach here as the one number 1.2.
             let plain = part
                 .split('.')
                 .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
@@ -80,11 +80,6 @@ impl<'a> Parser<'a> {
                 let name = self.reference()?;
                 self.want("is")?;
                 json!({"name":name,"is":self.chosen(&engine::STATUSES, "STATUS")?})
-            }
-            "requirement" => {
-                let name = self.qualified()?;
-                self.want("is")?;
-                json!({"name":name,"is":self.chosen(&engine::GROUPS, "STATUS")?})
             }
             _ => return Err(format!("SCENARIO_ASSERTION {kind}")),
         };
@@ -163,7 +158,6 @@ impl<'a> Parser<'a> {
 }
 
 pub fn suite(source: &str) -> Result<V, Problem> {
-    let mut p =
-        parser("", source, "scenarios.test", LANGUAGE, Dots::Any).map_err(|e| unread("", &e))?;
+    let mut p = parser("", source, "scenarios.test", true).map_err(|e| unread("", &e))?;
     p.suite().map_err(|e| p.problem(e))
 }

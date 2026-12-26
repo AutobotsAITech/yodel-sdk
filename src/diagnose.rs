@@ -25,7 +25,7 @@ fn nearest<'a>(name: &str, options: impl Iterator<Item = &'a str>) -> Option<&'a
         .min_by_key(close)
         .filter(|o| close(o) * 3 <= name.len().max(3))
 }
-const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because mention fresh step undo within graph version satisfy need either";
+const CLAUSES: &str = "subject allow budget confirm require prefer approval acquire issuer bind expires because mention fresh step undo within graph version";
 
 /// Explain a message, given the source text of the rule it is about.
 fn explain(text: &str, r: &V, names: &V) -> Option<String> {
@@ -71,7 +71,7 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
                 .iter()
                 .flat_map(|k| obj(&ex[*k]).keys().map(String::as_str))
                 .chain(local.iter().copied())
-                .chain(["roles", "authorities", "entities"].iter().flat_map(|k| arr(&ex[*k]).iter().map(s)));
+                .chain(["roles", "entities"].iter().flat_map(|k| arr(&ex[*k]).iter().map(s)));
             let hint = nearest(last, ours).filter(|n| *n != last);
             format!(
                 "Nothing called {last} is declared here.{}",
@@ -85,31 +85,23 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "PLAN_APPROVAL" => "Say who agrees to the whole plan, as in `approval Traveler { expires 30m }`.".into(),
         "PLAN_STEPS" => "A plan has between 2 and 16 steps, and a review needs a snapshot for each.".into(),
         "PLAN_INPUT" => format!("A plan takes the same request as the goal, which is {second}."),
-        "PLAN_BUDGET" => "A plan limits spend or liability. Put other limits in a policy.".into(),
+        "PLAN_BUDGET" => "A plan limits spend or liability. Put other limits in the goal.".into(),
         "DUPLICATE" if words.len() == 2 => format!("Something else is already called {second}."),
-        "SCOPE_REMOVED" => "Policies no longer take a scope. Write `policy Name {`.".into(),
-        "LANGUAGE_VERSION" => format!("This compiler reads language {}.", syntax::LANGUAGES.join(" and ")),
-        "INCLUDE_LANGUAGE" => format!("The module that includes this is older. Start it with `language {second}`, or write this file in the module's language."),
-        "PARAM_SCALAR" => format!("A parameter is one of {}.", syntax::SCALARS.replace(' ', ", ")),
+        "REMOVED" => {
+            let (_, instead) = syntax::REMOVED.iter().find(|(word, _)| *word == second)?;
+            format!("{instead} `yodel fmt` rewrites older files.")
+        }
+        "ACTION_EXCLUDED" => format!("exports.json lists {second} under `excluded`, so no goal may allow it."),
+        "LANGUAGE_VERSION" => format!("This compiler reads language {}. `yodel fmt` rewrites older files.", syntax::LANGUAGE),
         "PARAM_LITERAL" => "A default or a bound is written out, as in $100, 15m or 3. It can't be worked out from something else.".into(),
         "PARAM_TYPE" if second == "expected" => format!("This parameter is {}, and the value is {last}.", words.get(2)?),
         "PARAM_TYPE" if last == "table" => "Write `[parameters]` in yodel.toml, with one line for each value.".into(),
         "PARAM_TYPE" => "Amounts and counts are strings in yodel.toml, durations are strings of milliseconds, and a Bool is true or false.".into(),
         "PARAM_RANGE" => "Change the value, or the bounds after `within`. Both ends are allowed.".into(),
         "PARAM_UNKNOWN" => format!("yodel.toml sets {second}, but this module declares no such parameter."),
-        "PARAM_LANGUAGE" => "yodel.toml sets parameters. Start the module with `language 2.1` to declare them.".into(),
-        "PARAM_POSITION" => format!("{second} can't be used here yet. Write the value out."),
-        "REQUIREMENT_CYCLE" => "A requirement can't need itself. Follow the names above and remove one.".into(),
-        "REQUIREMENT_LIMIT" => format!("All the requirements of one action may ask for {} facts, in blocks up to {} deep.", engine::LEAVES, engine::DEPTH),
-        "REQUIREMENT_EMPTY" => "Say what is needed, as in `need Current(p.intent) fresh 15m`.".into(),
-        "REQUIREMENT_DUPLICATE" => "This is asked for twice in the same place. Remove one.".into(),
-        "REQUIREMENT_EFFECT" => "Only an action that writes can satisfy a requirement so far. Use `require fresh(...)`.".into(),
-        "REQUIREMENT_BINDER" => "A requirement is about the whole proposal, so pass that and nothing else.".into(),
-        "REQUIREMENT_KEY" => "Look the fact up by a field of the proposal that is always there and has the type the fact takes.".into(),
-        "REQUIREMENT_AGE" => "Write a length of time, as in 15m, or name a Duration parameter.".into(),
         "SCENARIO_INDEX" => "Number the items of a list from 0, as in candidates[0].".into(),
         "SCENARIO_LITERAL" => "Set a field to a value that is written out, such as $100, 3, true, \"text\" or instant \"...\".".into(),
-        "SCENARIO_ASSERTION" => "Expect a rule, an approval, a fact, a refresh or a requirement.".into(),
+        "SCENARIO_ASSERTION" => "Expect a rule, an approval, a fact or a refresh.".into(),
         "SCENARIO_OVERLAP" => "Another line already sets this, or something it is part of.".into(),
         "SCENARIO_DUPLICATE" => "Another test has this title.".into(),
         "SCENARIO_LIMIT" => "This is more than one suite may hold.".into(),
@@ -117,7 +109,7 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "GOAL" => "Declare a goal.".into(),
         "ALLOW_DUPLICATE" => "Give an action one block of its own. Rules it shares can go in `allow This, Other as p { ... }`.".into(),
         "ALLOW_ALIAS" => format!("Another block calls this proposal {last}. Use the same name in both."),
-        "ACTION_INCOMPLETE" => format!("Add `action {second} for ... observes ... {{ ... }}` to say what confirms it."),
+        "ACTION_INCOMPLETE" => format!("Add `action {second} for ... {{ confirm ... }}` to say what confirms it."),
         "ACTION_SHARED" => format!("A block for several actions can't confirm one. Put this in a declaration of {second} by itself."),
         "ACTION_INPUT" => format!("Every block about {second} has to give its proposal the same name and type."),
         "UNCHECKED" => {
@@ -126,32 +118,24 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         }
         "ELSE_ALWAYS" => "This is always there, so nothing after `else` would ever be used.".into(),
         "DURATION" => "Give a length of time, as in 30m, 4h or 2d.".into(),
-        "FRESH_ITEM" => format!("Each item reads another row of {second}, so one rule can't check the age of them all. Leave `fresh` out of the fact and check it in this rule."),
-        "FRESH_READ" => format!("Only an action declared here can check how old {second} is. Leave `fresh` out of the fact, or don't read it here."),
-        "FRESH_POLICY" => "A policy's approval can't check how old a fact is. Ask for this approval in the action instead.".into(),
-        "FRESH_PROOF" => format!("A receipt is judged after the write, too late to look {last} up again. Read it in a rule of the action or the goal, or leave `fresh` out of the fact."),
         "INCLUDE_MISSING" => format!("There is no file {second} to include."),
         "INCLUDE_NESTED" => "An included file holds declarations only. Put its imports and includes in the module.".into(),
-        "INCLUDE_KIND" => format!("A {second} belongs to one module. Share constants, functions, facts, claims and evidence."),
+        "INCLUDE_KIND" => format!("A {second} belongs to one module. Share constants, parameters, functions, facts, claims and evidence."),
         "MISSING_CONFIRM" => "Say what proves this succeeded with a confirm clause.".into(),
-        "MISSING_AUTHORITY" => "Name the authority this action needs.".into(),
-        "PROOF_PATH" => "An action that writes must confirm with evidence, as in `confirm Proof(p, e)`.".into(),
-        "PROOF_ARGS" => "Pass the action's own proposal and observed record to the evidence.".into(),
+        "PROOF_ARGS" => format!("Write `confirm {second}`. The evidence is given the proposal and the record by itself."),
         "PROOF_ISSUER" => "One record proves the action, so all its evidence needs the same issuer.".into(),
         "CENTS" => "Money is written in whole cents, as in $0.05. Use a Decimal for a finer rate.".into(),
         "CONSTANT" => format!("The value of {last} in exports.json doesn't fit its type."),
         "FRESH_FACT" => "Pass a declared fact to fresh, as in `fresh(Current(p.intent), 60m)`.".into(),
         "FACT_KEY" => "A fact returns a record with a field of its input's type, so the right row can be found.".into(),
-        "APPROVAL_TERMS" => format!("A policy asks {last} to approve this action. Add an `approval {last}` block to the action to say what that covers."),
         "APPROVAL_NONE" => "This action asks for an approval and also says that it needs none. Remove one of them.".into(),
         "BUDGET_UNMETERED" => format!("Add \"amounts\": {{\"{second}\": \"<field>\"}} to the connector's manifest so {second} can be counted."),
         "BUDGET_AMOUNT" => "`amounts` maps spend or liability to a USD field of the proposal.".into(),
-        "BINDING_REQUIRED" => "Declare a connector and a binding for this action.".into(),
+        "BINDING_REQUIRED" => "Name this action under `implementations` in one connector of exports.json.".into(),
         "APPROVAL_MATERIAL" => "The rules read these fields, so an approval has to cover them. Bind them too, or use `bind all`.".into(),
         "LOCK_MISMATCH" => "The exports don't match the lock. Review the change, then run `yodel lock`.".into(),
         "IMPORT" => format!("Start the file with `import {last}`."),
         "SHADOW" => format!("{second} already means something else here. Rename one of them."),
-        "POLICY_MISSING" => format!("Declare policy {last}, or remove it from apply."),
         "NO_PARAMETERS" => "Take at least one parameter, or use `const Name = $300` for a fixed value.".into(),
         "EMPTY" => "Nothing is inside these braces. Add something or delete them.".into(),
         "ARITY" => "This call has the wrong number of arguments.".into(),
@@ -193,8 +177,8 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "WORKFLOW_FIELD" => format!("This workflow keeps the fact in `{second}`, which it already uses. Give the fact another name."),
         "WORKFLOW_ACTION" => format!("The goal doesn't allow {second}. Add `allow {second}` to it."),
         "WORKFLOW_TOOL" => format!("This workflow reads with {second}. Export it under readActions and add `allow {second}` to the goal."),
-        "WORKFLOW_LIMIT" => "This workflow has no such limit. Put a limit on what the goal may use in a policy's budget.".into(),
-        "WORKFLOW_BUDGET" => format!("Say how long a run may take, with `{second}` in the budget of a policy or the goal."),
+        "WORKFLOW_LIMIT" => "This workflow has no such limit. Put a limit on what a run may use in the goal's budget.".into(),
+        "WORKFLOW_BUDGET" => format!("Say how long a run may take, with `{}` in the budget of the goal.", second.trim_end_matches("Seconds")),
         "WORKFLOW_EXPORTS" => format!("In exports.json, {second} has to be an object."),
         "WORKFLOW_NAME" => format!("The workflow makes {second} itself. Remove it from exports.json, or rename it if it is something else."),
         "DECLARATION" => format!("{} can't start a declaration.", if second.is_empty() { "This" } else { second }),

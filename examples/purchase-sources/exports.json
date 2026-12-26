@@ -7,9 +7,6 @@
   "roles": [
     "Buyer"
   ],
-  "authorities": [
-    "Buy"
-  ],
   "records": {
     "Request": {
       "subject": "EntityRef<Purchase>",

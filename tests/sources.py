@@ -14,9 +14,9 @@ from yodel import cases
 EXAMPLE = y.ROOT / "examples/purchase-sources"
 SOURCE = (EXAMPLE / "module.yodel").read_text()
 BASE = json.loads((EXAMPLE / "cases.json").read_text())["base"]
-GROUP = SOURCE[SOURCE.index("requirement ") : SOURCE.index("// Stops a second")]
-FIRST = "need Current(p.intent) fresh QuoteLifetime"
-SECOND = "need Backup(p.intent) fresh 5m"
+RULE = "require CurrentQuote(p)"
+FIRST = "fresh(Current(p.intent), QuoteLifetime)"
+SECOND = "fresh(Backup(p.intent), 5m)"
 
 
 TERMS = """contract Terms version 1 for p: Offer {
@@ -37,7 +37,7 @@ def contract(text=SOURCE):
     """The same policy, with a yes that covers named terms and not the whole program."""
     return change(
         text,
-        ("bind all", "bind contract Terms"),
+        ("{ expires 30m }", "{ bind Terms expires 30m }"),
         ("action Place", TERMS + "action Place"),
     )
 

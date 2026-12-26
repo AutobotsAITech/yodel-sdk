@@ -12,7 +12,7 @@ from yodel.simulation import simulate, registry, Controller
 
 
 class Playground(unittest.TestCase):
-    def test_public_cases_replay_identically_and_broken_tutorials_fail(self):
+    def test_public_cases_replay_identically_and_wrong_expectations_fail(self):
         for case, entry in registry().items():
             for variant in entry["variants"]:
                 with self.subTest(case=case, variant=variant):
@@ -21,7 +21,8 @@ class Playground(unittest.TestCase):
                     self.assertEqual(result, replay(seal(result)))
         for case in TUTORIALS:
             with self.assertRaisesRegex(ValueError, "EXPECTATION"):
-                tutorial(simulate(case), broken=True)
+                wrong = {k: v | dict(objective="?") for k, v in TUTORIALS[case].items()}
+                tutorial(simulate(case), wrong)
 
     def test_X03_lost_reply_and_racing_contracts_replay_identically(self):
         for name in faults.CONTRACTS:
@@ -73,43 +74,20 @@ class Playground(unittest.TestCase):
         self.assertEqual(r["events"][-1]["counters"]["lookups"], 3)
         self.assertIn("owner", r["events"][-1]["nextStep"])
 
-    def test_contract_grammar_accepts_crlf_and_rejects_malformed_input(self):
-        original = y.read(faults.PLAY, "LostReply.test").decode()
-        faults.contract("LostReply", original.replace("\n", "\r\n"))
-        for old, new in [
-            ("expect {\n", "expect { "),
-            ("== 1\n", "== 1 "),
-            ("== 1", "==\n1"),
-            ("state", "password"),
-            ("ApprovedPhoenix", "Missing"),
-            ("DropReply", "Callback"),
-            ("BeforeLossObservationCommit", "Absent"),
-            ("LateReceiptAfterMiss", "Forever"),
-            ("NonfinalMiss", "Unknown"),
-            ("activeHolds == 1", "openFile()"),
-            ("activeHolds == 1", "42"),
+    def test_a_contract_compares_every_field_it_names(self):
+        good = faults.run_contract("LostReply")
+        for point, name, value in [
+            ("NonfinalMiss", "activeHolds", 2),
+            ("NonfinalMiss", "state", "RELEASED"),
+            ("CompleteReceipt", "outboundAttempts", "1"),
+            ("CompleteReceipt", "settlements", True),
         ]:
-            with self.subTest(new=new), self.assertRaises(ValueError):
-                faults.contract("LostReply", original.replace(old, new))
+            data = faults.contract("LostReply")
+            data["checkpoints"][point] = data["checkpoints"][point] | {name: value}
+            with self.subTest(name), self.assertRaisesRegex(ValueError, point):
+                faults.validate(data, good)
         with self.assertRaises(ValueError):
             faults.contract("../../../LostReply")
-        with self.assertRaises(ValueError):
-            faults.contract("LostReply", original + " extra")
-
-    def test_contract_comments_keep_checks_and_line_rules(self):
-        original = y.read(faults.PLAY, "LostReply.test").decode()
-        plain = faults.contract("LostReply", original)
-        commented = original.replace("expect {\n", "expect { // why\n").replace(
-            "== 1\n", "== 1 /* one\n * line each */\n"
-        )
-        self.assertNotEqual(commented, original)
-        self.assertEqual(
-            faults.contract("LostReply", "/**\n * Lost reply.\n */\n" + commented),
-            plain,
-        )
-        for split in ("== /* a\nb */ 1", "== 1 /* open"):
-            with self.subTest(split=split), self.assertRaises(ValueError):
-                faults.contract("LostReply", original.replace("== 1", split))
 
     def test_cli_step_advances_and_reset_restores_first_checkpoint(self):
         def cli(*args):

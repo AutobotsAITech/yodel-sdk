@@ -158,12 +158,10 @@ pub fn review(r: &V) -> Res {
         }
         terms.push(json!([name, found["operation"], found["fingerprint"]]));
         steps.push(json!({"step":name,"action":step[1],"undo":step[2],"covered":covered,"selected":found["selected"],"operation":found["operation"],"fingerprint":found["fingerprint"],"decision":found["decision"]}));
-        for key in ["mentions", "requirements"] {
-            if found[key].is_array()
-                && let Some(shown) = steps.last_mut()
-            {
-                shown[key] = found[key].clone()
-            }
+        if found["mentions"].is_array()
+            && let Some(shown) = steps.last_mut()
+        {
+            shown["mentions"] = found["mentions"].clone()
         }
     }
     let last = steps.len();

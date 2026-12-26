@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from . import Data, decode, read
-from .facts import leaves, title
+from .facts import title
 from .policy import Policy, load
 from .snapshot import declarations
 
@@ -85,11 +85,6 @@ def told(policy: Policy, result: Data) -> str:
         + "".join(
             f"\n    {title(f)}: {f['status']}"
             for f in result.get("facts", [])
-            if f["action"]
-        )
-        + "".join(
-            f"\n    {title(f)}: {f['observation']}"
-            for f in leaves(result)
             if f["action"]
         )
     )

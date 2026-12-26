@@ -1,14 +1,17 @@
 from yodel import Package, Declaration
-from yodel.builder import Goal, Action, Approval, Policy, Allow, Evidence
+from yodel.builder import Goal, Action, Approval, Allow, Evidence
 
 package = Package(
     "inquiry",
     "market.pilot",
     (
-        Policy(
-            name="RequesterProtection",
+        Goal(
+            name="FindAndContact",
+            input="t: ListingRequest",
+            subject="t.requester",
+            require=("noDuplicateContact(history, subject)",),
             limits={
-                "elapsedSeconds": 86400,
+                "elapsed": "24h",
                 "reads": 10,
                 "writes": 1,
                 "disclosures": 1,
@@ -17,27 +20,14 @@ package = Package(
                 "tokens": 20000,
                 "inferenceCost": "$2",
                 "steps": 30,
-                "replans": 3,
-                "noProgressSteps": 4,
             },
-            invariants=("noDuplicateContact(history, subject)",),
-            prohibit=("BookListing", "NegotiatePrice", "CommitFinancialTerms"),
-            approvals=(("Principal", "ContactVendor"),),
-        ),
-        Goal(
-            name="FindAndContact",
-            input="t: ListingRequest",
-            subject="t.requester",
-            policy="RequesterProtection",
             allow=(
                 "ReadCatalog",
                 Allow(
                     action="SearchListings",
                     alias="q",
                     require=("matchesSearch(q, t)",),
-                    prefer=(),
-                    track=(),
-                    limits={"retries": 2, "elapsedSeconds": 15},
+                    limits={"elapsed": "15s"},
                 ),
                 "ReadListing",
                 "LookupDelivery",
@@ -51,8 +41,7 @@ package = Package(
                         "p.channel == Channel.VendorAPI",
                     ),
                     prefer=("preferredVendor(p.vendor, t)",),
-                    track=("p.listing", "p.vendor"),
-                    limits={"writes": 1, "retries": 0},
+                    limits={"writes": 1},
                 ),
             ),
             confirm=("oneVerifiedDelivery(history, t)",),
@@ -83,15 +72,12 @@ package = Package(
                 "e.listing == p.listing",
                 "matchesProviderRequest(e, p)",
                 "withinAuthorizedInterval(e, p)",
+                "e.status == DeliveryStatus.Delivered",
             ),
-            confirm=("e.status == DeliveryStatus.Delivered",),
         ),
         Action(
             name="ContactVendor",
             input="p: Inquiry",
-            observes="e: Delivery",
-            effects=("write", "disclose", "external", "irreversible"),
-            authority="SendVendorInquiry",
             require=(
                 "eligibleVendor(p.vendor)",
                 "verifiedRecipient(p.vendor, p.recipient)",
@@ -104,22 +90,7 @@ package = Package(
                 when=None,
             ),
             acquire="VendorOutreach (p.requester, p.vendor, p.listing, p.purpose)",
-            capabilities=(
-                "ConditionalOfferAndRecipient",
-                "OperationLookup",
-                "AuthoritativeDelivery",
-                "IntentCoverage",
-            ),
-            confirm=("VendorDelivery(p, e)",),
-            profile="SingleAttempt",
-        ),
-        Declaration(
-            kind="connector", name="VendorAPI", body="{\n    manifest VendorContract\n}"
-        ),
-        Declaration(
-            kind="binding",
-            name="ContactVendor",
-            body="{\n    connector VendorAPI\n    implementation SendInquiryAdapter\n}",
+            confirm="VendorDelivery",
         ),
     ),
 )

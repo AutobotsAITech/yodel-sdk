@@ -239,7 +239,7 @@ def build(name: str) -> y.Data:
     ex = pkg.exports
     for entity in p["entities"]:
         pkg.entity(entity)
-    ex.update(roles=[p["role"]], authorities=["Act", "Read"])
+    ex.update(roles=[p["role"]])
     for enum, members in p["enums"].items():
         ex["enums"][pkg.register(enum)] = members
     for record, fields in p["records"].items():
@@ -260,7 +260,6 @@ def build(name: str) -> y.Data:
             maxAttempts="1",
             retries="0",
             onUnknown="stop",
-            authority="Read",
             cost=dict(reads="1", steps="1"),
         )
     for action, w in p["writes"].items():

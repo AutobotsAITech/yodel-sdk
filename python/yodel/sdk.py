@@ -22,6 +22,7 @@ import hashlib
 import re
 from . import (
     EXPORTS,
+    LANGUAGE,
     Data,
     call,
     canonical,
@@ -85,33 +86,6 @@ def schema(t: Any) -> str:
     if isinstance(t, type) and (issubclass(t, Enum) or is_dataclass(t)):
         return identifier(t.__name__)
     raise ValueError(f"TYPE {t}")
-
-
-@dataclass(frozen=True)
-class Expr:
-    """Conjunction of typed equality tests on positional argument paths."""
-
-    args: tuple[str, ...]
-    tests: tuple[tuple[str, str | bool], ...]
-
-    def export(self, name: str) -> Data:
-        if not self.tests or not self.args:
-            raise ValueError("EXPRESSION")
-        behavior = {"all": [list(t) for t in self.tests]}
-        return dict(
-            args=list(self.args),
-            returns="Bool",
-            dependencies=sorted(
-                {
-                    path
-                    for pair in self.tests
-                    for path in pair
-                    if isinstance(path, str) and path.startswith("history.")
-                }
-            ),
-            behavior=behavior,
-            implementationDigest=digest([name, self.args, behavior]),
-        )
 
 
 @dataclass(frozen=True)
@@ -320,18 +294,15 @@ class Package:
         *,
         version: str = "1.0.0",
         root: Path | None = None,
-        language: str | None = None,
         parameters: Data | None = None,
     ):
-        """`language` and `parameters` go with `declarations`. Name 2.1 to use the
-        blocks it adds, and set parameters in the form that yodel.toml has them."""
+        """`parameters` go with `declarations`, in the form that yodel.toml has them."""
         for part in name.split("."):
             identifier(part)
         self.name = name
         self.version = version
         self.dependency = dependency or name.split(".")[0] + ".core"
         self.declarations = declarations
-        self.language = language
         self.parameters = parameters or {}
         self.root = (root or Path.cwd()).resolve()
         self.exports: Data = {key: {} for key in EXPORTS}
@@ -341,7 +312,6 @@ class Package:
             entities=[],
             nominalIds=[],
             roles=[],
-            authorities=[],
             excluded=[],
         )
         self.assets: Data = {}
@@ -353,10 +323,9 @@ class Package:
     def source(self) -> str:
         if self.modules:
             return "\n".join(read(self.root, f).decode() for f in sorted(self.modules))
-        head = [f"language {self.language}"] if self.language else []
         return "\n".join(
             [
-                *head,
+                f"language {LANGUAGE}",
                 f"import {self.dependency}",
                 *(d.render() for d in self.declarations),
             ]
@@ -455,12 +424,6 @@ class Package:
 
     def fact(self, name: str, result: str) -> str:
         self.exports["issuers"][self.register(name)] = result
-        return name
-
-    def predicate(self, name: str, expr: Expr) -> str:
-        if type(expr) is not Expr:
-            raise ValueError("EXPRESSION")
-        self.exports["functions"][self.register(name)] = expr.export(name)
         return name
 
     def outcome(self, name: str, order: tuple[str, ...]) -> str:
@@ -569,7 +532,7 @@ class Package:
         ex = decode(canonical(self.exports))
         if not ex["outcomes"] or not ex["connectors"]:
             raise ValueError("INCOMPLETE")
-        for name in ("entities", "roles", "authorities", "excluded", "nominalIds"):
+        for name in ("entities", "roles", "excluded", "nominalIds"):
             ex[name].sort()
         if self.assets or self.modules:
             ex["outcomes"][min(ex["outcomes"])]["assets"] = dict(

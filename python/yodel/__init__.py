@@ -16,6 +16,7 @@ __version__ = "0.1.0"
 ASSETS = Path(__file__).resolve().parent / "_assets"
 ROOT: Path = ASSETS if ASSETS.is_dir() else Path(__file__).resolve().parents[2]
 CORE = ROOT / "target/release/yodel-core"
+LANGUAGE = "2.1"
 Data = dict[str, Any]
 
 
@@ -102,8 +103,8 @@ def directory(name: str) -> Path:
 
 # Every part of an exports file and what it means to leave it out.
 EXPORTS: Data = {
-    key: [] if key in "entities nominalIds roles authorities excluded".split() else {}
-    for key in "module version dependencies entities nominalIds aliases records enums constants roles authorities excluded readActions functions issuers graphs harnesses connectors outcomes".split()
+    key: [] if key in "entities nominalIds roles excluded".split() else {}
+    for key in "module version dependencies entities nominalIds aliases records enums constants roles excluded readActions functions issuers graphs harnesses connectors outcomes".split()
 }
 
 
@@ -115,7 +116,9 @@ def parse_exports(raw: bytes) -> Data:
         or not {"module", "version", "records"} <= ex.keys() <= EXPORTS.keys()
         or not re.fullmatch(r"\d{1,9}(\.\d{1,9}){1,2}", str(ex["version"]), re.ASCII)
     ):
-        raise ValueError("UNSUPPORTED_EXPORTS")
+        old = isinstance(ex, dict) and "authorities" in ex
+        hint = " `authorities` is gone. Run `yodel fmt`" if old else ""
+        raise ValueError("UNSUPPORTED_EXPORTS" + hint)
     return copy.deepcopy(EXPORTS) | ex
 
 
@@ -329,7 +332,6 @@ from .snapshot import (  # noqa: E402
 
 from .sdk import (  # noqa: E402
     AgentSpec as AgentSpec,
-    Expr as Expr,
     Fixture as Fixture,
     Graph as Graph,
     Harness as Harness,

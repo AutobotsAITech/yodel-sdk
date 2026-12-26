@@ -1,8 +1,8 @@
 # Take a price from either of two catalogs
 
-This is the [first policy](../purchase/README.md) with the blocks that language 2.1
-adds. The owner can move two limits without editing a rule, and a second catalog can
-confirm a price when the first one can't.
+This is the [first policy](../purchase/README.md) with two parameters and a second source.
+The owner can move two limits without editing a rule, and a second catalog can confirm a
+price when the first one can't.
 
 ```sh
 yodel check examples/purchase-sources
@@ -12,7 +12,7 @@ yodel test examples/purchase-sources --scenario "Above the threshold"
 
 | File | What it holds |
 | --- | --- |
-| `module.yodel` | The rules, with two parameters and one requirement |
+| `module.yodel` | The rules, with two parameters and an `or` over two sources |
 | `scenarios.test` | What should happen, in the policy's own notation |
 | `cases.json` | Only the starting situation that the scenarios change |
 | `exports.json` | The same as before, with `BackupCatalog` as another issuer of offers |
@@ -56,23 +56,15 @@ Each row changes one part of `module.yodel`.
 | `= $100 within` | `= $400 within` | `PARAM_RANGE` |
 | `= $100 within` | `= 15m within` | `PARAM_TYPE` |
 | `= $100 within` | `= QuoteLifetime within` | `PARAM_LITERAL` |
-| `ApprovalThreshold: USD` | `ApprovalThreshold: Offer` | `PARAM_SCALAR` |
-| `expires 30m` | `expires QuoteLifetime` | `PARAM_POSITION` |
-| `fresh 5m` | `fresh Soon` | `REQUIREMENT_AGE` |
-| `need Backup(p.intent)` | `need Backup(p.item)` | `REQUIREMENT_KEY` |
-| `need Backup(p.intent) fresh 5m` | `satisfy CurrentQuote(p)` | `REQUIREMENT_CYCLE` |
-| `need Backup(p.intent) fresh 5m` | `need Current(p.intent) fresh QuoteLifetime` | `REQUIREMENT_DUPLICATE` |
-| `need Backup(p.intent) fresh 5m` | ` ` | `REQUIREMENT_EMPTY` |
-| `satisfy CurrentQuote(p)` | `satisfy CurrentQuote(e)` | `REQUIREMENT_BINDER` |
+| `param QuoteLifetime = 15m` | `param QuoteLifetime = none` | `PARAM_LITERAL` |
+| `Backup(p.intent)` | `Backup(p.item)` | `TYPE` |
+| `, 5m)` | `, Soon)` | `NAME_UNKNOWN` |
 
-## Move from 2.0
-
-Compare the two examples to see a migration as a reviewer would.
+## Compare it with the first example
 
 ```sh
 yodel diff examples/purchase examples/purchase-sources
 ```
 
-It lists the inline check as removed, the requirement and the backup source as new,
-and the change of version. Changing the version alone gives the program another digest,
-so collect approvals again.
+It lists the two parameters, the second source and the rule that accepts either one. The
+digest changes with any of them, so collect approvals again.

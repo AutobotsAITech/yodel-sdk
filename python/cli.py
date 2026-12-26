@@ -117,19 +117,29 @@ def compare(args: argparse.Namespace) -> Any:
 
 
 def arrange(args: argparse.Namespace) -> Any:
-    """Wrap long lines in a module, or say that there are some."""
-    from yodel import project
+    """Bring a module up to date and wrap its long lines, or say that it needs it."""
+    from yodel import migrate, project
 
     root = project.locate(args.package)
-    found = policy.sources(root)
-    new = layout.tidy(found["source"])
-    changed = new != found["source"]
-    if changed:
-        layout.check(found, new)
-        if args.check:
-            raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
-        (root / found["file"]).write_text(new)
-    return dict(file=str(root / found["file"]), changed=changed)
+    path = root / "module.yodel"
+    old = yodel.read(root, path.name).decode()
+    exported = migrate.exports(root)
+    ex = exported[0] if exported else yodel.read(root, "exports.json")
+    current, notes = migrate.rewrite(old, yodel.parse_exports(ex))
+    new = layout.tidy(current)
+    changed = new != old or exported is not None
+    if changed and args.check:
+        raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
+    if new != old:
+        # An older file doesn't parse as it is, so compare from where it was rewritten.
+        parts = dict(module=root.name, file=path.name)
+        includes = yodel.included(root, current)
+        layout.check(dict(parts, source=current, includes=includes), new)
+        path.write_text(new)
+    if exported:
+        for name, content in zip(("exports.json", "yodel.lock"), exported):
+            (root / name).write_bytes(content)
+    return dict(file=str(path), changed=changed, notes=notes)
 
 
 def examine(root: Path, title: str | None) -> Data:
@@ -427,7 +437,7 @@ def main() -> None:
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
     p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
-    p = sub.add_parser("fmt", help="wrap long lines without changing a rule")
+    p = sub.add_parser("fmt", help="update older syntax and wrap long lines")
     p.add_argument("package", nargs="?")
     p.add_argument("--check", action="store_true", help="fail instead of writing")
     p = sub.add_parser("verify", help="judge every path of a workflow graph")

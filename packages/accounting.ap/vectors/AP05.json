@@ -1,40 +1,27 @@
 {
   "decision": {
-    "approvals": [
-      "accounting.ap.CreateDraftBill.approval.1"
-    ],
-    "claims": [
-      "5e0f31a0f15ae3f4f1d39f0f41b3607d820f6b251fe828781112d204191cc1f3"
-    ],
-    "costs": {
-      "disclosures": "1",
-      "steps": "1",
-      "writes": "1"
-    },
+    "approvals": [],
+    "claims": [],
+    "costs": {},
     "proofs": [
       "3c0724b89b60243440ea631a405722df5a4b9e5b20129c533b75bdd15e4ccba7",
+      "7a2568cc8076c53c90b2bb992fda64e3731071558988e13d1617dfd98b147082",
       "7cca586efd1d7a874b1da4429ed46232a870050c903909d9a50f0e535914515f",
       "8f630fbf49a0ab8f429ceedf231166b7c557a1b32f6aece3a12bcdcb55185feb",
       "9d0f383824b7728da599175f7971e26900a6ab88177625231f6f6181112b4205",
-      "acff7636a23a079bf9115d86cf290cc2331965de8bcb235f726250c01ddb07de",
       "add2f92cfbbc221f98e2c6b5c636a5bfddac2dd2d07a97f3e66ddbcd87f1579b",
-      "b056f76aeab590017cdd4193a8c26365f4b800e724979c8992d76d39c95a8545",
-      "f1569db59d219569d6d6a6e3768434162686a2f3589ec7cdd9a688eea1506c87"
+      "b056f76aeab590017cdd4193a8c26365f4b800e724979c8992d76d39c95a8545"
     ],
     "reasons": [
       [
         "accounting.ap.CreateDraftBill.require.3",
         "REQUIREMENT_FAILED"
-      ],
-      [
-        "accounting.ap.CreateDraftBill.approval.1",
-        "APPROVAL_REQUIRED"
       ]
     ],
     "verdict": "DENY"
   },
   "message": "Offline review only. DENY",
-  "program": "01efd306b3695da75542451cef7a8a0e6e8c1d8768608a3909251c7317ab9491",
+  "program": "7bf84e620aeec86d416cdb7c4fb09da59eec0a85b12dc984f115e236fbbc0688",
   "snapshot": {
     "action": "accounting.ap.CreateDraftBill",
     "candidates": [
@@ -457,10 +444,7 @@
       "elapsedSeconds": "0",
       "inferenceCost": "0",
       "interruptions": "0",
-      "noProgressSteps": "0",
       "reads": "0",
-      "replans": "0",
-      "retries": "0",
       "steps": "0",
       "tokens": "0",
       "writes": "0"

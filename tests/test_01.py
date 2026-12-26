@@ -23,7 +23,7 @@ def build(ex):
 
 class Compiler(unittest.TestCase):
     def test_compiled_bundles_match_ir_schema_and_reject_extra_fields(self):
-        schema = y.decode(y.read(y.ROOT / "schemas", "ir-2.0.json"))
+        schema = y.decode(y.read(y.ROOT / "schemas", "ir-2.1.json"))
         jsonschema.Draft202012Validator.check_schema(schema)
         validator = jsonschema.Draft202012Validator(schema)
         for name in NAMES:
@@ -43,11 +43,11 @@ class Compiler(unittest.TestCase):
         self.assertEqual(inquiry["semantic"], v["program"])
         self.assertEqual(
             inquiry["semanticDigest"],
-            "1a963c89fbd8d0ef018a42a16570e148d2693c8275211f5937aec1e53f04f372",
+            "3e82fa248f17d56319a23e4bfa3c07ea8e8a40783a1be0ac86d0b180d075bad5",
         )
         self.assertEqual(
             inquiry["lockDigest"],
-            "78b7bde29677e85257d749a0de74af0205a58ad1d2e4af0765e47bc760834935",
+            "ef499e09fa4182c3edd75a6a2264182dec92c8e6094f27c26ccbba2c72034742",
         )
 
     def test_L01_python_builders_and_source_compile_to_same_semantics(self):
@@ -131,23 +131,22 @@ class Compiler(unittest.TestCase):
                 "p.requester == t.requester == t.requester",
                 "SYNTAX_COMPARE",
             ),
-            ("confirm oneVerifiedDelivery(history, t)", "", "MISSING_CONFIRM"),
             ("p.requester == t.requester", "now() == t.requester", "NAME_UNKNOWN"),
             ("p.requester == t.requester", "p.vendor == t.requester", "TYPE"),
-            ("retries: 2", "retries: -1", "LIMIT"),
-            ("retries: 2", "retries: 01", "NUMBER"),
+            ("steps: 30", "steps: -1", "LIMIT"),
+            ("steps: 30", "steps: 01", "NUMBER"),
             ("reads: 10", "reads: 10 reads: 11", "DUPLICATE"),
             ("reads: 10", "reads: $10", "TYPE"),
             ("reads: 10", "reads: 10kg", "NUMBER"),
             ("reads: 10", "reads: 9223372036854775808", "INTEGER"),
-            ("authority SendVendorInquiry", "authority Root", "NAME_UNKNOWN"),
-            ("onUnknown reconcile", "onUnknown stop", "MUTATION"),
+            ("allow ReadCatalog", "allow BookListing", "ACTION_EXCLUDED"),
+            ("steps: 30", "steps: 30 replans: 1", "UNIT replans"),
             ("30m", "30m /* open", "UNTERMINATED_COMMENT"),
             ("30m", "0s", "DURATION"),
             ("30m", "-1m", "DURATION"),
             ("p.requester == t.requester", "not " * 40 + "true", "NESTING"),
             ("p.requester == t.requester", "true == false == true", "SYNTAX_COMPARE"),
-            ("confirm VendorDelivery(p, e)", "confirm true", "PROOF_PATH"),
+            ("confirm VendorDelivery", "confirm true", "NAME_UNKNOWN"),
             (
                 "approval Principal {",
                 "approval Principal when p.channel == e.status {",
@@ -160,6 +159,21 @@ class Compiler(unittest.TestCase):
         ex["records"]["Inquiry"]["loop"] = "Inquiry"
         with self.assertRaisesRegex(ValueError, "TYPE_CYCLE"):
             build(ex)
+
+    def test_L06_exports_name_only_functions_the_core_has(self):
+        for field, value in [("behavior", "Whatever the host says."), ("args", [])]:
+            with self.subTest(field=field):
+                ex = y.inputs("inquiry")["exports"]
+                f = ex["functions"]["matchesSelectedOffer"]
+                f[field] = value
+                with self.assertRaisesRegex(ValueError, "PRIMITIVE_DIGEST"):
+                    build(ex)
+                f["implementationDigest"] = y.digest(
+                    ["matchesSelectedOffer", f["args"], f["behavior"]]
+                )
+                with self.assertRaisesRegex(ValueError, "PRIMITIVE_DIGEST"):
+                    build(ex)
+        self.assertNotIn("dependencies", y.compile("inquiry")["semantic"])
 
     def test_L04_L05_graph_bypasses_and_prompt_overruns_fail_compilation(self):
         for node, key, target, code in [
@@ -218,23 +232,3 @@ class Compiler(unittest.TestCase):
             bad["nodes"]["wait"]["edges"][tag] = target
             with self.assertRaisesRegex(ValueError, "WAIT_ORIGIN"):
                 path("ambiguous pending " + tag, bad)
-
-    def test_L06_dependency_modes_compile_and_untrackable_ones_fail(self):
-        for dep, mode in [
-            ("p.listing", "continuous"),
-            ("p.listing.*", "whole"),
-            ("p.terms", "current"),
-            ("opaque", None),
-        ]:
-            ex = y.inputs("inquiry")["exports"]
-            ex["functions"]["matchesSelectedOffer"]["dependencies"] = [dep]
-            if mode:
-                self.assertTrue(
-                    any(
-                        d["mode"] == mode and d["source"] == dep.rstrip(".*")
-                        for d in build(ex)["semantic"]["dependencies"]
-                    )
-                )
-            else:
-                with self.assertRaisesRegex(ValueError, "DEP_UNTRACKABLE"):
-                    build(ex)

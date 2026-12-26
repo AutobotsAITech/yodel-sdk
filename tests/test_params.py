@@ -8,8 +8,8 @@ from yodel import builder, review
 from yodel.sdk import pin
 from sources import EXAMPLE, SOURCE, Case, build, change, contract
 
-THRESHOLD = "param ApprovalThreshold: USD = $100 within [$0 .. $300]"
-LIFETIME = "param QuoteLifetime: Duration = 15m within [1m .. 30m]"
+THRESHOLD = "param ApprovalThreshold = $100 within [$0 .. $300]"
+LIFETIME = "param QuoteLifetime = 15m within [1m .. 30m]"
 
 
 def total(value):
@@ -56,16 +56,15 @@ class Values(Case):
 
     def test_a_bad_default_is_refused_even_if_it_is_never_used(self):
         for new, code in [
-            ("USD = $400 within [$0 .. $300]", "PARAM_RANGE"),
-            ("USD = 15m within [$0 .. $300]", "PARAM_TYPE"),
-            ("USD = $100 within [$300 .. $0]", "PARAM_RANGE"),
-            ("USD = $100 within [0 .. $300]", "PARAM_TYPE"),
-            ("USD = $50 + $50", "EXPECTED"),
-            ("USD = QuoteLifetime", "PARAM_LITERAL"),
-            ("USD = none", "PARAM_TYPE"),
-            ("Request = $100", "PARAM_SCALAR"),
+            ("$400 within [$0 .. $300]", "PARAM_RANGE"),
+            ("15m within [$0 .. $300]", "PARAM_TYPE"),
+            ("$100 within [$300 .. $0]", "PARAM_RANGE"),
+            ("$100 within [0 .. $300]", "PARAM_TYPE"),
+            ("$50 + $50", "EXPECTED"),
+            ("QuoteLifetime", "PARAM_LITERAL"),
+            ("none", "PARAM_LITERAL"),
         ]:
-            source = change(SOURCE, (THRESHOLD, f"param ApprovalThreshold: {new}"))
+            source = change(SOURCE, (THRESHOLD, f"param ApprovalThreshold = {new}"))
             with self.subTest(new):
                 if code == "EXPECTED":
                     with self.assertRaises(ValueError):
@@ -74,20 +73,52 @@ class Values(Case):
                     self.refused(code, source, ApprovalThreshold="100")
 
     def test_text_and_bool_have_no_order(self):
-        self.refused("PARAM_RANGE", param('param Shop: Text = "a" within ["a" .. "b"]'))
-        build(param("param Strict: Bool = true"), Strict=False)
+        self.refused("PARAM_RANGE", param('param Shop = "a" within ["a" .. "b"]'))
+        build(param("param Strict = true"), Strict=False)
 
     def test_names_are_declared_once(self):
-        self.refused("DUPLICATE", param("param QuoteLifetime: Duration = 5m"))
+        self.refused("DUPLICATE", param("param QuoteLifetime = 5m"))
         self.refused("DUPLICATE", param("const QuoteLifetime = 5m"))
 
-    def test_a_place_that_takes_only_a_literal_says_so(self):
+    def test_the_default_says_what_type_it_is(self):
+        for text, ty in [
+            ("true", "Bool"),
+            ('"a"', "Text"),
+            ("1", "Int64"),
+            ("1.5", "Decimal"),
+            ("$1", "USD"),
+            ("1h", "Duration"),
+        ]:
+            made = build(param(f"param Spare = {text}"))["semantic"]["parameters"]
+            self.assertEqual(made["purchase.Spare"]["type"], ty)
+
+    def test_one_goes_wherever_a_constant_can(self):
+        for old, new in [
+            ("expires 30m", "expires QuoteLifetime"),
+            ("suppress 24h", "suppress QuoteLifetime"),
+            ("budget { writes: 1", "budget { elapsed: QuoteLifetime writes: 1"),
+            ("budget { writes: 1", "budget { writes: Spare"),
+        ]:
+            source = change(param("param Spare = 1 within [1 .. 3]"), (old, new))
+            fixed = source.replace(
+                "param QuoteLifetime = 15m within [1m .. 30m]",
+                "const QuoteLifetime = 15m",
+            )
+            with self.subTest(new):
+                build(fixed)
+                build(source, QuoteLifetime="600000", Spare="2")
         source = change(SOURCE, ("expires 30m", "expires QuoteLifetime"))
-        self.refused("PARAM_POSITION", source)
+        ends = [
+            build(source, QuoteLifetime=v)["semantic"]["decls"]["purchase.PlaceOrder"][
+                "approval"
+            ][0]["expires"]
+            for v in ("600000", "1200000")
+        ]
+        self.assertNotEqual(*ends)
 
     def test_a_budget_and_a_declared_freshness_can_use_one(self):
         source = change(
-            param("param Most: USD = $300 within [$1 .. $300]"),
+            param("param Most = $300 within [$1 .. $300]"),
             ("spend: $300", "spend: Most"),
             ("Offer from Catalog", "Offer from Catalog fresh QuoteLifetime"),
         )
@@ -95,10 +126,10 @@ class Values(Case):
         tight = self.policy(source, Most="50")
         self.assertEqual(self.verdict(tight), "BUDGET_EXHAUSTED")
 
-    def test_language_2_0_has_no_parameters(self):
-        old = y.directory("purchase").parent.parent / "examples/purchase"
-        found = y.gather(old, "purchase", None, "module.yodel")
-        with self.assertRaisesRegex(ValueError, "PARAM_LANGUAGE"):
+    def test_a_policy_without_parameters_takes_none(self):
+        plain = y.ROOT / "examples/purchase"
+        found = y.gather(plain, "purchase", None, "module.yodel")
+        with self.assertRaisesRegex(ValueError, "PARAM_UNKNOWN"):
             y.call("compile", **found, parameters=dict(ApprovalThreshold="1"))
         plain = y.call("compile", **found)
         self.assertEqual(y.call("compile", **found, parameters={}), plain)
@@ -120,7 +151,7 @@ class Digests(Case):
         self.assertTrue(y.diff(plain, same)["reviewRequired"])
 
     def test_an_unused_parameter_counts_and_is_warned_about(self):
-        source = param("param Spare: Int64 = 1 within [1 .. 3]")
+        source = param("param Spare = 1 within [1 .. 3]")
         plain = build(source)
         self.assertNotEqual(
             plain["semanticDigest"], build(source, Spare="2")["semanticDigest"]
@@ -241,11 +272,11 @@ class Projects(Case):
 
 class Builders(unittest.TestCase):
     def test_a_parameter_renders_as_it_is_written(self):
-        made = builder.Param("ApprovalThreshold", "USD", "$100", ("$0", "$300"))
+        made = builder.Param("ApprovalThreshold", "$100", ("$0", "$300"))
         self.assertEqual(made.render(), THRESHOLD)
         self.assertEqual(
-            builder.Param("Strict", "Bool", "true").render(),
-            "param Strict: Bool = true",
+            builder.Param("Strict", "true").render(),
+            "param Strict = true",
         )
 
 

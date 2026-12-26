@@ -56,8 +56,7 @@ def declaration(bundle: Data, kind: str) -> Data:
 def limits(bundle: Data, ex: Data, action: str | None = None) -> dict[str, str]:
     """The lowest limit the policy sets on each meter, for one action or for all."""
     goal = declaration(bundle, "goal")
-    owners = [goal, *(bundle["semantic"]["decls"][p] for p in goal["apply"])]
-    owners += [a for a in goal["allow"] if action in (None, a["action"])]
+    owners = [goal, *(a for a in goal["allow"] if action in (None, a["action"]))]
     found: dict[str, str] = {}
     for owner in owners:
         for meter, (_, op, value, *_) in owner["budget"].items():
@@ -114,7 +113,6 @@ def check_usage(bundle: Data, snapshot: Data) -> None:
     if not isinstance(usage, dict):
         raise ValueError("USAGE")
     owners = [*declarations(bundle, "goal").values()]
-    owners += declarations(bundle, "policy").values()
     owners += [a for goal in owners for a in goal.get("allow", [])]
     if unknown := usage.keys() - {m for o in owners for m in o["budget"]}:
         raise ValueError(f"USAGE The policy sets no limit on {sorted(unknown)}")

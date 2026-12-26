@@ -19,11 +19,10 @@ OWNER = 'require sameOwner: r.owner == t.owner because "Somebody else bought it.
 AFFORDABLE = """require affordable: c.total <= Wallet(t.buyer).remaining
             because "There isn't enough left in the household budget."
 """
-APPROVAL = """    approval Buyer when p.total > $100 {
-        bind all
-        expires 30m uses 1
-    }
-"""
+APPROVAL = "    approval Buyer when p.total > $100 { expires 30m }\n"
+CURRENT = "    require p == Current(p.intent)\n"
+FRESH = "fresh(Current(p.intent), 15m)"
+QUOTED = f"    require {FRESH}\n"
 NOBODY = '    approval none because "It is a small shop."\n'
 
 
@@ -95,11 +94,24 @@ class Fields(unittest.TestCase):
         self.assertEqual(warned(REFUND), {})
 
     def test_policies_that_read_everything_are_asked_nothing(self):
-        for name in ("dinner", "shopping", "returns", "refund", "inquiry"):
+        for name in ("refund", "inquiry"):
             with self.subTest(name=name):
                 checks = y.compile(name)["checks"]
                 self.assertNotIn("WARNING", {c["result"] for c in checks})
         self.assertEqual(warned(PURCHASE), {})
+
+    def test_fields_that_no_rule_ever_read_are_asked_about(self):
+        # `track` used to hide these. Their owners haven't answered yet.
+        for name, action, fields in [
+            ("dinner", "ReserveTable", "restaurant, slot of TableOffer"),
+            ("shopping", "Checkout", "item, quote, seller, stock of DeliveredPrice"),
+            ("returns", "OpenReturn", "order of ReturnOption"),
+        ]:
+            with self.subTest(name=name):
+                checks = y.compile(name)["checks"]
+                asked = [c for c in checks if c["result"] == "WARNING"]
+                self.assertEqual([c["rule"] for c in asked], [f"{name}.{action}"])
+                self.assertIn(f"No rule reads {fields}.", asked[0]["detail"])
 
     def test_looking_up_a_row_by_a_field_does_not_check_the_field(self):
         # `p.intent` still finds the fact and the claim.
@@ -109,8 +121,10 @@ class Fields(unittest.TestCase):
     def test_a_receipt_checks_a_proposal_only_if_it_was_quoted(self):
         rule = "        require p.item == t.item\n"
         self.assertNotIn(("UNREAD", "PlaceOrder"), warned(PURCHASE, (rule, "")))
-        quoted = "    require fresh(Current(p.intent), 15m)\n"
-        found = warned(PURCHASE, (rule, ""), (quoted, ""))
+        self.assertNotIn(
+            ("UNREAD", "PlaceOrder"), warned(PURCHASE, (rule, ""), (CURRENT, QUOTED))
+        )
+        found = warned(PURCHASE, (rule, ""), (CURRENT, ""))
         self.asks(found, "PlaceOrder", "item", "Offer")
 
     def test_comparing_a_whole_proposal_leaves_out_its_key(self):
@@ -191,18 +205,16 @@ class Fields(unittest.TestCase):
 
     def test_a_quote_counts_wherever_it_always_holds(self):
         item = ("        require p.item == t.item\n", "")
-        old = "    require fresh(Current(p.intent), 15m)\n"
-        fresh = "fresh(Current(p.intent), 15m)"
         limit = "        require p.total <= $300\n"
-        moved = [item, (old, ""), (limit, limit + f"        require {fresh}\n")]
+        moved = [item, (CURRENT, ""), (limit, limit + f"        require {FRESH}\n")]
         self.assertNotIn(("UNREAD", "PlaceOrder"), warned(PURCHASE, *moved))
         for rule, asked in [
-            (f"{fresh} and p.quantity == 1", False),
-            (f"{fresh} or p.quantity == 1", True),
-            (f"{fresh} when p.total > $50", True),
+            (f"{FRESH} and p.quantity == 1", False),
+            (f"{FRESH} or p.quantity == 1", True),
+            (f"{FRESH} when p.total > $50", True),
         ]:
             with self.subTest(rule=rule):
-                found = warned(PURCHASE, item, (old, f"    require {rule}\n"))
+                found = warned(PURCHASE, item, (CURRENT, f"    require {rule}\n"))
                 self.assertEqual(("UNREAD", "PlaceOrder") in found, asked)
 
     def test_the_condition_of_an_approval_reads_a_field(self):
@@ -212,25 +224,16 @@ class Fields(unittest.TestCase):
         self.asks(warned(PURCHASE, change=add), "PlaceOrder", "fee", "Offer")
         own = ("when p.total > $100", "when p.total > $100 or p.fee > $5")
         self.assertEqual(warned(PURCHASE, own, change=add), {})
-        policy = (
-            "policy Limits {\n",
-            "policy Limits {\n    approval Buyer before PlaceOrder when candidate.fee > $5\n",
-        )
-        self.assertEqual(warned(PURCHASE, policy, change=add), {})
 
-    def test_an_action_can_read_its_receipt_itself(self):
-        proof = "    confirm e.accepted and e.charged == p.total\n"
-        less = "    confirm e.charged == p.total\n"
+    def test_a_forgotten_receipt_rule_leaves_a_field_that_nothing_reads(self):
+        proof = "    require e.accepted and e.charged == p.total\n"
+        less = "    require e.charged == p.total\n"
         self.asks(warned(PURCHASE, (proof, less)), "PlaceOrder", "accepted", "Order")
-        both = ("confirm Placed(p, e)", "confirm Placed(p, e) and e.accepted")
-        self.assertEqual(warned(PURCHASE, (proof, less), both), {})
 
     def test_a_whole_row_reads_every_field(self):
         row = "Wallet(t.buyer)"
-        for rule, asked in [(f"{row} == {row}", False), (f"known({row})", True)]:
-            with self.subTest(rule=rule):
-                found = warned(SHOPPING, (AFFORDABLE, f"require {rule}\n"))
-                self.assertEqual(("UNREAD", "Wallet") in found, asked)
+        found = warned(SHOPPING, (AFFORDABLE, f"require {row} == {row}\n"))
+        self.assertNotIn(("UNREAD", "Wallet"), found)
 
     def test_a_reason_answers_and_stays_outside_the_program(self):
         def add(exports):
@@ -271,7 +274,7 @@ class Approvals(unittest.TestCase):
         # It is for a reviewer, so other rules need no words for a customer.
         self.assertNotIn("messages", built)
         self.assertEqual(built["semanticDigest"], plain["semanticDigest"])
-        schema = json.loads((y.ROOT / "schemas/ir-2.0.json").read_text())
+        schema = json.loads((y.ROOT / "schemas/ir-2.1.json").read_text())
         jsonschema.Draft202012Validator(schema).validate(built)
 
     def test_it_cannot_ask_somebody_and_nobody(self):
@@ -281,11 +284,6 @@ class Approvals(unittest.TestCase):
         for bad in ("approval none\n", 'approval none because " "\n', NOBODY * 2):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 compiled(PURCHASE, (APPROVAL, bad))
-
-    def test_a_policy_can_ask_instead(self):
-        # Inquiry's policy names who agrees, and its action what they agree to.
-        checks = y.compile("inquiry")["checks"]
-        self.assertNotIn("UNASKED", {c["code"] for c in checks})
 
     def test_a_review_shows_the_reason(self):
         def rows(old, new):
@@ -311,11 +309,9 @@ class Builders(unittest.TestCase):
         action = Action(
             name="PlaceOrder",
             input="p: Offer",
-            observes="e: Order",
-            authority="Buy",
             require=("fresh(Current(p.intent), 15m)",),
             acquire="Once(p.intent)",
-            confirm=("Placed(p, e)",),
+            confirm="Placed",
             unasked="It is a small shop.",
         )
         self.assertIn(NOBODY.strip(), action.render())

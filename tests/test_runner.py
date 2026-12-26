@@ -170,7 +170,7 @@ class Outcomes(Desk):
         self.shop.now += timedelta(days=5)
         other = self.go(self.start("b"))
         self.assertEqual(other.status, "STOPPED")
-        self.assertEqual(other.reasons[0]["rule"], "refunds.HouseRules.invariant.1")
+        self.assertEqual(other.reasons[0]["rule"], "refunds.RefundLine.require.1")
 
     def test_a_reply_of_any_other_kind_is_lost(self):
         for reply in (None, True, "accepted", dict(ok=True)):
@@ -514,7 +514,7 @@ class Crashes(Desk):
             rule = "    approval Manager when p.amount > AskAbove "
             text = module.read_text()
             self.assertIn(rule, text)
-            both = rule + "{ bind all expires 30m uses 1 }\n"
+            both = rule + "{ expires 30m }\n"
             both += rule.replace("Manager", "Finance")
             module.write_text(text.replace(rule, both))
             exports = root / "exports.json"

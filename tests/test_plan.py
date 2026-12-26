@@ -75,7 +75,7 @@ class Language(unittest.TestCase):
 
     def test_an_undo_that_does_not_always_ask_is_refused(self):
         """It would go ahead at any cost, whatever the plan's limit."""
-        asks = "approval Traveler { bind all expires 1h uses 1 }"
+        asks = "approval Traveler { expires 1h }"
         for new in ("", asks.replace("{", "when c.fee > $5 {", 1)):
             with self.subTest(new=new):
                 self.refused("PLAN_UNASKED", asks, new)
@@ -125,7 +125,7 @@ class Language(unittest.TestCase):
         self.assertEqual(same["semanticDigest"], compiled()["semanticDigest"])
 
     def test_the_schema_describes_a_plan(self):
-        schema = y.decode((y.ROOT / "schemas/ir-2.0.json").read_bytes())
+        schema = y.decode((y.ROOT / "schemas/ir-2.1.json").read_bytes())
         kinds = [
             d["properties"]["kind"]["const"] for d in schema["$defs"]["Decl"]["oneOf"]
         ]
@@ -271,8 +271,8 @@ class Deciding(Base):
         snaps["stay"]["candidates"][0]["city"] = "Porto"
         found = self.plan.review(snaps)
         self.assertEqual(found["decision"]["verdict"], "DENY")
-        (reason,) = [r for r in self.policy.reasons(found["decision"]) if r["because"]]
-        self.assertEqual(reason["because"], "It's in another city.")
+        said = [r["because"] for r in self.policy.reasons(found["decision"])]
+        self.assertIn("It's in another city.", said)
 
     def test_two_steps_cannot_do_the_same_thing(self):
         snaps = self.snapshots()
@@ -349,10 +349,10 @@ class Deciding(Base):
                 self.assertEqual(verdict, "ALLOW" if covered else "NEEDS_APPROVAL")
 
     def test_a_yes_covers_no_undo_with_something_new_to_say(self):
-        asks = "approval Traveler { bind all"
+        asks = "approval Traveler { expires 1h"
         self.assertIn(asks, SOURCE)
         about = 'mention costly: "You lose some of it." when c.fee > $50'
-        source = SOURCE.replace(asks, f"approval Traveler {{ {about} bind all")
+        source = SOURCE.replace(asks, f"approval Traveler {{ {about} expires 1h")
         self.policy = y.Policy(compiled(source), y.closure(TRIP)[0])
         self.addCleanup(self.policy.close)
         self.plan = Plan(self.policy, "WholeTrip")
