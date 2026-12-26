@@ -383,14 +383,14 @@ record Offer {
 
     def test_sealed_answers_are_explanations_only(self):
         given = y.inputs("accounting.ap")
-        for patch, error in [
+        for edit, error in [
             (dict(uses=["model"]), "REVIEW_SOURCE"),
             (dict(unasked={"accounting.ap.CreateDraftBill": "test"}), "REVIEW_ACTION"),
             (dict(unchecked={"Receipt": {"record": " "}}), "REVIEW_FIELD"),
             (dict(unchecked={"Receipt": {"unknown": "test"}}), "REVIEW_FIELD"),
         ]:
-            with self.subTest(patch=patch), self.assertRaisesRegex(ValueError, error):
-                y.call("compile", **(given | dict(review=given["review"] | patch)))
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, error):
+                y.call("compile", **(given | dict(review=given["review"] | edit)))
         edited = y.call("compile", **(given | dict(source=given["source"] + "\n")))
         with self.assertRaisesRegex(ValueError, "UNREAD"):
             y.require_clean(edited)
