@@ -573,6 +573,13 @@ impl Env<'_> {
     }
     fn resolve_action(&self, n: &str) -> Result<(String, String), String> {
         let name = self.local(n);
+        // An exclusion wins over a declaration, whether it is here or in the exports.
+        let own = n.strip_prefix(&format!("{}.", self.module));
+        let item = own.unwrap_or_else(|| self.short(n));
+        ensure(
+            !arr(&self.ex["excluded"]).iter().any(|x| x == item),
+            &format!("ACTION_EXCLUDED {item}"),
+        )?;
         let d = &self.decls[&name];
         if d["kind"] == "action" {
             return Ok((name, self.typ(s(&d["input"][1]))?));
@@ -581,12 +588,7 @@ impl Env<'_> {
         if a.is_object() {
             return Ok((self.foreign(n), self.typ(s(&a["input"]))?));
         }
-        let excluded = arr(&self.ex["excluded"]).iter().any(|x| x == self.short(n));
-        Err(if excluded {
-            format!("ACTION_EXCLUDED {}", self.short(n))
-        } else {
-            "NAME_UNKNOWN action".into()
-        })
+        Err("NAME_UNKNOWN action".into())
     }
     fn symbol(&self, n: &str, group: &str) -> Result<String, String> {
         let item = self.short(n);
@@ -852,7 +854,7 @@ impl Env<'_> {
             for (k, e) in b {
                 let ty = types::meter(k).ok_or_else(|| format!("UNIT {k} is not a budget"))?;
                 let rule = format!("{id}.budget.{k}");
-                let found = if e[0] == "Duration" {
+                let found = if k == "elapsedSeconds" && e[0] == "Duration" {
                     self.isolated(e, ctx, &rule, "Duration")
                         .and_then(|_| syntax::whole(&self.literal(e)))
                         .map(|seconds| *e = seconds)

@@ -105,8 +105,6 @@ class Suite:
         """The type of what a patch sets, read from the schema and not from the data."""
         text = spelled(path)
         root, *rest = path
-        actions = declarations(self.policy.bundle, "action")
-        action = actions.get(base.get("action", ""), next(iter(actions.values())))
         goal = declaration(self.policy.bundle, "goal")
         if root in PLAIN:
             ty = PLAIN[str(root)]
@@ -115,7 +113,11 @@ class Suite:
         elif root == "request":
             ty = goal["input"][1]
         elif root == "candidates":
-            ty = f"List<{action['input'][1]}>"
+            actions = declarations(self.policy.bundle, "action")
+            name = base.get("action", next(iter(actions)))
+            if name not in actions:
+                raise Mistake(f"NAME_UNKNOWN action {name}")
+            ty = f"List<{actions[name]['input'][1]}>"
         elif root == "usage" and len(rest) == 1:
             ty, rest = METERS.get(str(rest[0]), "Int64"), []
         elif root == "facts" and rest:
@@ -180,8 +182,14 @@ class Suite:
                 target = self.full("fact", name)
             expected.append((a, target))
         base = fixture(root, test["fixture"])
-        for patch in test["patches"]:
-            self.check(base, patch)
+        # The action decides what a candidate looks like, so a new one counts first,
+        # wherever it stands in the block.
+        patches = sorted(test["patches"], key=lambda p: p["path"] != ["action"])
+        chosen = dict(base)
+        for patch in patches:
+            self.check(chosen, patch)
+            if patch["path"] == ["action"]:
+                chosen["action"] = patch["value"]
         change = [(p["path"], p["value"]) for p in test["patches"]]
         result = settle(self.policy, prepare(self.policy, base, change), roles)
         got = result["decision"]["verdict"]

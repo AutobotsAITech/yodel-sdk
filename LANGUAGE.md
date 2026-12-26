@@ -630,7 +630,7 @@ that is gone.
 | Before | Now |
 | --- | --- |
 | `policy Limits { invariant X budget { ... } }` and `apply Limits` | `require X` and `budget { ... }` in the goal |
-| `prohibit Name` | List it under `excluded` in `exports.json` |
+| `prohibit Name` | Leave it out, because a goal refuses what it doesn't allow. List it under `excluded` in `exports.json` to keep it that way |
 | `track`, `authority` | Nothing read them. Set `unentitled` in the snapshot for somebody who may not act |
 | `effect`, `execution`, `requires`, `connector`, `binding` | The manifest says it |
 | `action A for p: Offer observes e: Order { ... confirm Placed(p, e) }` | `action A for p: Offer { ... confirm Placed }` |

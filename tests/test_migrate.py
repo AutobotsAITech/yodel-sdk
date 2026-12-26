@@ -114,8 +114,9 @@ class Rewrites(unittest.TestCase):
     def test_an_old_policy_keeps_its_rules_and_comments(self):
         new, notes = rewritten()
         self.assertEqual(new, NEW)
-        self.assertEqual(len(notes), 1)
-        self.assertIn("lookups", notes[0])
+        self.assertEqual(len(notes), 2)
+        self.assertIn("prohibit Refund", notes[0])
+        self.assertIn("lookups", notes[1])
         self.compiled(new)
 
     def test_a_current_policy_stays_as_it_is(self):
@@ -154,6 +155,77 @@ fact Current"""
             made + "\nfact Backup for intent: Purchase returns Offer from Catalog\n"
         )
         self.compiled(with_backup)
+
+    def test_a_choice_beside_another_requirement_keeps_both(self):
+        def need(fact):
+            return f"need {fact}(p.intent) fresh 1m"
+
+        def fresh(fact):
+            return f"fresh({fact}(p.intent), 1m)"
+
+        a, b, c, d = "ABCD"
+        choice = f"either {{ {need(a)} {need(b)} }} or {{ {need(c)} }}"
+        either = f"(({fresh(a)} and {fresh(b)}) or {fresh(c)})"
+        swapped = f"either {{ {need(c)} }} or {{ {need(a)} {need(b)} }}"
+        for body, expected in [
+            (f"{choice} {need(d)}", f"{either} and {fresh(d)}"),
+            (f"{need(d)} {choice}", f"{fresh(d)} and {either}"),
+            (
+                f"{swapped} {need(d)}",
+                f"({fresh(c)} or ({fresh(a)} and {fresh(b)})) and {fresh(d)}",
+            ),
+            (f"either {{ {choice} {need(d)} }} or {{ {need(c)} }}",
+             f"({either} and {fresh(d)}) or {fresh(c)}"),
+        ]:  # fmt: skip
+            with self.subTest(body):
+                made, _ = rewritten(
+                    (FRESH, "satisfy Quote(p)"),
+                    (
+                        "fact Current",
+                        f"requirement Quote for p: Offer {{ {body} }}\n\nfact Current",
+                    ),
+                )
+                self.assertIn(f"{{\n    {expected}\n}}", made)
+                facts = "".join(
+                    f"\nfact {f} for intent: Purchase returns Offer from Catalog\n"
+                    for f in "ABCD"
+                )
+                self.compiled(made + facts)
+
+    def test_a_prohibition_never_disappears_from_an_allowed_action(self):
+        budget = "budget { writes: 1 spend"
+        for old, new, owner in [
+            ("prohibit Refund", "prohibit PlaceOrder", "goal BuyItem"),
+            ("prohibit Refund", "prohibit purchase.core.PlaceOrder", "goal BuyItem"),
+            (budget, "prohibit PlaceOrder\n    " + budget, "policy Limits"),
+        ]:
+            with self.subTest(new=new):
+                said = f"^MIGRATE .*allows PlaceOrder, which {owner} prohibits"
+                with self.assertRaisesRegex(migrate.Manual, said):
+                    rewritten((old, new))
+        # What the package excludes stays off limits, so there is nothing to say.
+        ex = dict(sources(PURCHASE)["exports"], excluded=["Refund", "PlaceOrder"])
+        self.assertEqual(len(rewritten(exports=ex)[1]), 1)
+        made, _ = rewritten(("prohibit Refund", "prohibit PlaceOrder"), exports=ex)
+        with self.assertRaisesRegex(ValueError, "ACTION_EXCLUDED PlaceOrder"):
+            spec = dict(sources(PURCHASE), source=made, exports=ex)
+            spec["lock"][ex["module"]]["semanticDigest"] = y.digest(ex)
+            y.call("compile", **spec)
+
+    def test_only_an_approval_that_always_applies_replaces_another(self):
+        budget = "budget { writes: 1 spend"
+        always = (budget, "approval Buyer before PlaceOrder\n    " + budget)
+        for condition in ("when p.total > $100", "when p.total > $0"):
+            with self.assertRaisesRegex(migrate.Manual, "asks Buyer before PlaceOrder"):
+                rewritten(always, ("when p.total > $100", condition))
+        with self.assertRaisesRegex(migrate.Manual, "asks Buyer before PlaceOrder"):
+            rewritten(always, ("approval Buyer when", "approval large: Buyer when"))
+        made, _ = rewritten(
+            always, ("approval Buyer when p.total > $100", "approval Buyer")
+        )
+        self.assertIn("approval Buyer {", made)
+        self.assertNotIn("before PlaceOrder", made)
+        self.compiled(made)
 
     def test_what_only_the_author_can_decide_is_refused(self):
         limits = "budget { writes: 1 spend: $300 elapsedSeconds: 7200 lookups: 3 }"

@@ -201,11 +201,14 @@ def policies(r: Rewrite, found: list[Block]) -> None:
     goals = [b for b in found if b.kind == "goal"]
     if known and not goals:
         raise Manual("MIGRATE A policy needs a goal to go into")
+    # An approval with a condition can't stand in for one that always applies.
     asking = {
-        (a.name, r.at(r.reference(i + 1 + 2 * (r.at(i + 2) == ":"))))
+        (a.name, r.at(role))
         for a in found
         if a.kind == "action"
         for i in r.named(a, "approval")
+        for role in [r.reference(i + 1 + 2 * (r.at(i + 2) == ":"))]
+        if r.at(role + 1) != "when"
     }
     for b in known.values():
         for i in r.named(b, "approval"):
@@ -267,9 +270,48 @@ def policies(r: Rewrite, found: list[Block]) -> None:
         r.drop(b.first, r.close(start))
 
 
+def prohibitions(r: Rewrite, found: list[Block], excluded: set[str]) -> None:
+    """Leave out each `prohibit` that holds without it, and refuse the others.
+
+    A goal refuses whatever it doesn't allow. One that allowed a prohibited action
+    never let it through, and would now.
+    """
+
+    def names(b: Block, word: str) -> dict[str, int]:
+        return {r.at(end): i for i in r.named(b, word) for end in [r.reference(i + 1)]}
+
+    known = {b.name: b for b in found if b.kind == "policy"}
+    for goal in (b for b in found if b.kind == "goal"):
+        owners = [goal]
+        for i in r.places(goal, "apply"):
+            while r.at(i + 1) not in CLAUSES | {"}"}:
+                i = r.reference(i + 1)
+                owners += [known[r.at(i)]] if r.at(i) in known else []
+        allowed = names(goal, "allow")
+        for owner in owners:
+            for name in names(owner, "prohibit"):
+                if name in allowed and name not in excluded:
+                    raise Manual(
+                        f"MIGRATE Goal {goal.name} allows {name}, which {owner.kind} "
+                        f"{owner.name} prohibits. Take `allow {name}` out"
+                    )
+    for b in found:
+        if b.kind not in ("goal", "policy"):
+            continue
+        for i in r.named(b, "prohibit"):
+            end = r.reference(i + 1)
+            r.drop(i, end)
+            if (name := r.at(end)) not in excluded:
+                r.notes.append(
+                    f"Left out `prohibit {name}`, because a goal refuses what it "
+                    "doesn't allow. To keep anyone from allowing it later, list it "
+                    "under `excluded` in exports.json."
+                )
+
+
 def group(r: Rewrite, i: int, binder: str) -> str:
     """What a requirement asks for between one pair of braces, as a condition."""
-    end, parts = r.close(i), []
+    end, parts, choices = r.close(i), [], set()
     i += 1
     while i < end:
         word = r.at(i)
@@ -291,13 +333,13 @@ def group(r: Rewrite, i: int, binder: str) -> str:
                 branch = group(r, i + 1, binder)
                 branches.append(f"({branch})" if " and " in branch else branch)
                 i = r.close(i + 1) + 1
+            if len(branches) > 1:
+                choices.add(len(parts))
             parts.append(" or ".join(branches))
         else:
             raise Manual(f"MIGRATE A requirement can't hold {word}")
     if len(parts) > 1:
-        parts = [
-            f"({p})" if " or " in p and not p.startswith("(") else p for p in parts
-        ]
+        parts = [f"({p})" if n in choices else p for n, p in enumerate(parts)]
     return " and ".join(parts)
 
 
@@ -411,15 +453,15 @@ def rewrite(source: str, exports: Data | None = None) -> tuple[str, list[str]]:
                     else "Read the field itself, or leave the rule out"
                 )
             )
+    prohibitions(r, found, set(ex.get("excluded", [])))
     for b in found:
         if b.kind in ("goal", "policy", "plan"):
             budgets(r, b)
         if b.kind in ("goal", "policy"):
             for i in r.places(b, "invariant"):
                 r.change(i, i, "require")
-            for word in ("prohibit", "track"):
-                for i in r.named(b, word):
-                    r.drop(i, r.reference(i + 1))
+            for i in r.named(b, "track"):
+                r.drop(i, r.reference(i + 1))
         if b.kind == "goal":
             proofs = r.places(b, "confirm")
             plain = [

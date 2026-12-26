@@ -129,7 +129,7 @@
   ],
   "python/yodel/migrate.py": [
     null,
-    "d99cbf90c769a216302d881f3e02ea2c0457dff4846a97c0a21d689a8c98b117"
+    "4186fee06625989f9ab60707d74d42dcdefd255dfc31205654200751cdf60dcf"
   ],
   "python/yodel/models.py": [
     null,
@@ -177,7 +177,7 @@
   ],
   "python/yodel/scenarios.py": [
     null,
-    "1877f84b1490990184f5aba24e2150df89a34521bda3d91b183afecda079c931"
+    "8ae034bc0fcb1648ed45926933b06db91d889d4c3b66979c9d2ae027773b597b"
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
@@ -221,7 +221,7 @@
   ],
   "src/compiler.rs": [
     "e2bdf25a403bbf5d32edcbd2c976ea690ae68772b75a26b24a518f444381ea76",
-    "febdf2b48829c800269c4275e940b8ffa197e606e7d9a86202328bc814367bc7"
+    "8c406858deb68c67ce58e0c6da8408ccaf7222ab447344ce234357337201662f"
   ],
   "src/decision.rs": [
     null,

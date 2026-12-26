@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from unittest import mock
 
 import yodel as y
 from yodel import cases, scenarios
@@ -141,6 +142,50 @@ class Suites(Case):
         ]:
             with self.subTest(text):
                 self.assertIn(code, self.failed(text))
+
+    def test_a_candidate_has_the_type_of_the_action_the_scenario_chooses(self):
+        with y.load(PURCHASE) as policy:
+            suite = scenarios.Suite(policy)
+            decls = policy.bundle["semantic"]["decls"]
+            place, quote = "purchase.PlaceOrder", "purchase.Quote"
+            decls[quote] = dict(decls[place], input=["q", "Estimate"])
+            suite.exports = dict(
+                suite.exports,
+                records=suite.exports["records"] | dict(Estimate=dict(total="Decimal")),
+            )
+
+            def patch(path, ty, value):
+                return dict(path=path, type=ty, value=value)
+
+            total = ["candidates", 0, "total"]
+            usd, plain = patch(total, "USD", "100"), patch(total, "Decimal", "100")
+            # Only the types matter here, so stop before the decision.
+            self.enterContext(
+                mock.patch.object(scenarios, "prepare", side_effect=EOFError)
+            )
+            for start, chosen, right, wrong in [
+                (quote, place, usd, plain),
+                (place, quote, plain, usd),
+            ]:
+                self.enterContext(
+                    mock.patch.object(
+                        scenarios, "fixture", return_value=dict(action=start)
+                    )
+                )
+                switch = patch(["action"], "Text", chosen)
+                test = scenarios.parse(self.suite(one()))[0]
+                for patches in ([switch, right], [right, switch]):
+                    with self.subTest(patches), self.assertRaises(EOFError):
+                        suite.run(PURCHASE, dict(test, patches=patches))
+                for patches in ([switch, wrong], [wrong, switch], [right]):
+                    with (
+                        self.subTest(patches),
+                        self.assertRaisesRegex(scenarios.Mistake, "SCENARIO_TYPE"),
+                    ):
+                        suite.run(PURCHASE, dict(test, patches=patches))
+            unknown = [patch(["action"], "Text", "Nothing"), usd]
+            with self.assertRaisesRegex(scenarios.Mistake, "NAME_UNKNOWN action"):
+                suite.run(PURCHASE, dict(test, patches=unknown))
 
     def test_a_suite_that_cannot_be_read(self):
         for text, code in [

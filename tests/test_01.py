@@ -9,6 +9,8 @@ from pathlib import Path
 
 import jsonschema
 import yodel as y
+from yodel.policy import sources
+from yodel.snapshot import declaration
 from yodel.faults import vectors
 
 NAMES = ("dinner", "shopping", "returns", "inquiry")
@@ -159,6 +161,42 @@ class Compiler(unittest.TestCase):
         ex["records"]["Inquiry"]["loop"] = "Inquiry"
         with self.assertRaisesRegex(ValueError, "TYPE_CYCLE"):
             build(ex)
+
+    def test_an_excluded_action_is_off_limits_wherever_it_is_declared(self):
+        # One action is in the file, and the other is a read that the package exports.
+        purchase = sources(y.ROOT / "examples/purchase")
+        inquiry = dict(y.inputs("inquiry"), source=vectors()["source"])
+        for spec, action, prefix in [
+            (purchase, "PlaceOrder", "purchase."),
+            (inquiry, "ReadCatalog", "market.pilot."),
+        ]:
+            y.call("compile", **spec)
+            ex = spec["exports"]
+            ex["excluded"] = [*ex["excluded"], action]
+            spec["lock"][ex["module"]]["semanticDigest"] = y.digest(ex)
+            for name in (action, prefix + action):
+                source = spec["source"].replace(f"allow {action}", f"allow {name}")
+                with self.subTest(name):
+                    with self.assertRaisesRegex(
+                        ValueError, f"ACTION_EXCLUDED {action}"
+                    ):
+                        y.call("compile", **dict(spec, source=source))
+
+    def test_only_elapsed_time_is_limited_by_a_duration(self):
+        spec = sources(y.ROOT / "examples/purchase")
+        [budget] = re.findall(r"budget \{[^}]*\}", spec["source"])
+
+        def limited(text):
+            source = spec["source"].replace(budget, f"budget {{ {text} }}")
+            return y.call("compile", **dict(spec, source=source))
+
+        goal = declaration(limited("writes: 1 elapsed: 1m"), "goal")
+        self.assertEqual(goal["budget"]["elapsedSeconds"], ["Int64", "lit", "60"])
+        for text, ty in [("writes: 1m", "Int64"), ("spend: 1m", "USD")]:
+            with self.subTest(text):
+                said = f"TYPE expected {ty} got Duration"
+                with self.assertRaisesRegex(ValueError, said):
+                    limited(text)
 
     def test_L06_exports_name_only_functions_the_core_has(self):
         for field, value in [("behavior", "Whatever the host says."), ("args", [])]:
