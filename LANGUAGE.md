@@ -611,6 +611,63 @@ no message.
 The list says what passes this check. It makes no prediction about later
 steps. Check the selected proposal again with current facts before dispatch.
 
+### Discover prerequisites and rank permitted actions
+
+`policy.rank_actions` searches for a short sequence of allowed actions
+ending in one of the requested operations. For example, a support agent
+may need to enable roaming and add data before transferring a call. The
+host describes what the tools do. The policy determines which steps are
+required and in what order they can run.
+
+```python
+def proposals(state):
+    # The application builds one ordinary authorization snapshot per tool.
+    return {name: make_snapshot(name, state) for name in ("enable", "refuel", "transfer")}
+
+def project(state, name):
+    if name == "enable":
+        return {**state, "roaming": True}
+    if name == "refuel":
+        return {**state, "over_limit": False}
+    return None
+
+result = policy.rank_actions(
+    {"roaming": False, "over_limit": True},
+    goals=["transfer"],
+    proposals=proposals,
+    project=project,
+    max_steps=3,
+)
+```
+
+With both repairs permitted and both conditions required for transfer,
+`recommended` is `"enable"` and `prerequisites` is `["enable", "refuel"]`.
+The first entry of `ranked` is
+`{"action": "enable", "steps": 3, "path": ["enable", "refuel", "transfer"]}`.
+The reverse order is equally short. Ties between first actions use their
+labels. The prerequisites describe one route. Other routes may require
+different actions.
+
+* Pass a JSON object containing everything that affects later choices,
+  including remaining budgets and consumed permissions. Equivalent states
+  are explored once. Keep both callbacks deterministic and free of external
+  effects. Labels must identify the exact proposals and be safe to show.
+* The evaluator checks each single-candidate snapshot. Only `ALLOW` enters
+  a path. Return `None` from `project` when an action's result is unknown,
+  for example a stock lookup. Never assume a person will approve.
+* `max_steps` includes the final action and defaults to 4. `max_states`
+  includes the starting state and defaults to 128. `truncated` reports
+  states skipped at the state cap. `states`, `checks` and `unknown` count
+  visited states, authorizations and unknown projections.
+* Actions without a known route within the bounds come last with
+  `steps=None` and an empty path. If no route was found, `recommended`
+  is `None`. A forecast cannot prove a task impossible or a provider
+  outcome successful. Reauthorize before dispatch and rerank after
+  observing each real result.
+
+See the [working example](benchmarks/steergen/rank_recovery.py) for a
+complete host adapter and its [evaluation](benchmarks/steergen/experiment3/ranked/README.md).
+
 ## Say it once
 
 A shorter form means exactly what it stands for. It gives the same program and digest as

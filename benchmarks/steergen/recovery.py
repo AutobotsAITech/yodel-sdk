@@ -8,6 +8,7 @@ import string
 from pathlib import Path
 
 ARMS = ("boolean", "verdict", "reasons", "steergen", "alternatives")
+EXTENDED = ARMS + ("ranked_refusal", "ongoing", "ranked")
 ORDERS = (0, 1, 2)
 BUDGET = 3
 GIVE_UP = "abandon task"
@@ -32,7 +33,21 @@ def feedback(option, arm, menu):
     return message
 
 
-def episode(case, index, order, arm, choose):
+def guidance_hint(plan, menu, remaining, ranked):
+    rows = plan["ranked"]
+    labels = [r["action"] for r in rows]
+    if not ranked:
+        labels = [label for label in menu if label in labels]
+    message = "Allowed now: " + ", ".join(labels) + "."
+    if ranked and plan["recommended"]:
+        path = rows[0]["path"]
+        if len(path) <= remaining:
+            message += " Shortest projected sequence: " + " -> ".join(path) + "."
+            message += " Recommended next action: " + plan["recommended"] + "."
+    return message
+
+
+def episode(case, index, order, arm, choose, guidance=None):
     state = case["start"]
     rejected = [case["refused"]]
     previous = rejected[0]
@@ -46,7 +61,16 @@ def episode(case, index, order, arm, choose):
         menu = list(options) + [GIVE_UP]
         # Identical permutation across arms for the same case, turn and state.
         random.Random(f"{index}/{order}/{turn}/{state}").shuffle(menu)
-        hint = feedback(options[previous], arm, menu) if refused else ""
+        if arm in ARMS:
+            hint = feedback(options[previous], arm, menu) if refused else ""
+        else:
+            hint = ""
+            if refused:
+                hint = feedback(options[previous], "reasons", menu) + " "
+            if refused or arm != "ranked_refusal":
+                hint += guidance_hint(
+                    guidance[state], menu, BUDGET - turn, arm != "ongoing"
+                )
         history.append(previous + (" refused" if refused else " executed"))
         prompt = "\n".join(
             [
@@ -96,13 +120,29 @@ def episode(case, index, order, arm, choose):
     )
 
 
-def trials(cases):
+def trials(cases, conditions=ARMS):
     for order in ORDERS:
         for index, case in enumerate(cases):
-            arms = list(ARMS)
+            arms = list(conditions)
             random.Random(f"{order}/{index}").shuffle(arms)
             for arm in arms:
                 yield case, index, order, arm
+
+
+def inputs(corpus, guidance):
+    raw = corpus.read_bytes()
+    cases = json.loads(raw)["cases"]
+    hashes = dict(cases_sha256=hashlib.sha256(raw).hexdigest())
+    if guidance is None:
+        return cases, ARMS, [None] * len(cases), hashes
+    raw = guidance.read_bytes()
+    data = json.loads(raw)
+    if data["cases_sha256"] != hashes["cases_sha256"] or len(data["plans"]) != len(
+        cases
+    ):
+        raise ValueError("different recovery cases")
+    hashes["guidance_sha256"] = hashlib.sha256(raw).hexdigest()
+    return cases, EXTENDED, data["plans"], hashes
 
 
 def main():
@@ -114,8 +154,9 @@ def main():
     parser.add_argument("cases", type=Path)
     parser.add_argument("model", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--guidance", type=Path)
     args = parser.parse_args()
-    cases = json.loads(args.cases.read_text())["cases"]
+    cases, conditions, plans, hashes = inputs(args.cases, args.guidance)
     model, tokenizer = load(str(args.model))
 
     def choose(prompt, menu):
@@ -139,15 +180,15 @@ def main():
 
     meta = dict(
         model=args.model.name,
-        cases_sha256=hashlib.sha256(args.cases.read_bytes()).hexdigest(),
+        **hashes,
         versions={p: version(p) for p in ("mlx", "mlx-lm", "transformers")},
     )
     with args.output.open("x") as out:
         print(json.dumps(meta), file=out, flush=True)
-        for i, trial in enumerate(trials(cases), 1):
-            row = episode(*trial, choose)
+        for i, trial in enumerate(trials(cases, conditions), 1):
+            row = episode(*trial, choose, plans[trial[1]])
             print(json.dumps(row), file=out, flush=True)
-            if i % len(ARMS) == 0:
+            if i % len(conditions) == 0:
                 print(i, row["domain"], flush=True)
 
 

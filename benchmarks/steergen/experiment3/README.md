@@ -1,5 +1,9 @@
 # Experiment 3 — Can a model recover after a refused tool call?
 
+The [eight-condition rerun](ranked/README.md) tests the SDK's new
+prerequisite search and action ranking on these same cases. The results
+below describe the original five conditions.
+
 **Qwen3-4B recovered in 40 of 54 trials with YODEL's checked alternatives
 and 35 of 54 with SteerGen feedback.** All five additional completions came
 from procurement. Giving YODEL's reasons alone resulted in 34 completions.
