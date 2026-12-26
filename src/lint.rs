@@ -331,6 +331,57 @@ impl Questions<'_> {
         self.checks.push(warn(rule, "UNREAD", detail))
     }
 }
+/// Attach explanations to a sealed policy after semantic checking. The only
+/// accepted values are reasons. No new permissions, rules or effects.
+pub fn answers(
+    review: &V,
+    ex: &V,
+    decls: &V,
+    fields: &mut V,
+    unasked: &mut V,
+) -> Result<(), String> {
+    ensure(
+        obj(review).len() == 3
+            && review["unchecked"].is_object()
+            && review["unasked"].is_object()
+            && review["sourceDigest"].is_string()
+            && obj(&ex["outcomes"])
+                .values()
+                .any(|o| o["sourceDigest"] == review["sourceDigest"]),
+        "REVIEW_SOURCE",
+    )?;
+    for (id, why) in obj(&review["unasked"]) {
+        let a = &decls[id];
+        ensure(
+            a["kind"] == "action"
+                && arr(&a["effect"]).iter().any(|x| x == "write")
+                && arr(&a["approval"]).is_empty()
+                && unasked.get(id).is_none()
+                && !s(why).trim().is_empty(),
+            "REVIEW_ACTION",
+        )?;
+        unasked[id] = why.clone();
+    }
+    for (record, entries) in obj(&review["unchecked"]) {
+        let schema = &ex["records"][record];
+        ensure(
+            schema.is_object() && !obj(entries).is_empty(),
+            "REVIEW_RECORD",
+        )?;
+        for (field, why) in obj(entries) {
+            ensure(
+                schema.get(field).is_some()
+                    && fields[record][field].get("unchecked").is_none()
+                    && !s(why).trim().is_empty(),
+                "REVIEW_FIELD",
+            )?;
+            fields[record][field]["type"] = schema[field].clone();
+            fields[record][field]["unchecked"] = why.clone();
+        }
+    }
+    Ok(())
+}
+
 /// Questions the author has to answer: what each field of a record is for, and
 /// whether a person agrees to a write. A rule answers either, and so does a reason.
 ///

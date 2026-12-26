@@ -1803,13 +1803,13 @@ fn build(
     checks.extend(lint::review(&written, &decls, ex, module)?);
     checks.extend(lint::unexplained(&messages, &decls));
     checks.extend(lint::mixed(&ast["mixed"]));
-    checks.extend(lint::unanswered(
-        &decls,
-        ex,
-        &env.fields,
-        &ast["unasked"],
-        module,
-    ));
+    let mut unasked = ast["unasked"].clone();
+    if let Some(review) = r.get("review")
+        && review["sourceDigest"] == digest(&r["source"])
+    {
+        lint::answers(review, ex, &decls, &mut env.fields, &mut unasked)?;
+    }
+    checks.extend(lint::unanswered(&decls, ex, &env.fields, &unasked, module));
     let language = syntax::LANGUAGE;
     let mut program = json!({"language":language,"ir":language,"minimum":language,"features":features,"packages":{(pkg):digest(own)},"decls":decls,"graphs":graphs});
     let mut sources = V::Null;
@@ -1838,8 +1838,8 @@ fn build(
     if !sources.is_null() {
         bundle["parameterSources"] = sources;
     }
-    if ast["unasked"].is_object() {
-        bundle["unasked"] = ast["unasked"].clone();
+    if unasked.is_object() {
+        bundle["unasked"] = unasked;
     }
     Ok((bundle, full))
 }

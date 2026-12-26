@@ -365,6 +365,36 @@ record Offer {
                 expected,
             )
 
+    def test_sealed_review_preserves_program_and_vector_identity(self):
+        given = y.inputs("accounting.ap")
+        reviewed = y.call("compile", **given)
+        y.require_clean(reviewed)
+        given.pop("review")
+        bare = y.call("compile", **given)
+        self.assertEqual(reviewed["semantic"], bare["semantic"])
+        self.assertEqual(reviewed["lockDigest"], bare["lockDigest"])
+        old = json.loads(
+            (y.directory("accounting.ap") / "vectors/AP03.json").read_text()
+        )
+        self.assertEqual(reviewed["semanticDigest"], old["program"])
+        self.assertIn("accounting.ap.CreateReviewCase", reviewed["unasked"])
+        with self.assertRaisesRegex(ValueError, "UNASKED"):
+            y.require_clean(bare)
+
+    def test_sealed_answers_are_explanations_only(self):
+        given = y.inputs("accounting.ap")
+        for patch, error in [
+            (dict(uses=["model"]), "REVIEW_SOURCE"),
+            (dict(unasked={"accounting.ap.CreateDraftBill": "test"}), "REVIEW_ACTION"),
+            (dict(unchecked={"Receipt": {"record": " "}}), "REVIEW_FIELD"),
+            (dict(unchecked={"Receipt": {"unknown": "test"}}), "REVIEW_FIELD"),
+        ]:
+            with self.subTest(patch=patch), self.assertRaisesRegex(ValueError, error):
+                y.call("compile", **(given | dict(review=given["review"] | patch)))
+        edited = y.call("compile", **(given | dict(source=given["source"] + "\n")))
+        with self.assertRaisesRegex(ValueError, "UNREAD"):
+            y.require_clean(edited)
+
     def test_release_gate_blocks_unexplained_write(self):
         given = policy.sources(PURCHASE)
         given["source"] = given["source"].replace(

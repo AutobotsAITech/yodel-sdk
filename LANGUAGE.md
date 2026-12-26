@@ -332,6 +332,13 @@ Warnings mark rules that compile but may not say what you meant. They appear
 under `checks`, and `yodel check --strict` fails on them. The SDK also applies
 this gate on activation and to reference projects when building its wheel.
 
+A sealed package can keep explanations in [review.json](packages/accounting.ap/review.json)
+to preserve the exact policy source for cross-version replay. The SDK requires
+the same `sourceDigest` as the sealed outcome. The file accepts only
+`unchecked` field reasons and `unasked` reasons for writes without approvals.
+The compiler checks these answers for relevance. They cannot grant field
+permissions or change the program. They are part of the activation bundle.
+
 | Warning | Meaning |
 | --- | --- |
 | `NEVER_ALLOWED` | No proposal can meet these requirements together |

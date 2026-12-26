@@ -234,6 +234,9 @@ def gather(base: Path, name: str, source: str | None, file: str) -> Data:
     """Read one module and the exports it is locked to."""
     exports, lock = closure(base)
     parameters = settings(base)
+    sealed = source is None and any(
+        "sourceDigest" in o for o in exports["outcomes"].values()
+    )
     if source is None:
         source = read(base, "module.yodel").decode()
         for outcome in exports["outcomes"].values():
@@ -249,6 +252,16 @@ def gather(base: Path, name: str, source: str | None, file: str) -> Data:
                     raise ValueError("ASSET_LOCK")
     includes = included(base, source)
     more = dict(includes=includes, parameters=parameters)
+    # A frozen source can answer lint questions without changing its lock.
+    # Never carry those answers over to another revision or an edited file.
+    if sealed and (base / "review.json").is_file():
+        notes = decode(read(base, "review.json"))
+        if not isinstance(notes, dict) or not any(
+            outcome.get("sourceDigest") == notes.get("sourceDigest") == digest(source)
+            for outcome in exports["outcomes"].values()
+        ):
+            raise ValueError("REVIEW_SOURCE")
+        more["review"] = notes
     return dict(
         module=name,
         source=source,
