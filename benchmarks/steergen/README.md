@@ -1,7 +1,9 @@
 # YODEL and SteerGen on bounded synthetic traces
 
 **[Experiment 3](experiment3/README.md)** measures how often a local Qwen
-model recovers after a refusal under five different feedback conditions.
+model recovers after a refusal. The [rerun](experiment3/ranked/README.md)
+adds automatic prerequisite discovery and compares guidance after refusals
+with guidance at every turn.
 The first two experiments below compare guard decisions alone.
 
 **SteerGen and YODEL with explicit future costs agreed on every scored decision.**

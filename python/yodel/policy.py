@@ -6,7 +6,9 @@ import subprocess
 import threading
 import time
 import tomllib
-from collections.abc import Iterable
+from collections import defaultdict, deque
+from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from types import TracebackType
@@ -244,6 +246,105 @@ class Policy:
                 if self.authorize(snapshot)["verdict"] == "ALLOW":
                     allowed.append(label)
         return dict(verdict=verdict, messages=messages, alternatives=allowed)
+
+    def rank_actions(
+        self,
+        state: Data,
+        *,
+        goals: Iterable[str],
+        proposals: Callable[[Data], Mapping[str, Data]],
+        project: Callable[[Data, str], Data | None],
+        max_steps: int = 4,
+        max_states: int = 128,
+    ) -> Data:
+        """Find short permitted paths to a goal action using pure host callbacks.
+
+        proposals maps unique labels to single-candidate snapshots. project
+        predicts the next state, or returns None for an unknown effect. The
+        step bound includes the goal. Recheck each action against live facts.
+        """
+        if type(max_steps) is not int or max_steps < 1:
+            raise ValueError("STEPS")
+        if type(max_states) is not int or max_states < 1:
+            raise ValueError("STATES")
+        targets = {goals} if isinstance(goals, str) else set(goals)
+        if not targets or any(not isinstance(g, str) or not g for g in targets):
+            raise ValueError("GOALS")
+
+        # Explore each distinct state at its least depth, including states
+        # reached through several different first actions.
+        root = canonical(state)
+        seen = {root}
+        pending = deque([(root, state, 0)])
+        incoming: dict[bytes, list[tuple[bytes, str]]] = defaultdict(list)
+        first: dict[str, bytes | None] = {}
+        paths: dict[bytes, list[str]] = {}
+        checks = unknown = 0
+        truncated = False
+        while pending:
+            key, current, depth = pending.popleft()
+            options = proposals(deepcopy(current))
+            if any(not isinstance(label, str) or not label for label in options):
+                raise ValueError("ACTION_LABEL")
+            for label, snapshot in sorted(options.items()):
+                if len(snapshot["candidates"]) != 1:
+                    raise ValueError("EXPECTED_ONE_CANDIDATE")
+                checks += 1
+                if self.authorize(snapshot)["verdict"] != "ALLOW":
+                    continue
+                if key == root:
+                    first[label] = None
+                if label in targets:
+                    paths.setdefault(key, [label])
+                    continue
+                if depth + 1 >= max_steps:
+                    continue
+                after = project(deepcopy(current), label)
+                if after is None:
+                    unknown += 1
+                    continue
+                child = canonical(after)
+                if child not in seen:
+                    if len(seen) == max_states:
+                        truncated = True
+                        continue
+                    seen.add(child)
+                    pending.append((child, deepcopy(after), depth + 1))
+                incoming[child].append((key, label))
+                if key == root:
+                    first[label] = child
+
+        # A reverse breadth-first pass finds one shortest suffix for every
+        # explored state. Self-loops and converging branches retain their costs.
+        queue = deque(paths)
+        while queue:
+            child = queue.popleft()
+            for parent, label in incoming[child]:
+                if parent not in paths:
+                    paths[parent] = [label, *paths[child]]
+                    queue.append(parent)
+
+        ranked: list[Data] = []
+        for label, successor in first.items():
+            path = [label] if label in targets else []
+            if (
+                successor is not None
+                and successor in paths
+                and len(paths[successor]) < max_steps
+            ):
+                path = [label, *paths[successor]]
+            ranked.append(dict(action=label, steps=len(path) or None, path=path))
+        ranked.sort(key=lambda row: (row["steps"] or max_steps + 1, row["action"]))
+        best = ranked[0]["path"] if ranked else []
+        return dict(
+            ranked=ranked,
+            recommended=best[0] if best else None,
+            prerequisites=best[:-1],
+            states=len(seen),
+            checks=checks,
+            unknown=unknown,
+            truncated=truncated,
+        )
 
     def mentions(self, result: Data, approval: str | None = None) -> list[str]:
         """What the policy wants whoever approves this to be told, in its own words.

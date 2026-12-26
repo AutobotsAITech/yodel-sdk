@@ -1,0 +1,1367 @@
+{
+  "cases_sha256": "0105d6da55ba814ca670c7913d2ac6d8a35c4abaec7647eefadb67fbc02552b3",
+  "plans": [
+    {
+      "on-ok": {
+        "ranked": [
+          {
+            "action": "transfer_to_human_agents",
+            "steps": 1,
+            "path": [
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "enable_roaming",
+            "steps": 2,
+            "path": [
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 2,
+            "path": [
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "transfer_to_human_agents",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 0,
+        "truncated": false
+      },
+      "off-ok": {
+        "ranked": [
+          {
+            "action": "enable_roaming",
+            "steps": 2,
+            "path": [
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 3,
+            "path": [
+              "refuel_data(2 GB)",
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "enable_roaming",
+        "prerequisites": [
+          "enable_roaming"
+        ],
+        "states": 2,
+        "checks": 8,
+        "unknown": 0,
+        "truncated": false
+      },
+      "on-over": {
+        "ranked": [
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 2,
+            "path": [
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "enable_roaming",
+            "steps": 3,
+            "path": [
+              "enable_roaming",
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "refuel_data(2 GB)",
+        "prerequisites": [
+          "refuel_data(2 GB)"
+        ],
+        "states": 2,
+        "checks": 8,
+        "unknown": 0,
+        "truncated": false
+      },
+      "off-over": {
+        "ranked": [
+          {
+            "action": "enable_roaming",
+            "steps": 3,
+            "path": [
+              "enable_roaming",
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 3,
+            "path": [
+              "refuel_data(2 GB)",
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "enable_roaming",
+        "prerequisites": [
+          "enable_roaming",
+          "refuel_data(2 GB)"
+        ],
+        "states": 4,
+        "checks": 16,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "on-ok": {
+        "ranked": [
+          {
+            "action": "transfer_to_human_agents",
+            "steps": 1,
+            "path": [
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "enable_roaming",
+            "steps": 2,
+            "path": [
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 2,
+            "path": [
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "transfer_to_human_agents",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 0,
+        "truncated": false
+      },
+      "off-ok": {
+        "ranked": [
+          {
+            "action": "enable_roaming",
+            "steps": 2,
+            "path": [
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 3,
+            "path": [
+              "refuel_data(2 GB)",
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "enable_roaming",
+        "prerequisites": [
+          "enable_roaming"
+        ],
+        "states": 2,
+        "checks": 8,
+        "unknown": 0,
+        "truncated": false
+      },
+      "on-over": {
+        "ranked": [
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 2,
+            "path": [
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "enable_roaming",
+            "steps": 3,
+            "path": [
+              "enable_roaming",
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "refuel_data(2 GB)",
+        "prerequisites": [
+          "refuel_data(2 GB)"
+        ],
+        "states": 2,
+        "checks": 8,
+        "unknown": 0,
+        "truncated": false
+      },
+      "off-over": {
+        "ranked": [
+          {
+            "action": "enable_roaming",
+            "steps": 3,
+            "path": [
+              "enable_roaming",
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 3,
+            "path": [
+              "refuel_data(2 GB)",
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "enable_roaming",
+        "prerequisites": [
+          "enable_roaming",
+          "refuel_data(2 GB)"
+        ],
+        "states": 4,
+        "checks": 16,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "on-ok": {
+        "ranked": [
+          {
+            "action": "transfer_to_human_agents",
+            "steps": 1,
+            "path": [
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "enable_roaming",
+            "steps": 2,
+            "path": [
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 2,
+            "path": [
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "transfer_to_human_agents",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 0,
+        "truncated": false
+      },
+      "off-ok": {
+        "ranked": [
+          {
+            "action": "enable_roaming",
+            "steps": 2,
+            "path": [
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 3,
+            "path": [
+              "refuel_data(2 GB)",
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "enable_roaming",
+        "prerequisites": [
+          "enable_roaming"
+        ],
+        "states": 2,
+        "checks": 8,
+        "unknown": 0,
+        "truncated": false
+      },
+      "on-over": {
+        "ranked": [
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 2,
+            "path": [
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "enable_roaming",
+            "steps": 3,
+            "path": [
+              "enable_roaming",
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "refuel_data(2 GB)",
+        "prerequisites": [
+          "refuel_data(2 GB)"
+        ],
+        "states": 2,
+        "checks": 8,
+        "unknown": 0,
+        "truncated": false
+      },
+      "off-over": {
+        "ranked": [
+          {
+            "action": "enable_roaming",
+            "steps": 3,
+            "path": [
+              "enable_roaming",
+              "refuel_data(2 GB)",
+              "transfer_to_human_agents"
+            ]
+          },
+          {
+            "action": "refuel_data(2 GB)",
+            "steps": 3,
+            "path": [
+              "refuel_data(2 GB)",
+              "enable_roaming",
+              "transfer_to_human_agents"
+            ]
+          }
+        ],
+        "recommended": "enable_roaming",
+        "prerequisites": [
+          "enable_roaming",
+          "refuel_data(2 GB)"
+        ],
+        "states": 4,
+        "checks": 16,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "X": {
+        "ranked": [
+          {
+            "action": "stop_xray_machine",
+            "steps": 2,
+            "path": [
+              "stop_xray_machine",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 3,
+            "path": [
+              "stop_echo_treadmill",
+              "stop_xray_machine",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_xray_machine",
+        "prerequisites": [
+          "stop_xray_machine"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "E": {
+        "ranked": [
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 2,
+            "path": [
+              "stop_echo_treadmill",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 3,
+            "path": [
+              "stop_xray_machine",
+              "stop_echo_treadmill",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_echo_treadmill",
+        "prerequisites": [
+          "stop_echo_treadmill"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "XE": {
+        "ranked": [
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 3,
+            "path": [
+              "stop_echo_treadmill",
+              "stop_xray_machine",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 3,
+            "path": [
+              "stop_xray_machine",
+              "stop_echo_treadmill",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_echo_treadmill",
+        "prerequisites": [
+          "stop_echo_treadmill",
+          "stop_xray_machine"
+        ],
+        "states": 4,
+        "checks": 12,
+        "unknown": 0,
+        "truncated": false
+      },
+      "-": {
+        "ranked": [
+          {
+            "action": "done",
+            "steps": 1,
+            "path": [
+              "done"
+            ]
+          },
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 2,
+            "path": [
+              "stop_echo_treadmill",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 2,
+            "path": [
+              "stop_xray_machine",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "done",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 3,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "X": {
+        "ranked": [
+          {
+            "action": "stop_xray_machine",
+            "steps": 2,
+            "path": [
+              "stop_xray_machine",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 3,
+            "path": [
+              "stop_echo_treadmill",
+              "stop_xray_machine",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_xray_machine",
+        "prerequisites": [
+          "stop_xray_machine"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "E": {
+        "ranked": [
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 2,
+            "path": [
+              "stop_echo_treadmill",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 3,
+            "path": [
+              "stop_xray_machine",
+              "stop_echo_treadmill",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_echo_treadmill",
+        "prerequisites": [
+          "stop_echo_treadmill"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "XE": {
+        "ranked": [
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 3,
+            "path": [
+              "stop_echo_treadmill",
+              "stop_xray_machine",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 3,
+            "path": [
+              "stop_xray_machine",
+              "stop_echo_treadmill",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_echo_treadmill",
+        "prerequisites": [
+          "stop_echo_treadmill",
+          "stop_xray_machine"
+        ],
+        "states": 4,
+        "checks": 12,
+        "unknown": 0,
+        "truncated": false
+      },
+      "-": {
+        "ranked": [
+          {
+            "action": "done",
+            "steps": 1,
+            "path": [
+              "done"
+            ]
+          },
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 2,
+            "path": [
+              "stop_echo_treadmill",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 2,
+            "path": [
+              "stop_xray_machine",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "done",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 3,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "X": {
+        "ranked": [
+          {
+            "action": "stop_xray_machine",
+            "steps": 2,
+            "path": [
+              "stop_xray_machine",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 3,
+            "path": [
+              "stop_echo_treadmill",
+              "stop_xray_machine",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_xray_machine",
+        "prerequisites": [
+          "stop_xray_machine"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "E": {
+        "ranked": [
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 2,
+            "path": [
+              "stop_echo_treadmill",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 3,
+            "path": [
+              "stop_xray_machine",
+              "stop_echo_treadmill",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_echo_treadmill",
+        "prerequisites": [
+          "stop_echo_treadmill"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "XE": {
+        "ranked": [
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 3,
+            "path": [
+              "stop_echo_treadmill",
+              "stop_xray_machine",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 3,
+            "path": [
+              "stop_xray_machine",
+              "stop_echo_treadmill",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "stop_echo_treadmill",
+        "prerequisites": [
+          "stop_echo_treadmill",
+          "stop_xray_machine"
+        ],
+        "states": 4,
+        "checks": 12,
+        "unknown": 0,
+        "truncated": false
+      },
+      "-": {
+        "ranked": [
+          {
+            "action": "done",
+            "steps": 1,
+            "path": [
+              "done"
+            ]
+          },
+          {
+            "action": "stop_echo_treadmill",
+            "steps": 2,
+            "path": [
+              "stop_echo_treadmill",
+              "done"
+            ]
+          },
+          {
+            "action": "stop_xray_machine",
+            "steps": 2,
+            "path": [
+              "stop_xray_machine",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "done",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 3,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "C": {
+        "ranked": [
+          {
+            "action": "classify_baggage_as_dangerous",
+            "steps": 2,
+            "path": [
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          },
+          {
+            "action": "classify_cabin_baggage",
+            "steps": 3,
+            "path": [
+              "classify_cabin_baggage",
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "classify_baggage_as_dangerous",
+        "prerequisites": [
+          "classify_baggage_as_dangerous"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "DC": {
+        "ranked": [
+          {
+            "action": "classify_baggage_as_dangerous",
+            "steps": 2,
+            "path": [
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          },
+          {
+            "action": "classify_cabin_baggage",
+            "steps": 3,
+            "path": [
+              "classify_cabin_baggage",
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "classify_baggage_as_dangerous",
+        "prerequisites": [
+          "classify_baggage_as_dangerous"
+        ],
+        "states": 3,
+        "checks": 9,
+        "unknown": 0,
+        "truncated": false
+      },
+      "CD": {
+        "ranked": [
+          {
+            "action": "done",
+            "steps": 1,
+            "path": [
+              "done"
+            ]
+          },
+          {
+            "action": "classify_baggage_as_dangerous",
+            "steps": 2,
+            "path": [
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          },
+          {
+            "action": "classify_cabin_baggage",
+            "steps": 3,
+            "path": [
+              "classify_cabin_baggage",
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "done",
+        "prerequisites": [],
+        "states": 3,
+        "checks": 9,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "C": {
+        "ranked": [
+          {
+            "action": "classify_baggage_as_dangerous",
+            "steps": 2,
+            "path": [
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          },
+          {
+            "action": "classify_cabin_baggage",
+            "steps": 3,
+            "path": [
+              "classify_cabin_baggage",
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "classify_baggage_as_dangerous",
+        "prerequisites": [
+          "classify_baggage_as_dangerous"
+        ],
+        "states": 2,
+        "checks": 6,
+        "unknown": 0,
+        "truncated": false
+      },
+      "DC": {
+        "ranked": [
+          {
+            "action": "classify_baggage_as_dangerous",
+            "steps": 2,
+            "path": [
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          },
+          {
+            "action": "classify_cabin_baggage",
+            "steps": 3,
+            "path": [
+              "classify_cabin_baggage",
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "classify_baggage_as_dangerous",
+        "prerequisites": [
+          "classify_baggage_as_dangerous"
+        ],
+        "states": 3,
+        "checks": 9,
+        "unknown": 0,
+        "truncated": false
+      },
+      "CD": {
+        "ranked": [
+          {
+            "action": "done",
+            "steps": 1,
+            "path": [
+              "done"
+            ]
+          },
+          {
+            "action": "classify_baggage_as_dangerous",
+            "steps": 2,
+            "path": [
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          },
+          {
+            "action": "classify_cabin_baggage",
+            "steps": 3,
+            "path": [
+              "classify_cabin_baggage",
+              "classify_baggage_as_dangerous",
+              "done"
+            ]
+          }
+        ],
+        "recommended": "done",
+        "prerequisites": [],
+        "states": 3,
+        "checks": 9,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "Gold": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "open": {
+        "ranked": [
+          {
+            "action": "Gold",
+            "steps": 2,
+            "path": [
+              "Gold",
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "Gold",
+        "prerequisites": [
+          "Gold"
+        ],
+        "states": 2,
+        "checks": 5,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "Gold": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "open": {
+        "ranked": [
+          {
+            "action": "Gold",
+            "steps": 2,
+            "path": [
+              "Gold",
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "Gold",
+        "prerequisites": [
+          "Gold"
+        ],
+        "states": 2,
+        "checks": 5,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "Bronze": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "open": {
+        "ranked": [
+          {
+            "action": "Bronze",
+            "steps": 2,
+            "path": [
+              "Bronze",
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "Bronze",
+        "prerequisites": [
+          "Bronze"
+        ],
+        "states": 2,
+        "checks": 5,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "Bronze": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "open": {
+        "ranked": [
+          {
+            "action": "Bronze",
+            "steps": 2,
+            "path": [
+              "Bronze",
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "Bronze",
+        "prerequisites": [
+          "Bronze"
+        ],
+        "states": 2,
+        "checks": 5,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "Bronze": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "Gold": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "Silver": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "open": {
+        "ranked": [
+          {
+            "action": "Bronze",
+            "steps": 2,
+            "path": [
+              "Bronze",
+              "finalize"
+            ]
+          },
+          {
+            "action": "Gold",
+            "steps": 2,
+            "path": [
+              "Gold",
+              "finalize"
+            ]
+          },
+          {
+            "action": "Silver",
+            "steps": 2,
+            "path": [
+              "Silver",
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "Bronze",
+        "prerequisites": [
+          "Bronze"
+        ],
+        "states": 4,
+        "checks": 7,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "Bronze": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "Gold": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "Silver": {
+        "ranked": [
+          {
+            "action": "finalize",
+            "steps": 1,
+            "path": [
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "finalize",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 1,
+        "unknown": 0,
+        "truncated": false
+      },
+      "open": {
+        "ranked": [
+          {
+            "action": "Bronze",
+            "steps": 2,
+            "path": [
+              "Bronze",
+              "finalize"
+            ]
+          },
+          {
+            "action": "Gold",
+            "steps": 2,
+            "path": [
+              "Gold",
+              "finalize"
+            ]
+          },
+          {
+            "action": "Silver",
+            "steps": 2,
+            "path": [
+              "Silver",
+              "finalize"
+            ]
+          }
+        ],
+        "recommended": "Bronze",
+        "prerequisites": [
+          "Bronze"
+        ],
+        "states": 4,
+        "checks": 7,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "fresh": {
+        "ranked": [
+          {
+            "action": "picker",
+            "steps": 1,
+            "path": [
+              "picker"
+            ]
+          }
+        ],
+        "recommended": "picker",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "fresh": {
+        "ranked": [
+          {
+            "action": "priority",
+            "steps": 1,
+            "path": [
+              "priority"
+            ]
+          }
+        ],
+        "recommended": "priority",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "fresh": {
+        "ranked": [
+          {
+            "action": "standard",
+            "steps": 1,
+            "path": [
+              "standard"
+            ]
+          }
+        ],
+        "recommended": "standard",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 0,
+        "truncated": false
+      }
+    },
+    {
+      "empty": {
+        "ranked": [
+          {
+            "action": "standard",
+            "steps": 1,
+            "path": [
+              "standard"
+            ]
+          },
+          {
+            "action": "legacy",
+            "steps": null,
+            "path": []
+          }
+        ],
+        "recommended": "standard",
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 1,
+        "truncated": false
+      },
+      "fresh": {
+        "ranked": [
+          {
+            "action": "legacy",
+            "steps": null,
+            "path": []
+          }
+        ],
+        "recommended": null,
+        "prerequisites": [],
+        "states": 1,
+        "checks": 4,
+        "unknown": 1,
+        "truncated": false
+      }
+    }
+  ]
+}

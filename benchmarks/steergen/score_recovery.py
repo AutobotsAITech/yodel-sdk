@@ -1,21 +1,20 @@
 """Replay all choices against the frozen transitions without a model or policy runtime."""
 
-import hashlib
+import argparse
 import json
 import statistics
-import sys
 from pathlib import Path
 
-from recovery import ARMS, ORDERS, episode, trials
+from recovery import ORDERS, episode, inputs, trials
 
 
-def verify(corpus, log):
-    data = json.loads(corpus.read_bytes())
+def verify(corpus, log, guidance=None):
+    cases, conditions, plans, hashes = inputs(corpus, guidance)
     records = list(map(json.loads, log.read_text().splitlines()))
     meta = records.pop(0)
-    if meta["cases_sha256"] != hashlib.sha256(corpus.read_bytes()).hexdigest():
-        raise ValueError("different recovery cases")
-    for row, trial in zip(records, trials(data["cases"]), strict=True):
+    if any(meta.get(k) != v for k, v in hashes.items()):
+        raise ValueError("different recovery cases or guidance")
+    for row, trial in zip(records, trials(cases, conditions), strict=True):
         calls = iter(row["calls"])
 
         def replay(prompt, menu):
@@ -24,9 +23,9 @@ def verify(corpus, log):
                 raise ValueError("invalid token count")
             return step["action"], step["input"]
 
-        if episode(*trial, replay) != row:
+        if episode(*trial, replay, plans[trial[1]]) != row:
             raise ValueError(f"replay mismatch for {trial[1:]}")
-    return data, meta, records
+    return conditions, meta, records
 
 
 def success(row):
@@ -57,13 +56,19 @@ def stats(rows):
     )
 
 
-def report(corpus, log):
-    data, meta, records = verify(corpus, log)
-    by_arm = {arm: [r for r in records if r["arm"] == arm] for arm in ARMS}
+def report(corpus, log, guidance=None):
+    conditions, meta, records = verify(corpus, log, guidance)
+    data = json.loads(corpus.read_bytes())
+    by_arm = {arm: [r for r in records if r["arm"] == arm] for arm in conditions}
     domains = sorted({r["domain"] for r in records})
     paired = {}
-    for arm in ARMS:
-        for baseline in ("boolean", "steergen"):
+    for arm in conditions:
+        baselines = ["boolean", "steergen"]
+        if arm in ("ranked_refusal", "ongoing", "ranked"):
+            baselines.append("alternatives")
+        if arm == "ranked":
+            baselines.extend(["ranked_refusal", "ongoing"])
+        for baseline in baselines:
             if baseline == arm:
                 continue
             diff = [
@@ -99,4 +104,9 @@ def report(corpus, log):
 
 
 if __name__ == "__main__":
-    print(json.dumps(report(Path(sys.argv[1]), Path(sys.argv[2])), indent=2))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("corpus", type=Path)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("--guidance", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(report(args.corpus, args.log, args.guidance), indent=2))
