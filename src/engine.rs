@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::cmp::{Ordering, Reverse};
 use std::collections::btree_map::Entry;
 use std::str::FromStr;
+mod groups;
+pub use groups::{DEPTH, GROUPS, LEAVES};
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -49,7 +51,7 @@ fn finding(v: Eval) -> Finding {
         _ => Error,
     }
 }
-const VERDICTS: [&str; 7] = [
+pub const VERDICTS: [&str; 7] = [
     "BLOCKED",
     "DENY",
     "NEEDS_CLARIFICATION",
@@ -185,6 +187,17 @@ struct Context<'a> {
     /// Each fact and subject read so far.
     sights: BTreeMap<(String, String), Sight>,
 }
+/// What can be said of a fact that was read.
+pub const STATUSES: [&str; 8] = [
+    "CURRENT",
+    "STALE",
+    "MISSING",
+    "FUTURE",
+    "NO_ROW",
+    "ISSUER",
+    "UNTRUSTED",
+    "CONFLICTED",
+];
 /// What reading one fact about one subject turned up.
 #[derive(Clone)]
 struct Sight {
@@ -958,6 +971,10 @@ const CLAUSES: [(&str, &str); 13] = [
     ),
 ];
 const FEATURES: &str = "claims graph graphContracts typedEvidence expressions approvalBinding decisions plans mentions";
+/// What language 2.1 adds. A 2.0 program that has any of it is refused.
+const NEWER_FEATURES: &str = "parameters requirements";
+const NEWER_CLAUSES: [(&str, &str); 1] = [("action", "requirements")];
+const PROGRAM: &str = "language ir minimum features packages decls graphs dependencies";
 /// Snapshot fields that affect a decision. A misspelled one is refused, because
 /// ignoring `prohibited` would allow what the host meant to stop.
 const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";
@@ -965,12 +982,13 @@ const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff
 fn listed(words: &str, word: &str) -> bool {
     words.split_whitespace().any(|w| w == word)
 }
-fn clauses(id: &str, kind: &str, d: &V) -> Result<(), String> {
+fn clauses(id: &str, kind: &str, d: &V, newer: bool) -> Result<(), String> {
     let known = CLAUSES.iter().find(|(k, _)| *k == kind);
     let (_, known) = known.ok_or_else(|| format!("PROGRAM_CLAUSE {id} {kind}"))?;
     for key in obj(d).keys() {
+        let added = |(k, words): &(&str, &str)| *k == kind && listed(words, key);
         ensure(
-            listed(known, key),
+            listed(known, key) || newer && NEWER_CLAUSES.iter().any(added),
             &format!("PROGRAM_CLAUSE {id} {key} is not supported"),
         )?
     }
@@ -978,35 +996,59 @@ fn clauses(id: &str, kind: &str, d: &V) -> Result<(), String> {
 }
 /// Refuse a program unless every part of it will be enforced.
 pub fn supported(program: &V, exports: &V) -> Result<(), String> {
+    let known = syntax::LANGUAGES
+        .into_iter()
+        .find(|v| program["language"] == *v);
     for key in ["ir", "language", "minimum"] {
         ensure(
-            program[key] == syntax::LANGUAGE,
+            known.is_some_and(|v| program[key] == v),
             &format!(
                 "PROGRAM_VERSION {key} {} needs {}, so compile the policy again",
                 program[key],
-                syntax::LANGUAGE
+                known.unwrap_or(syntax::LANGUAGE)
             ),
         )?
     }
+    let newer = known != Some(syntax::LANGUAGE);
+    let features = arr(&program["features"]);
+    let has = |f: &str| features.iter().any(|x| x == f);
     ensure(
         program["packages"][s(&exports["module"])] == digest(exports)
-            && arr(&program["features"])
+            && features
                 .iter()
-                .all(|f| listed(FEATURES, s(f))),
+                .all(|f| listed(FEATURES, s(f)) || newer && listed(NEWER_FEATURES, s(f))),
         "BUNDLE_MISMATCH",
     )?;
-    for (id, d) in obj(&program["decls"]) {
-        clauses(id, s(&d["kind"]), d)?;
+    for key in obj(program).keys() {
+        ensure(
+            listed(PROGRAM, key) || newer && key == "parameters",
+            &format!("PROGRAM_CLAUSE {key} is not supported"),
+        )?
+    }
+    let decls = &program["decls"];
+    let mut required = false;
+    for (id, d) in obj(decls) {
+        clauses(id, s(&d["kind"]), d, newer)?;
         for a in arr(&d["allow"]) {
-            clauses(id, "allow", a)?
+            clauses(id, "allow", a, newer)?
         }
         if d["kind"] == "action" {
             for a in arr(&d["approval"]) {
-                clauses(id, "approval", a)?
+                clauses(id, "approval", a, newer)?
+            }
+            if d.get("requirements").is_some() {
+                required = true;
+                groups::check(id, d, decls)?
             }
         }
     }
-    Ok(())
+    // A feature names what a reader has to understand, so it can't be left out.
+    let set = program.get("parameters");
+    ensure(
+        has("requirements") == required && has("parameters") == set.is_some(),
+        "PROGRAM_FEATURE the features don't match what the program uses",
+    )?;
+    set.map_or(Ok(()), params::check)
 }
 /// The budgets that apply to a decision, with the rule that sets each limit.
 fn budgets<'a>(decls: &'a V, allow: usize) -> Result<Vec<(String, &'a str, &'a V)>, String> {
@@ -1184,6 +1226,11 @@ fn decide(r: &V) -> Res {
         }
     }
     if snap["search"] == true {
+        // A search sends nothing and has no proposal to look anything up for, so it
+        // can't stand in for the action's own decision.
+        if action.get("requirements").is_some() {
+            dec.reason(0, action_id, "REQUIREMENT_UNCHECKED")
+        }
         for a in arr(&goal["allow"]) {
             if let Some(query) = snap.get("query")
                 && !arr(&a["require"]).is_empty()
@@ -1276,6 +1323,7 @@ fn decide(r: &V) -> Res {
     let mut costs = json!({});
     let mut required = false;
     let mut mentions: Vec<V> = vec![];
+    let mut requirements: Vec<V> = vec![];
     if let Some((_, p, test, sights)) = candidates.into_iter().next() {
         ctx.sights = sights;
         selected = p.clone();
@@ -1392,6 +1440,7 @@ fn decide(r: &V) -> Res {
             }
         } else {
             ctx.checks(&mut dec, &action["require"]);
+            requirements = ctx.requirements(&mut dec, &action["requirements"]);
             for claim in arr(&action["acquire"]) {
                 let keys: Result<Vec<_>, _> =
                     arr(&claim[3]).iter().map(|arg| ctx.expr(arg)).collect();
@@ -1467,6 +1516,9 @@ fn decide(r: &V) -> Res {
     let mut out = json!({"decision":dec.finish(&costs),"selected":selected,"operation":operation,"fingerprint":fingerprint,"approvalRequired":required,"evidence":snap["evidence"]});
     if !mentions.is_empty() {
         out["mentions"] = json!(mentions);
+    }
+    if !requirements.is_empty() {
+        out["requirements"] = json!(requirements);
     }
     if !ctx.sights.is_empty() {
         let now = millis(&snap["instant"]).map_err(|_| "INSTANT")?;

@@ -4,6 +4,9 @@
 2. [Shop for headphones](shopping/README.md) and inspect consent at USD 250.01.
 3. [Return shoes](returns/README.md) and verify posted credit.
 
+[Take a price from either of two catalogs](purchase-sources/README.md) shows parameters,
+evidence requirements and native scenarios.
+
 Use `yodel demo dinner --list` to see each case and its ordered variants.
 Omitting a case or variant selects the first one. Use `--step` to view the
 first checkpoint, then `yodel step --run RUN_ID` to advance. Replace RUN_ID

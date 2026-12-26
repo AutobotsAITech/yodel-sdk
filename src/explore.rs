@@ -654,6 +654,8 @@ fn ages<'a>(action: &'a V, ex: &V) -> Vec<&'a V> {
             found.push(&r[0])
         }
     }
+    // No way to satisfy a requirement gets by without a fact of some age.
+    found.extend(arr(&action["requirements"]).iter().map(|g| &g["id"]));
     found
 }
 

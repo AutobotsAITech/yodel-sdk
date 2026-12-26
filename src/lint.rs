@@ -55,10 +55,18 @@ fn unused(written: &V, module: &str) -> Vec<V> {
         let kind = s(&d["kind"]);
         if !matches!(
             kind,
-            "policy" | "fact" | "claim" | "evidence" | "function" | "const" | "contract"
+            "policy"
+                | "fact"
+                | "claim"
+                | "evidence"
+                | "function"
+                | "const"
+                | "contract"
+                | "requirement"
         ) {
             continue;
         }
+        let kind = if d["param"] == true { "param" } else { kind };
         let name = id.rsplit('.').next().unwrap();
         let mut used = BTreeSet::new();
         for (other, d) in obj(written) {
@@ -173,7 +181,8 @@ pub fn review(written: &V, decls: &V, ex: &V, module: &str) -> Result<Vec<V>, St
                 ))
             }
         }
-        let mut fresh = false;
+        // Every way to satisfy a requirement needs at least one fact of some age.
+        let mut fresh = !arr(&action["requirements"]).is_empty();
         for r in arr(&action["require"]).iter().chain(arr(&allow["require"])) {
             compiler::visit(&r[1], &mut |e| fresh |= e[2] == "builtin.fresh")
         }
@@ -243,6 +252,23 @@ pub fn tests(d: &V) -> Vec<&V> {
     }
     found.extend(obj(&d["budget"]).values());
     found
+}
+/// If satisfying a requirement always holds the proposal to a row that was looked up,
+/// the fields that row is found by.
+fn quoted<'a>(node: &V, proposal: &str, decls: &'a V) -> Option<BTreeSet<&'a str>> {
+    let of = arr(&node["of"]).iter().map(|x| quoted(x, proposal, decls));
+    match s(&node["op"]) {
+        "need" => {
+            let fact = &decls[s(&node["fact"])];
+            (fact["returns"] == proposal).then(|| found_by(fact).into_iter().collect())
+        }
+        "any" => of
+            .collect::<Option<Vec<_>>>()
+            .map(|all| all.into_iter().flatten().collect()),
+        _ => of
+            .flatten()
+            .reduce(|a, b| a.intersection(&b).copied().collect()),
+    }
 }
 /// The fields of a fact's record that say which row it is.
 fn found_by(fact: &V) -> Vec<&str> {
@@ -407,6 +433,11 @@ pub fn unanswered(decls: &V, ex: &V, fields: &V, unasked: &V, module: &str) -> V
             let fact = &decls[s(&e[3][0][2])];
             if e[2] == "builtin.fresh" && fact["returns"] == proposal {
                 keys = Some(found_by(fact))
+            }
+        }
+        for group in arr(&action["requirements"]) {
+            if let Some(found) = quoted(group, proposal, decls) {
+                keys = Some(found.into_iter().collect())
             }
         }
         let mut receipt = Reads::default();

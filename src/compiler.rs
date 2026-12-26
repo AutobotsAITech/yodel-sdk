@@ -1,6 +1,7 @@
 use crate::syntax::Problem;
 use crate::*;
 use std::sync::LazyLock;
+mod needs;
 type Scope = BTreeMap<String, String>;
 type Deps = BTreeMap<(String, String), BTreeSet<String>>;
 pub static PRIMITIVES: LazyLock<V> =
@@ -99,6 +100,12 @@ struct Env<'a> {
     waiting: Vec<(String, V)>,
     /// Each rule made for a fact that says how old it may be, and that fact.
     aged: BTreeMap<String, String>,
+    /// The rules that each parameter has a part in.
+    used: BTreeMap<String, BTreeSet<String>>,
+    /// How many facts each evidence requirement asks for, and how deep it goes.
+    sizes: BTreeMap<String, (usize, usize)>,
+    /// Each part of a requirement written into an action, and where it was declared.
+    sites: Vec<(String, String)>,
     copied: usize,
 }
 /// What an `Optional` holds, if this is one.
@@ -369,6 +376,32 @@ impl Env<'_> {
     }
     fn local_kind(&self, n: &str) -> &str {
         s(&self.decls[&self.local(n)]["kind"])
+    }
+    /// Refuse a parameter, or a constant that stands for one, where only a literal is
+    /// supported so far.
+    fn literal_only(&self, e: &V, depth: u8) -> Result<(), String> {
+        let mut found = Ok(());
+        visit(e, &mut |x| {
+            if !matches!(s(&x[1]), "path" | "const") || found.is_err() {
+                return;
+            }
+            let name = s(&x[2]);
+            let d = &self.decls[&self.local(name)];
+            if d["param"] == true {
+                found = Err(format!("PARAM_POSITION {name}"))
+            } else if d["kind"] == "const" && depth < 32 {
+                found = self.literal_only(&d["body"], depth + 1)
+            }
+        });
+        found
+    }
+    /// A rule made from another declaration depends on the same parameters.
+    fn spread(&mut self, from: &str, to: &str) {
+        for rules in self.used.values_mut() {
+            if rules.contains(from) {
+                rules.insert(to.to_owned());
+            }
+        }
     }
     /// Functions expand in place, so they may not call themselves.
     fn check_cycles(&self) -> Result<(), String> {
@@ -722,6 +755,7 @@ impl Env<'_> {
                 for (source, mode) in &sources {
                     self.dep(source, &rule, mode)
                 }
+                self.spread(&fact, &rule);
                 let test = json!(["Bool", "call", "builtin.fresh", [call, age]]);
                 if let Some(rules) = decls[&id]["require"].as_array_mut() {
                     rules.push(json!([rule, test]))
@@ -812,7 +846,11 @@ impl Env<'_> {
                     self.dep(&n, id, "current");
                     ty
                 } else if self.local_kind(&n) == "const" {
-                    *e = self.decls[&self.local(&n)]["body"].clone();
+                    let name = self.local(&n);
+                    *e = self.decls[&name]["body"].clone();
+                    if self.decls[&name]["param"] == true {
+                        self.used.entry(name).or_default().insert(id.to_owned());
+                    }
                     self.spend(e)?;
                     self.expr(e, ctx, id, expected)?
                 } else {
@@ -1167,6 +1205,10 @@ impl Env<'_> {
                 )?;
                 return Ok(());
             }
+            "requirement" => {
+                let d = self.decls[id].clone();
+                return self.group(id, &d);
+            }
             "record" => return self.describe(id, v),
             "contract" => {
                 self.terms(&v["bind"], s(&v["input"][0]), &ctx)?;
@@ -1261,6 +1303,7 @@ impl Env<'_> {
                 for b in v["params"].as_array_mut().unwrap() {
                     self.bind(b, &mut ctx)?
                 }
+                self.literal_only(&v["suppress"], 0)?;
                 self.expr(&mut v["suppress"], &ctx, id, "Duration")?;
                 // The host reads this window, so it must be a value.
                 v["suppress"] = self.literal(&v["suppress"]);
@@ -1311,6 +1354,7 @@ impl Env<'_> {
                                 self.expr(&mut m[1], &ctx, &rid, "Bool")?;
                             }
                         }
+                        self.literal_only(&a["expires"], 0)?;
                         self.expr(&mut a["expires"], &ctx, &rid, "Duration")?;
                         a["expires"] = self.literal(&a["expires"]);
                         self.binding(a, &input, &ctx)?;
@@ -1326,6 +1370,7 @@ impl Env<'_> {
                     for (i, a) in v["acquire"].as_array_mut().unwrap().iter_mut().enumerate() {
                         self.expr(a, &ctx, &format!("{id}.acquire.{}", i + 1), "Claim")?;
                     }
+                    self.satisfy(id, v)?;
                     self.proofs(v)?;
                     let confirms = v["confirm"].take();
                     self.rules(v, &ctx, id)?;
@@ -1617,6 +1662,7 @@ impl Env<'_> {
         let role = self.symbol(s(&v["approval"]["role"]), "roles")?;
         v["approval"]["role"] = json!(role);
         let expires = &mut v["approval"]["expires"];
+        self.literal_only(expires, 0)?;
         self.isolated(expires, ctx, id, "Duration")?;
         *expires = self.literal(expires);
         ensure(expires[1] == "lit", "DURATION")?;
@@ -1775,7 +1821,10 @@ impl Env<'_> {
             let limit = limit.parse::<i64>().map_err(|_| "DURATION")?;
             let fresh = arr(&action["require"])
                 .iter()
-                .any(|r| self.fresh_within(&r[1], limit));
+                .any(|r| self.fresh_within(&r[1], limit))
+                || arr(&action["requirements"])
+                    .iter()
+                    .any(|g| self.grouped_within(g, ty, limit));
             ensure(fresh, &format!("FIELD_FRESHNESS {ty}.{n}"))?;
         }
         Ok(())
@@ -2038,6 +2087,7 @@ fn build(
     let mut ast =
         syntax::parse(module, s(&r["source"]), s(&r["file"]), &r["includes"]).map_err(Problems)?;
     ensure(ast["imports"] == json!([pkg]), &format!("IMPORT {pkg}"))?;
+    let set = params::resolve(&mut ast, &r["parameters"], module).map_err(Problems)?;
     entities(&mut ast["decls"], own);
     let full = workflow::install(&mut ast["decls"], own)?;
     let ex = full.as_ref().unwrap_or(own);
@@ -2063,9 +2113,13 @@ fn build(
         unchecked: BTreeSet::new(),
         waiting: vec![],
         aged: BTreeMap::new(),
+        used: BTreeMap::new(),
+        sizes: BTreeMap::new(),
+        sites: vec![],
         copied: 0,
     };
     env.check_cycles()?;
+    env.sizes = env.check_requirements()?;
     let mut seen = BTreeSet::new();
     for name in obj(&ex["records"]).keys() {
         env.check_record(name, &mut BTreeSet::new(), &mut seen)?
@@ -2178,12 +2232,18 @@ fn build(
             all.remove(&format!("{id}.fresh"));
         }
     }
+    for (id, site) in &env.sites {
+        ensure(spans.get(id).is_none(), &format!("DUPLICATE {id}"))?;
+        spans[id] = spans[site].clone();
+    }
     // These have been expanded into the rules that use them, so rewriting a
     // condition as a function leaves the program and its digest unchanged.
-    decls
-        .as_object_mut()
-        .unwrap()
-        .retain(|_, v| !matches!(s(&v["kind"]), "function" | "const" | "record" | "contract"));
+    decls.as_object_mut().unwrap().retain(|_, v| {
+        !matches!(
+            s(&v["kind"]),
+            "function" | "const" | "record" | "contract" | "requirement"
+        )
+    });
     env.check_reads()?;
     for (id, v) in obj(&decls) {
         if v["kind"] == "action" {
@@ -2243,6 +2303,9 @@ fn build(
     ensure(depth(&decls) <= 100, "NESTING")?;
     let mut features = env.features;
     features.extend(["claims", "graph", "typedEvidence"]);
+    if set.is_some() {
+        features.insert("parameters");
+    }
     if !obj(&graphs).is_empty() {
         features.insert("graphContracts");
     }
@@ -2258,13 +2321,33 @@ fn build(
         &ast["unasked"],
         module,
     ));
-    let program = json!({"language":syntax::LANGUAGE,"ir":syntax::LANGUAGE,"minimum":syntax::LANGUAGE,"features":features,"packages":{(pkg):digest(own)},"decls":decls,"graphs":graphs,"dependencies":deps});
+    let language = ast["language"].as_str().unwrap_or(syntax::LANGUAGE);
+    let mut program = json!({"language":language,"ir":language,"minimum":language,"features":features,"packages":{(pkg):digest(own)},"decls":decls,"graphs":graphs,"dependencies":deps});
+    let mut sources = V::Null;
+    if let Some((values, origins)) = set {
+        program["parameters"] = values;
+        sources = origins;
+        for (id, rules) in env.used {
+            // Whatever a definition is built from shows up in the rules that use it.
+            let rules: Vec<_> = rules
+                .into_iter()
+                .filter(|r| {
+                    let kind = s(&ast["decls"][r]["kind"]);
+                    !matches!(kind, "function" | "const" | "requirement" | "fact")
+                })
+                .collect();
+            sources[&id]["rules"] = json!(rules);
+        }
+    }
     let mut bundle = json!({"semantic":program,"sourceMap":spans,"semanticDigest":digest(&program),"lockDigest":digest(lock),"checks":checks});
     if !obj(&env.fields).is_empty() {
         bundle["fields"] = env.fields;
     }
     if !obj(&messages).is_empty() {
         bundle["messages"] = messages;
+    }
+    if !sources.is_null() {
+        bundle["parameterSources"] = sources;
     }
     if ast["unasked"].is_object() {
         bundle["unasked"] = ast["unasked"].clone();

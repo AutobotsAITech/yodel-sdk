@@ -66,6 +66,12 @@ tests on arguments and history. It has no executable callbacks. For other
 conditions, use the functions, decision tables and approval modes in the
 [policy language guide](LANGUAGE.md).
 
+To use the [parameters](LANGUAGE.md#let-the-project-set-a-value) and
+[requirements](LANGUAGE.md#accept-evidence-from-more-than-one-source) of language 2.1,
+pass `language="2.1"` to `Package`, and its values as `parameters`. `pkg.seal()` records
+a digest of those values. Loading the sealed policy with any others fails with
+`PARAMETER_LOCK`.
+
 Deploy reviewed implementations using a tenant-specific `Registry` with
 preconfigured descriptor hashes. Register catalog, facts, runner, handler,
 issuer and adapter independently. The sandbox uses only internal recorded

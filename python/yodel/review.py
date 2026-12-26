@@ -30,6 +30,8 @@ class Side:
         self.spans: Data = bundle["sourceMap"]
         self.messages: Data = bundle.get("messages", {})
         self.unasked: Data = bundle.get("unasked", {})
+        self.parameters: Data = bundle["semantic"].get("parameters", {})
+        self.origins: Data = bundle.get("parameterSources", {})
         self.source = source.encode()
         self.includes = {k: v.encode() for k, v in (includes or {}).items()}
         self.exports = exports
@@ -42,6 +44,15 @@ class Side:
         raw = source[int(span["start"]) : int(span["end"])].decode()
         plain = COMMENT.sub(lambda m: m[0] if m[0][0] == '"' else " ", raw)
         return " ".join(plain.split())
+
+    def definition(self, id: str) -> str:
+        """The text of a definition, with what a parameter comes to in this project."""
+        text = self.text(id)
+        if id not in self.parameters:
+            return text
+        p, origin = self.parameters[id], self.origins[id]
+        where = "set in yodel.toml" if origin["source"] == "override" else "the default"
+        return f"{text} is {shown(p['type'], p['value'])}, {where}"
 
     def value(self, e: list[Any]) -> Decimal | None:
         """A literal amount, looking through named constants."""
@@ -98,7 +109,7 @@ class Review:
             for id in sorted(ids):
                 if re.search(rf"\b{id.rsplit('.', 1)[1]}\b", text):
                     ids.remove(id)
-                    pair = [self.old.text(id), self.new.text(id)]
+                    pair = [self.old.definition(id), self.new.definition(id)]
                     waiting += pair
                     if pair[0] != pair[1]:
                         found.append(pair)
@@ -287,6 +298,9 @@ class Review:
             if key in old:
                 self.names(id, key, old[key], new[key], added)
                 done.add(key)
+        if "requirements" in old or "requirements" in new:
+            self.requirements(old.get("requirements", []), new.get("requirements", []))
+            done.add("requirements")
         if old["kind"] == "action":
             self.approvals(id, old["approval"], new["approval"])
             done.add("approval")
@@ -307,6 +321,57 @@ class Review:
                 self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
             return
         self.rest(id, old, new, done)
+
+    def requirements(self, old: list[Data], new: list[Data]) -> None:
+        """Pair the requirements of an action by name. Asking for more is tighter."""
+        a, b = ({g["id"]: g for g in groups} for groups in (old, new))
+        for id in sorted(a.keys() | b.keys()):
+            if id not in b or id not in a:
+                effect = LOOSER if id in a else TIGHTER
+                self.add(id, effect, self.old.text(id), self.new.text(id))
+            elif a[id] != b[id]:
+                before: list[Decimal] = []
+                after: list[Decimal] = []
+                same = shape(a[id], before) == shape(b[id], after)
+                effect = UNCLEAR
+                if same and all(x <= y for x, y in zip(before, after)):
+                    effect = LOOSER
+                elif same and all(x >= y for x, y in zip(before, after)):
+                    effect = TIGHTER
+                self.add(id, effect, self.old.text(id), self.new.text(id))
+
+    def settings(self) -> None:
+        """Parameters that came out differently, with the rules each has a part in."""
+        a, b = self.old, self.new
+        moved = {r["rule"]: r["effect"] for r in self.rows}
+        for id in sorted(a.parameters.keys() | b.parameters.keys()):
+            x, y = a.definition(id), b.definition(id)
+            if x == y:
+                continue
+            was, now = a.parameters.get(id), b.parameters.get(id)
+            rules = sorted(
+                {
+                    r
+                    for side in (a, b)
+                    for r in side.origins.get(id, {}).get("rules", [])
+                }
+            )
+            # A rule may be about one part of what has a row of its own.
+            effects = {
+                effect
+                for rule in rules
+                for row, effect in moved.items()
+                if row and (rule == row or rule.startswith(row + "."))
+            }
+            if was == now:
+                effect = WORDING  # Only the text or where the value is set.
+            elif was and now and was["bounds"] == now["bounds"] and not rules:
+                effect = WORDING
+            elif was and now and was["bounds"] == now["bounds"] and len(effects) == 1:
+                effect = effects.pop()
+            else:
+                effect = UNCLEAR
+            self.rows.append(dict(rule=id, effect=effect, old=x, new=y, affects=rules))
 
     def undone(self, id: str, old: Data, new: Data) -> None:
         """A plan's steps, who agrees to it and what undoing it may cost."""
@@ -398,7 +463,9 @@ class Review:
         self.workflows()
         # The rest of the program is worked out from the rules and the exports.
         self.wording()
+        self.settings()
         derived = {"decls", "dependencies", "features", "graphs", "packages"}
+        derived.add("parameters")
         self.rest("", a.semantic, b.semantic, derived)
         for part in sorted(a.exports.keys() | b.exports.keys()):
             x, y = a.exports.get(part), b.exports.get(part)
@@ -425,6 +492,26 @@ class Review:
                         brief("", y.get(name)),
                     )
         return self.rows
+
+
+def shape(node: Data, found: list[Decimal]) -> Data:
+    """A requirement without its ages, which are collected in `found`."""
+    if node["op"] == "need":
+        found.append(Decimal(node["age"]))
+        return {k: v for k, v in node.items() if k != "age"}
+    return dict(node, of=[shape(child, found) for child in node["of"]])
+
+
+def shown(ty: str, value: Any) -> str:
+    """A value the way the policy would write it."""
+    if ty == "Duration":
+        for unit, size in (("d", 86400000), ("h", 3600000), ("m", 60000), ("s", 1000)):
+            if int(value) % size == 0:
+                return f"{int(value) // size}{unit}"
+        return f"{value}ms"
+    if ty == "Bool":
+        return str(value).lower()
+    return f"${value}" if ty == "USD" else f'"{value}"' if ty == "Text" else str(value)
 
 
 PLACE = re.compile(r"\.(require|invariant|prefer|confirm|approval)\.\d+$")
@@ -501,5 +588,7 @@ def render(rows: list[Data]) -> str:
             for old, new in pairs:
                 out += [f"    - {old}"] * bool(old)
                 out += [f"    + {new}"] * bool(new)
+            if r.get("affects"):
+                out.append(f"      affects {', '.join(r['affects'])}")
         out.append("")
     return "\n".join(out).rstrip()

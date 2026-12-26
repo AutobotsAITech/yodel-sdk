@@ -9,7 +9,10 @@ algorithms in Python.
 * [What the host supplies](#what-the-host-supplies)
 * [Read a decision](#read-a-decision)
 * [Errors and warnings](#errors-and-warnings)
+* [Test what a policy decides](#test-what-a-policy-decides)
 * [Versions](#versions)
+* [Let the project set a value](#let-the-project-set-a-value)
+* [Accept evidence from more than one source](#accept-evidence-from-more-than-one-source)
 * [Name rules and explain them](#name-rules-and-explain-them)
 * [Say it once](#say-it-once)
 * [Values that may be missing](#values-that-may-be-missing)
@@ -538,13 +541,62 @@ check, the report names it. Compiler errors about a graph show the same path, an
 `yodel test --counterexample` follows the saved paths again. It fails while one is
 still unsafe, and passes once it is refused or leads elsewhere. If a step was renamed
 or removed, the test fails as obsolete, because it no longer checks anything. In a
-project with `cases.json`, `yodel test` runs both.
+project with `cases.json` or `scenarios.test`, `yodel test` runs them all.
+
+## Test what a policy decides
+
+Put `scenarios.test` beside the module. Each test starts from a situation, changes
+some of it and says what should happen. `yodel test` runs these after `cases.json`,
+which still works by itself.
+
+```text
+test "Above the threshold" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100.01 }
+    expect NEEDS_APPROVAL
+    expect approval Buyer
+}
+
+test "The buyer can approve it" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100.01 }
+    approve Buyer
+    expect ALLOW
+}
+```
+
+`fixture("base")` is `base` in `cases.json`. Any other name, such as
+`fixture("returning")`, is `fixtures/returning.json`, which holds one such situation.
+
+`with` sets fields that are already there. Write each value as the policy would: `$100`,
+`3`, `15m`, `true`, `"text"` or `instant "2027-01-04T18:00:00.000Z"`. A value of another
+type is a mistake, not a conversion. Unless the fixture has its own `facts`, they agree
+with the changed proposals, so change a fact to say that the world differs.
+
+`approve` records a yes to exactly what was decided, then decides again. The first
+`expect` is the verdict. These can follow it:
+
+| Expectation | Holds when |
+| --- | --- |
+| `expect rule PlaceOrder.require.1 failed` | That rule is among the reasons |
+| `expect approval Buyer` | That role still has to say yes |
+| `expect fact Current is STALE` | The fact has that [status](#facts) |
+| `expect refresh Current` | Looking it up again is still a way forward |
+| `expect requirement CurrentQuote is UNSATISFIED` | The [requirement](#accept-evidence-from-more-than-one-source) came to that: `SATISFIED`, `UNSATISFIED` or `BLOCKED` |
+
+A failure gives the line, the title and what happened instead. `yodel test --scenario
+"Above the threshold"` runs the one with exactly that title. Scenarios work with any
+version of the language, and changing one leaves the policy's digest as it was.
 
 ## Versions
 
-Start a file with `language 2.0` to say what it was written for. A compiler that
-reads another version refuses the file. The line is optional and doesn't change
-the digest.
+Start a file with `language 2.0` or `language 2.1` to say what it was written for. A
+compiler refuses any other version. A module without the line is 2.0, and an included
+file without it follows the module. A 2.1 module can include a 2.0 file, but not the
+other way round.
+
+Version 2.1 adds [parameters](#let-the-project-set-a-value) and
+[requirements](#accept-evidence-from-more-than-one-source). In 2.0 their words are
+ordinary names. Moving to 2.1 changes the digest even if no rule changes, so compare
+the two with `yodel diff` and collect approvals again.
 
 The evaluator refuses a compiled program from another version, and any clause it
 doesn't know. Compile again after an upgrade. A new digest voids approvals unless
@@ -552,6 +604,94 @@ they use `bind contract`.
 
 `exports.json` has its own version, such as `1.0` or `2.3.1`. Only `module`,
 `version` and `records` are required. After you change the file, run `yodel lock`.
+
+## Let the project set a value
+
+A parameter is a constant that a project may change, within bounds that the policy
+sets. It needs `language 2.1`.
+
+```text
+param ApprovalThreshold: USD = $100 within [$0 .. $300]
+param QuoteLifetime: Duration = 15m within [1m .. 30m]
+```
+
+The type is `Bool`, `Text`, `Int64`, `Decimal`, `USD` or `Duration`. `within` is
+optional, includes both ends and works for types that have an order. The default and
+the bounds are written out, not worked out.
+
+Set a value in `yodel.toml`. Leave one out to use its default.
+
+```toml
+[parameters]
+ApprovalThreshold = "125"
+QuoteLifetime = "600000"
+```
+
+Amounts and counts are strings, durations are strings of milliseconds, and a Bool is
+`true` or `false`. The value is settled when the policy is compiled. A request, a
+model or the environment can't change it.
+
+Use a parameter in a condition, a budget, `fresh` or a requirement. Places that take
+only a literal, such as `expires`, `elapsed` and `suppress`, refuse one with
+`PARAM_POSITION`. Declare parameters in the module, not in a file it includes.
+
+Every value and bound is part of the digest, used or not. `yodel diff` shows the old and
+new value, where each came from and the rules it affects. Setting a value to its own
+default changes only where it came from.
+
+## Accept evidence from more than one source
+
+`require fresh(...)` asks for one fact. A requirement can accept any of several. It
+needs `language 2.1`.
+
+```text
+requirement CurrentQuote for p: Offer {
+    either {
+        need Current(p.intent) fresh QuoteLifetime
+    } or {
+        need Backup(p.intent) fresh 5m
+    }
+}
+
+action PlaceOrder for p: Offer observes e: Order {
+    authority Buy
+    satisfy CurrentQuote(p)
+    ...
+}
+```
+
+Everything in a block has to hold, and one branch of `either` does. A block can also
+`satisfy` another requirement about the same proposal. Look each fact up by a field of
+the proposal that is always there. Its age is a length of time or a parameter, and if
+the fact declares a shorter one, that applies.
+
+This is separate from [`evidence`](#evidence), which judges a receipt, and from `requires`,
+which names what the connector can do. Only an action that writes can satisfy a
+requirement. It is judged again on every decision, including after a yes, but not when
+the receipt comes in.
+
+| What a source said | Its part of the requirement |
+| --- | --- |
+| `CURRENT` | Holds |
+| `MISSING`, `STALE`, `FUTURE`, `NO_ROW` | Doesn't hold, but another branch can |
+| `ISSUER`, `UNTRUSTED`, `CONFLICTED`, `ERROR` | Stops the whole requirement, whatever the other branches say |
+
+The last row is stricter than `require fresh(...)`, where an answer from another issuer
+counts as missing. A faulty backup can therefore stop an order that the main source
+would allow. Leave an answer out of the snapshot if you know it isn't good.
+
+An unsatisfied requirement gives `NEEDS_EVIDENCE` and a stopped one gives `BLOCKED`.
+A satisfied one permits nothing by itself. The first branch that holds, in the order
+written, is the one the decision rests on, and only its facts join `facts`.
+
+`policy.evaluate` returns `requirements`, with each branch and what it found. While
+either of two sources would do, neither is in `refreshes(result)`.
+`yodel.facts.options(result)` lists the ways to settle each open choice, and `explain`
+puts them in words. The requirements of one action can ask for 256 facts in all, in
+blocks up to 16 deep.
+
+The [purchase example with two catalogs](examples/purchase-sources/README.md) uses all of
+this.
 
 ## Name rules and explain them
 
@@ -1062,7 +1202,8 @@ Python, use `yodel.describe`.
 
 `yodel.builder` has a class for each block. `Action` needs only what the manifest
 can't supply. `approval` takes one `Approval` or several. There are also
-`Constant`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan`, `Step` and
+`Constant`, `Param`, `Requirement`, `Either`, `Need`, `Satisfy`, `Function`, `Decision`,
+`Contract`, `Record`, `Field`, `Plan`, `Step` and
 `Workflow`, which writes a strategy that uses a standard workflow.
 `rule(test, name, because)` writes a named rule. `Approval` covers the whole candidate
 unless you pass `material` or `contract`. Each block takes `let`. `Field(unchecked=...)`

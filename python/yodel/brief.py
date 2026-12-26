@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 from . import Data, digest
 from .describe import fields as described, model_context
+from .facts import options
 from .policy import Policy, stamp
 from .snapshot import declaration, limits
 
@@ -45,6 +46,8 @@ REFUSED = dict(
     DECLINED="A person said no.",
     PAUSED="Work is paused.",
     CONFLICTED="Two sources disagree.",
+    ISSUER="A source isn't one the policy accepts.",
+    UNTRUSTED="A source couldn't be vouched for.",
 )
 FAILED = set(
     "invalid blocked expired declined conflict uncertain noEffect unsupported".split()
@@ -141,6 +144,15 @@ def brief(
     for fact in (result or {}).get("facts", []):
         if fact["status"] != "CURRENT":
             needed.append(f"Look up {words(fact['fact'])} again.")
+    for choice in options(result or {}):
+        ways = [
+            " and ".join(f"look up {words(f)} again" for f, _, act in way)
+            for way in choice
+            if way and all(act == "REFRESH" for _, _, act in way)
+        ]
+        if ways:
+            text = ", or ".join(ways)
+            needed.append(f"{text[0].upper()}{text[1:]}.")
     decision = (result or {}).get("decision", {"reasons": []})
     for reason in policy.reasons(decision):
         code, because = reason["code"], reason["because"]

@@ -2,6 +2,10 @@ use crate::*;
 use chrono::{NaiveDate, NaiveDateTime};
 use regex::Regex;
 use std::sync::LazyLock;
+mod newer;
+mod suite;
+pub use newer::SCALARS;
+pub use suite::suite;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"\A(?:[ \t\n]+|\r\n|[A-Za-z_][a-zA-Z0-9_]*|\$?-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:ms|[smhd])?|"(?:[^"\\\x00-\x1f]|\\.)*"|=>|[=!<>]=|[{}(),.\[\]:<>=+*-])"#).unwrap()
@@ -88,11 +92,15 @@ pub fn literal(token: &str) -> Res {
     Ok(json!([ty, "lit", raw]))
 }
 
-/// The language version this compiler reads. A file may name it to be refused by
-/// a compiler that would read it differently.
+/// The language a file is in unless it names another.
 pub const LANGUAGE: &str = "2.0";
+/// Every language this compiler reads, oldest first. A file names one to be refused
+/// by a compiler that would read it differently.
+pub const LANGUAGES: [&str; 2] = [LANGUAGE, "2.1"];
 /// Words that start a declaration.
 const DECLARATIONS: &str = "goal plan policy strategy fact claim function const record contract decision connector binding evidence action";
+/// Words that start a declaration from language 2.1 on.
+const NEWER: &str = "param requirement";
 /// Declarations that modules can share by including a file.
 const SHARED: &str = "const function fact claim evidence";
 /// Attributes accepted after a record field.
@@ -127,7 +135,16 @@ struct Local {
     value: V,
     used: bool,
 }
+/// Where two dots, or a dot and a name, may follow a number.
+#[derive(Clone, Copy, PartialEq)]
+enum Dots {
+    Never,
+    Range,
+    Any,
+}
 struct Parser<'a> {
+    /// The language this file is read as.
+    language: &'static str,
     ts: Vec<(&'a str, usize, usize)>,
     i: usize,
     file: &'a str,
@@ -269,6 +286,7 @@ impl<'a> Parser<'a> {
         Ok(json!([n, self.typ(0)?]))
     }
     fn count(&mut self, positive: bool) -> Result<&'a str, String> {
+        self.fixed()?;
         let x = self.pop()?;
         ensure(
             x.parse::<i64>().is_ok_and(|i| i >= positive as i64) && !x.starts_with('-'),
@@ -503,6 +521,7 @@ impl<'a> Parser<'a> {
     }
     /// A length of time as whole seconds, for a budget that counts them.
     fn seconds(&mut self) -> Res {
+        self.fixed()?;
         let time = literal(self.pop()?)?;
         let ms = s(&time[2]).parse::<i64>().ok();
         let ms = ms.filter(|n| time[0] == "Duration" && n % 1000 == 0);
@@ -777,7 +796,10 @@ impl<'a> Parser<'a> {
                 }
                 "description" | "unit" | "unchecked" => json!(self.text()?),
                 "source" => json!(self.reference()?),
-                "freshness" => literal(self.pop()?)?,
+                "freshness" => {
+                    self.fixed()?;
+                    literal(self.pop()?)?
+                }
                 "uses" => {
                     self.want("[")?;
                     let mut uses = vec![self.word()?];
@@ -982,13 +1004,17 @@ impl<'a> Parser<'a> {
         let Some(source) = library[file].as_str() else {
             return vec![self.problem(format!("INCLUDE_MISSING {file}"))];
         };
-        let mut shared = match parser(module, source, file) {
+        let mut shared = match parser(module, source, file, self.language, Dots::Range) {
             Ok(p) => p,
             Err(e) => return fail(e),
         };
         let mut none = (vec![], vec![]);
         let mut problems = match shared.header(&mut none.0, &mut none.1) {
             Err(e) => vec![shared.problem(e)],
+            // Older text keeps its own grammar. Newer text needs a newer module.
+            Ok(()) if rank(shared.language) > rank(self.language) => {
+                return fail(format!("INCLUDE_LANGUAGE {}", shared.language));
+            }
             Ok(()) if !none.0.is_empty() || !none.1.is_empty() => {
                 return fail("INCLUDE_NESTED".into());
             }
@@ -1092,6 +1118,9 @@ impl<'a> Parser<'a> {
             return Err(problems);
         }
         let mut ast = json!({"imports":imports,"decls":decls,"sourceMap":self.spans});
+        if self.newer() {
+            ast["language"] = json!(self.language);
+        }
         if !obj(&self.messages).is_empty() {
             ast["messages"] = self.messages.clone();
         }
@@ -1115,8 +1144,12 @@ impl<'a> Parser<'a> {
     /// Does a declaration start here, at the beginning of a line?
     fn declares(&self) -> bool {
         let (t, start, _) = self.ts[self.i];
-        (start == 0 || self.source.as_bytes()[start - 1] == b'\n')
-            && DECLARATIONS.split_whitespace().any(|k| k == t)
+        (start == 0 || self.source.as_bytes()[start - 1] == b'\n') && self.starts(t)
+    }
+    /// Whether this word starts a declaration in the language of this file.
+    fn starts(&self, word: &str) -> bool {
+        let known = |words: &str| words.split_whitespace().any(|k| k == word);
+        known(DECLARATIONS) || self.newer() && known(NEWER)
     }
     fn header(
         &mut self,
@@ -1125,10 +1158,9 @@ impl<'a> Parser<'a> {
     ) -> Result<(), String> {
         if self.take("language") {
             let version = self.peek();
-            ensure(
-                version == LANGUAGE,
-                &format!("LANGUAGE_VERSION {version} is not supported"),
-            )?;
+            let known = LANGUAGES.into_iter().find(|v| *v == version);
+            self.language =
+                known.ok_or_else(|| format!("LANGUAGE_VERSION {version} is not supported"))?;
             self.pop()?;
         }
         while self.take("import") {
@@ -1212,6 +1244,19 @@ impl<'a> Parser<'a> {
                         v[k] = json!(eff);
                     }
                     "authority" => v[k] = json!(self.reference()?),
+                    "satisfy" if self.newer() => {
+                        let i = self.i;
+                        let (group, binder) = self.satisfy()?;
+                        let short = group.rsplit('.').next().unwrap();
+                        let key = self.unique(format!("{id}.{short}"))?;
+                        if v.get(k).is_none() {
+                            v[k] = json!([]);
+                        }
+                        v[k].as_array_mut()
+                            .ok_or("CLAUSE")?
+                            .push(json!([key, group, binder]));
+                        self.span(&key, i);
+                    }
                     "execution" => {
                         self.want("{")?;
                         self.want("profile")?;
@@ -1257,10 +1302,7 @@ impl<'a> Parser<'a> {
     fn declaration(&mut self, module: &str, decls: &mut V) -> Result<(), String> {
         let start = self.i;
         let kind = self.peek();
-        ensure(
-            DECLARATIONS.split_whitespace().any(|k| k == kind),
-            &format!("DECLARATION {kind}"),
-        )?;
+        ensure(self.starts(kind), &format!("DECLARATION {kind}"))?;
         self.pop()?;
         let name = if kind == "binding" {
             format!("binding.{}", self.reference()?)
@@ -1275,7 +1317,10 @@ impl<'a> Parser<'a> {
         ensure(decls.get(&id).is_none(), "DUPLICATE")?;
         let mut v = json!({"kind":kind});
         self.closed = matches!(kind, "function" | "const" | "decision");
-        if matches!(kind, "goal" | "plan" | "evidence" | "fact" | "decision") {
+        if matches!(
+            kind,
+            "goal" | "plan" | "evidence" | "fact" | "decision" | "requirement"
+        ) {
             self.want("for")?;
             v["input"] = self.binder()?;
             self.declare_binder(&v["input"])?;
@@ -1375,6 +1420,8 @@ impl<'a> Parser<'a> {
                 self.want("=")?;
                 v["body"] = self.expression()?;
             }
+            "param" => self.parameter(&mut v, &id)?,
+            "requirement" => v["of"] = self.needs(&id, 0)?,
             "record" => {
                 self.want("{")?;
                 let mut fields = json!({});
@@ -1425,7 +1472,10 @@ impl<'a> Parser<'a> {
             self.clauses(&mut v, &id, "confirm")?
         }
         self.close(0)?;
-        if !matches!(kind, "fact" | "const" | "contract") {
+        if !matches!(
+            kind,
+            "fact" | "const" | "contract" | "param" | "requirement"
+        ) {
             self.want("}")?
         }
         self.span(&id, start);
@@ -1459,16 +1509,26 @@ fn unread(module: &str, e: &str) -> Problem {
 }
 /// `library` has the text of each file the module may include.
 pub fn parse(module: &str, source: &str, file: &str, library: &V) -> Result<V, Vec<Problem>> {
-    parser(module, source, file)
+    parser(module, source, file, LANGUAGE, Dots::Range)
         .map_err(|e| vec![unread(module, &e)])?
         .module(module, library)
 }
 pub fn test(source: &str) -> Res {
-    parser("test", source, "fixture")?.test_contract(source)
+    parser("test", source, "fixture", LANGUAGE, Dots::Never)?.test_contract(source)
 }
-fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>, String> {
+fn rank(language: &str) -> usize {
+    LANGUAGES.iter().position(|v| *v == language).unwrap_or(0)
+}
+/// Split a file into words. It is in `language` unless its header says otherwise.
+fn parser<'a>(
+    module: &str,
+    source: &'a str,
+    file: &'a str,
+    language: &'static str,
+    dots: Dots,
+) -> Result<Parser<'a>, String> {
     ensure(source.len() <= 262144, "SOURCE_SIZE")?;
-    let mut ts = vec![];
+    let mut ts: Vec<(&str, usize, usize)> = vec![];
     let mut i = 0;
     while i < source.len() {
         if let Some(len) = comment(&source[i..]).map_err(|e| format!("{e} at {i}"))? {
@@ -1483,9 +1543,20 @@ fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>
         let end = i + t.len();
         ensure(t.len() <= 8192 && ts.len() < 32768, "TOKEN_LIMIT")?;
         if t != "-" && t.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '$') {
+            let rest = &source[end..];
+            let dotted = match dots {
+                Dots::Never => false,
+                Dots::Any => rest.starts_with('.'),
+                Dots::Range => {
+                    let named = matches!(ts.as_slice(), [first, _, ..] if first.0 == "language");
+                    let read = if named { ts[1].0 } else { language };
+                    read != LANGUAGE && rest.starts_with("..")
+                }
+            };
             ensure(
-                !source[end..]
-                    .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'),
+                dotted
+                    || !rest
+                        .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'),
                 "NUMBER",
             )?
         }
@@ -1496,6 +1567,7 @@ fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>
     }
     ts.push(("", i, i));
     Ok(Parser {
+        language,
         ts,
         i: 0,
         file,

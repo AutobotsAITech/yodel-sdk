@@ -340,7 +340,10 @@ class Unknown(Case):
         source = package()["source"].removeprefix("language 2.0\n")
         built, _ = compiled("language 2.0\n" + source)
         self.assertEqual(built["semanticDigest"], shop()[0]["semanticDigest"])
-        for version in ("1.0", "2.1", "3.0"):
+        self.assertEqual(
+            compiled("language 2.1\n" + source)[0]["semantic"]["language"], "2.1"
+        )
+        for version in ("1.0", "2.2", "3.0"):
             with self.assertRaisesRegex(ValueError, "LANGUAGE_VERSION"):
                 compiled(f"language {version}\n" + source)
 

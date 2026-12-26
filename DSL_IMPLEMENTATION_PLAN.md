@@ -1,6 +1,6 @@
 # Yodel implementation plan for evidence requirements, typed parameters and native tests
 
-**Status** — Design proposal for review. The syntax below describes future behavior. The only deliverable in this change is the plan.
+**Status** — Implemented as language 2.1. See the [language guide](LANGUAGE.md#versions). Nobody had deployed 2.0 yet, so the frozen 2.0 baselines in section 1 and the offline comparison under Rollout were left out.
 
 ## End state
 

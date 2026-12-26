@@ -25,7 +25,7 @@ fn nearest<'a>(name: &str, options: impl Iterator<Item = &'a str>) -> Option<&'a
         .min_by_key(close)
         .filter(|o| close(o) * 3 <= name.len().max(3))
 }
-const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because mention fresh step undo within graph version";
+const CLAUSES: &str = "subject apply allow prohibit invariant budget confirm require prefer track approval effect authority acquire execution requires issuer bind expires uses because mention fresh step undo within graph version satisfy need either";
 
 /// Explain a message, given the source text of the rule it is about.
 fn explain(text: &str, r: &V, names: &V) -> Option<String> {
@@ -88,7 +88,31 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "PLAN_BUDGET" => "A plan limits spend or liability. Put other limits in a policy.".into(),
         "DUPLICATE" if words.len() == 2 => format!("Something else is already called {second}."),
         "SCOPE_REMOVED" => "Policies no longer take a scope. Write `policy Name {`.".into(),
-        "LANGUAGE_VERSION" => format!("This compiler reads language {}.", syntax::LANGUAGE),
+        "LANGUAGE_VERSION" => format!("This compiler reads language {}.", syntax::LANGUAGES.join(" and ")),
+        "INCLUDE_LANGUAGE" => format!("The module that includes this is older. Start it with `language {second}`, or write this file in the module's language."),
+        "PARAM_SCALAR" => format!("A parameter is one of {}.", syntax::SCALARS.replace(' ', ", ")),
+        "PARAM_LITERAL" => "A default or a bound is written out, as in $100, 15m or 3. It can't be worked out from something else.".into(),
+        "PARAM_TYPE" if second == "expected" => format!("This parameter is {}, and the value is {last}.", words.get(2)?),
+        "PARAM_TYPE" if last == "table" => "Write `[parameters]` in yodel.toml, with one line for each value.".into(),
+        "PARAM_TYPE" => "Amounts and counts are strings in yodel.toml, durations are strings of milliseconds, and a Bool is true or false.".into(),
+        "PARAM_RANGE" => "Change the value, or the bounds after `within`. Both ends are allowed.".into(),
+        "PARAM_UNKNOWN" => format!("yodel.toml sets {second}, but this module declares no such parameter."),
+        "PARAM_LANGUAGE" => "yodel.toml sets parameters. Start the module with `language 2.1` to declare them.".into(),
+        "PARAM_POSITION" => format!("{second} can't be used here yet. Write the value out."),
+        "REQUIREMENT_CYCLE" => "A requirement can't need itself. Follow the names above and remove one.".into(),
+        "REQUIREMENT_LIMIT" => format!("All the requirements of one action may ask for {} facts, in blocks up to {} deep.", engine::LEAVES, engine::DEPTH),
+        "REQUIREMENT_EMPTY" => "Say what is needed, as in `need Current(p.intent) fresh 15m`.".into(),
+        "REQUIREMENT_DUPLICATE" => "This is asked for twice in the same place. Remove one.".into(),
+        "REQUIREMENT_EFFECT" => "Only an action that writes can satisfy a requirement so far. Use `require fresh(...)`.".into(),
+        "REQUIREMENT_BINDER" => "A requirement is about the whole proposal, so pass that and nothing else.".into(),
+        "REQUIREMENT_KEY" => "Look the fact up by a field of the proposal that is always there and has the type the fact takes.".into(),
+        "REQUIREMENT_AGE" => "Write a length of time, as in 15m, or name a Duration parameter.".into(),
+        "SCENARIO_INDEX" => "Number the items of a list from 0, as in candidates[0].".into(),
+        "SCENARIO_LITERAL" => "Set a field to a value that is written out, such as $100, 3, true, \"text\" or instant \"...\".".into(),
+        "SCENARIO_ASSERTION" => "Expect a rule, an approval, a fact, a refresh or a requirement.".into(),
+        "SCENARIO_OVERLAP" => "Another line already sets this, or something it is part of.".into(),
+        "SCENARIO_DUPLICATE" => "Another test has this title.".into(),
+        "SCENARIO_LIMIT" => "This is more than one suite may hold.".into(),
         "GOAL_MULTIPLE" => "A module has one goal. Put the others in modules of their own.".into(),
         "GOAL" => "Declare a goal.".into(),
         "ALLOW_DUPLICATE" => "Give an action one block of its own. Rules it shares can go in `allow This, Other as p { ... }`.".into(),

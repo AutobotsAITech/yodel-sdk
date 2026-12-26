@@ -1,0 +1,77 @@
+// What the policy should decide, and what it should ask for when it can't.
+// The starting situation is `base` in cases.json, where it is 18:00.
+
+test "A small order needs nobody" for BuyItem {
+    given fixture("base")
+    expect ALLOW
+    expect requirement CurrentQuote is SATISFIED
+}
+
+test "At the threshold" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100 }
+    expect ALLOW
+}
+
+test "Above the threshold" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100.01 }
+    expect NEEDS_APPROVAL
+    expect rule PlaceOrder.buyerReview failed
+    expect approval Buyer
+}
+
+test "The buyer can approve it" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100.01 }
+    approve Buyer
+    expect ALLOW
+}
+
+test "Nobody can approve an order over the limit" for BuyItem {
+    given fixture("base") with { candidates[0].total = $300.01 }
+    approve Buyer
+    expect DENY
+    expect rule BuyItem.allow.1.require.4 failed
+}
+
+test "The backup is enough when the first quote is old" for BuyItem {
+    given fixture("base") with {
+        facts.Current.observed = instant "2027-01-04T17:45:00.000Z"
+    }
+    expect ALLOW
+    expect requirement CurrentQuote is SATISFIED
+    expect fact Backup is CURRENT
+}
+
+test "Both quotes expire at the exact boundary" for BuyItem {
+    given fixture("base") with {
+        facts.Current.observed = instant "2027-01-04T17:45:00.000Z",
+        facts.Backup.observed = instant "2027-01-04T17:55:00.000Z"
+    }
+    expect NEEDS_EVIDENCE
+    expect rule PlaceOrder.CurrentQuote failed
+    expect requirement CurrentQuote is UNSATISFIED
+    expect fact Current is STALE
+    expect refresh Current
+    expect refresh Backup
+}
+
+test "A price that moved in both catalogs needs a new proposal" for BuyItem {
+    given fixture("base") with {
+        facts.Current.rows[0].total = $95,
+        facts.Backup.rows[0].total = $95
+    }
+    expect NEEDS_EVIDENCE
+    expect fact Current is NO_ROW
+}
+
+test "An answer from the wrong issuer blocks the order" for BuyItem {
+    given fixture("base") with { facts.Backup.issuer = "Mallory" }
+    expect BLOCKED
+    expect requirement CurrentQuote is BLOCKED
+    expect fact Backup is ISSUER
+}
+
+test "A second order is refused" for BuyItem {
+    given fixture("base") with { usage.writes = 1 }
+    expect BUDGET_EXHAUSTED
+    expect rule Limits.budget.writes failed
+}

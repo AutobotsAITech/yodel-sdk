@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 
 from pathlib import Path
 from typing import Any
@@ -203,14 +204,39 @@ def included(base: Path, source: str) -> dict[str, str]:
     return found
 
 
+def settings(base: Path) -> Data:
+    """The parameters a project sets under `[parameters]` in its yodel.toml."""
+    if not (base / "yodel.toml").is_file():
+        return {}
+    found = tomllib.loads(read(base, "yodel.toml").decode()).get("parameters", {})
+    if not isinstance(found, dict):
+        raise ValueError("PARAM_TYPE parameters is not a table in yodel.toml")
+    for name, value in found.items():
+        if type(value) not in (str, bool):
+            raise ValueError(
+                f"PARAM_TYPE yodel.toml has to give {name} as a string, or as true or "
+                'false, such as "125" for $125 and "600000" for 10m'
+            )
+    return found
+
+
+def unlocked(outcome: Data, parameters: Data) -> bool:
+    """Whether a sealed policy would run with other parameters than it was sealed with."""
+    pin = outcome.get("parametersDigest")
+    return bool(pin != (digest(parameters) if parameters else None))
+
+
 def gather(base: Path, name: str, source: str | None, file: str) -> Data:
     """Read one module and the exports it is locked to."""
     exports, lock = closure(base)
+    parameters = settings(base)
     if source is None:
         source = read(base, "module.yodel").decode()
         for outcome in exports["outcomes"].values():
             if "sourceDigest" in outcome and outcome["sourceDigest"] != digest(source):
                 raise ValueError("SOURCE_LOCK")
+            if "sourceDigest" in outcome and unlocked(outcome, parameters):
+                raise ValueError("PARAMETER_LOCK")
             for filename, pin in outcome.get("assets", {}).items():
                 if (
                     "/" in filename
@@ -218,13 +244,14 @@ def gather(base: Path, name: str, source: str | None, file: str) -> Data:
                 ):
                     raise ValueError("ASSET_LOCK")
     includes = included(base, source)
+    more = dict(includes=includes, parameters=parameters)
     return dict(
         module=name,
         source=source,
         file=file,
         exports=exports,
         lock=lock,
-    ) | (dict(includes=includes) if includes else {})
+    ) | {k: v for k, v in more.items() if v}
 
 
 def compile(
@@ -281,6 +308,12 @@ def diff(old: Data, new: Data) -> Data:
     walk(old.get("messages", {}), new.get("messages", {}), "/messages")
     # Why an action asks nobody is there for whoever reviews it.
     walk(old.get("unasked", {}), new.get("unasked", {}), "/unasked")
+    # Where each parameter's value came from, which the rules can't show.
+    walk(
+        old.get("parameterSources", {}),
+        new.get("parameterSources", {}),
+        "/parameterSources",
+    )
     return dict(changes=changes, reviewRequired=bool(changes), approvalTransfers=False)
 
 

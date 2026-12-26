@@ -11,6 +11,7 @@ mod engine;
 mod explore;
 mod graph;
 mod lint;
+mod params;
 mod plan;
 mod primitives;
 mod syntax;
@@ -41,6 +42,10 @@ fn run(r: &V) -> Res {
         "validatePath" => graph::path(r),
         "replan" => derive::replan(r),
         "testParse" => syntax::test(s(&r["source"])),
+        "scenarioParse" => match syntax::suite(s(&r["source"])) {
+            Ok(found) => Ok(found),
+            Err(p) => Ok(diagnose::report(r, &[p])),
+        },
         "compile" => compiler::compile(r),
         "verifyGraph" => compiler::verify(r),
         "compare" => decision::compare(r),

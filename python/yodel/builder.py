@@ -91,6 +91,71 @@ class Constant:
 
 
 @dataclass(frozen=True)
+class Param:
+    """A value the project can set in yodel.toml. This needs language 2.1."""
+
+    name: str
+    type: Literal["Bool", "Text", "Int64", "Decimal", "USD", "Duration"]
+    default: str
+    within: tuple[str, str] | None = None
+
+    def render(self) -> str:
+        bounds = (
+            f" within [{self.within[0]} .. {self.within[1]}]" if self.within else ""
+        )
+        return f"param {identifier(self.name)}: {self.type} = {self.default}{bounds}"
+
+
+@dataclass(frozen=True)
+class Need:
+    """A fact, the field of the proposal to find it by and how old it may be."""
+
+    fact: str
+    key: str
+    fresh: str
+
+    def render(self) -> str:
+        return f"need {self.fact}({self.key}) fresh {self.fresh}"
+
+
+@dataclass(frozen=True)
+class Satisfy:
+    """Another requirement, about the same proposal."""
+
+    name: str
+    binder: str
+
+    def render(self) -> str:
+        return f"satisfy {self.name}({identifier(self.binder)})"
+
+
+@dataclass(frozen=True)
+class Either:
+    """Branches of which one has to hold. Everything in a branch has to."""
+
+    branches: tuple[tuple["Need | Satisfy | Either", ...], ...]
+
+    def render(self) -> str:
+        if len(self.branches) < 2:
+            raise ValueError("REQUIREMENT_EMPTY")
+        blocks = (" ".join(i.render() for i in b) for b in self.branches)
+        return "either " + " or ".join(f"{{ {b} }}" for b in blocks)
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """Which facts permit an action. This needs language 2.1."""
+
+    name: str
+    input: str
+    needs: tuple[Need | Satisfy | Either, ...]
+
+    def render(self) -> str:
+        body = " ".join(n.render() for n in self.needs)
+        return f"requirement {identifier(self.name)} for {self.input} {{ {body} }}"
+
+
+@dataclass(frozen=True)
 class Function:
     """A named expression. Without `returns` it is a condition."""
 
@@ -353,6 +418,8 @@ class Action:
     let: Names = ()
     # Why nobody is asked, if there is no approval.
     unasked: str | None = None
+    # Requirements that the proposal has to satisfy. These need language 2.1.
+    satisfy: tuple[Satisfy, ...] = ()
 
     def render(self) -> str:
         approvals = self.approval or ()
@@ -363,6 +430,7 @@ class Action:
             f"authority {self.authority}",
             lets(self.let),
             lines("require", self.require),
+            *(s.render() for s in self.satisfy),
             *(a.render() for a in approvals),
             f"approval none because {json.dumps(self.unasked, ensure_ascii=False)}"
             if self.unasked
