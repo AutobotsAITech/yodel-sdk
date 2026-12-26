@@ -1092,6 +1092,19 @@ fn delegated(snap: &V, action: &str, decls: &V) -> bool {
     let Some(chain) = snap.get("delegation") else {
         return s(actor) == owner;
     };
+    // A grant must cover the subject derived from the actual request. The
+    // supplied snapshot subject alone cannot establish that relationship.
+    let Ok((_, goal)) = only(decls, "goal") else {
+        return false;
+    };
+    let mut path = s(&goal["subject"]).split('.');
+    if path.next() != goal["input"][0].as_str() {
+        return false;
+    }
+    let subject = path.try_fold(&snap["request"], |record, field| record.get(field));
+    if subject != snap.get("subject") || snap["subject"]["tenant"] != snap["tenant"] {
+        return false;
+    }
     if !chain.is_array() || !(1..=8).contains(&arr(chain).len()) {
         return false;
     }
@@ -1600,7 +1613,15 @@ pub fn run(r: &V) -> Res {
             let snap = &r["snapshot"];
             let decls = &r["program"]["decls"];
             let action = s(&snap["action"]);
+            let (_, goal) = only(decls, "goal")?;
             let authorized = types::valid("Instant", &snap["instant"])
+                && types::check(
+                    &snap["request"],
+                    s(&goal["input"][1]),
+                    &r["exports"],
+                    &snap["tenant"],
+                )
+                .is_ok()
                 && decls[action]["kind"] == "action"
                 && snap.get("delegation").is_some()
                 && delegated(snap, action, decls);

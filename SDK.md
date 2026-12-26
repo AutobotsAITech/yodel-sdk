@@ -230,8 +230,10 @@ against current grants, facts, approvals and usage before reserving it.
 
 `yodel.activate` accepts synthetic providers. It checks compiler warnings,
 providers and the graph, then asks a trusted host to verify runtime evidence
-for `privacy` and `composition`. Supply `accept_control(program_digest, row)`
-as a keyword callback. It must check evidence for this build, graph, property
+for `privacy` and `composition`. Supply `accept_control(bundle_digest, row)`
+as a keyword callback. Pin evidence to `yodel.digest(bundle)`, returned as
+`bundleDigest` at activation. This covers field permissions and descriptions
+that the authorization digest excludes. Check evidence for the build, graph, property
 and deployment and return exactly `True` to accept it. An absent callback
 fails closed for runtime and external controls. Add required properties with
 `required=frozenset({"..."})`. Missing, bounded or unchecked required

@@ -306,6 +306,9 @@ def activate(
     report = explorer.verify(directory(name))
     if report.get("program") != bundle["semanticDigest"] or explorer.found(report):
         raise ValueError("CONTROL_VERIFICATION")
+    # Field projections and model-facing descriptions live outside the
+    # authorization digest. Evidence must cover the exact reviewed bundle.
+    bundle_digest = digest(bundle)
     controls = required | {"privacy", "composition"}
     for graph in report["graphs"]:
         for control in sorted(controls):
@@ -322,13 +325,14 @@ def activate(
                 if (
                     row["verdict"] not in ("RUNTIME_CHECK", "EXTERNAL")
                     or not accept_control
-                    or accept_control(report["program"], copy.deepcopy(row)) is not True
+                    or accept_control(bundle_digest, copy.deepcopy(row)) is not True
                 ):
                     raise ValueError(f"CONTROL_UNVERIFIED {control}")
     if not report["graphs"]:
         raise ValueError("CONTROL_MISSING graph")
     return {
         "profile": "Simulation",
+        "bundleDigest": bundle_digest,
         "semanticDigest": bundle["semanticDigest"],
         "bindings": sorted(exports["connectors"]),
     }

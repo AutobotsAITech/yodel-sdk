@@ -604,6 +604,7 @@ class Runner:
         check = self.policy.ask(
             "checkDelegation",
             snapshot=dict(
+                request=state["request"],
                 principal=state["by"],
                 subject=subject,
                 tenant=subject["tenant"],

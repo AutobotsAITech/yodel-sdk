@@ -1,6 +1,7 @@
 """Regressions for purchase authoring, authority, information flow and ranking."""
 
 from copy import deepcopy
+from unittest.mock import patch
 import json
 from pathlib import Path
 import subprocess
@@ -256,14 +257,14 @@ record Offer {
             y.activate("dinner", providers)
         accepted = []
 
-        def check(program, row):
-            accepted.append((program, row["property"]))
+        def check(bundle, row):
+            accepted.append((bundle, row["property"]))
             return row["verdict"] == "RUNTIME_CHECK"
 
         profile = y.activate("dinner", providers, accept_control=check)
         self.assertEqual(
             set(accepted),
-            {(profile["semanticDigest"], prop) for prop in ["privacy", "composition"]},
+            {(profile["bundleDigest"], prop) for prop in ["privacy", "composition"]},
         )
         with self.assertRaisesRegex(ValueError, "CONTROL_MISSING"):
             y.activate(
@@ -272,6 +273,27 @@ record Offer {
                 required=frozenset(["unknown"]),
                 accept_control=check,
             )
+
+    def test_activation_cannot_reuse_evidence_after_projection_change(self):
+        providers = set(y.closure(y.directory("dinner"))[0]["issuers"])
+        bundle = y.compile("dinner")
+        reviewed = y.digest(bundle)
+
+        def accept(current, row):
+            return current == reviewed
+
+        self.assertEqual(
+            y.activate("dinner", providers, accept_control=accept)["bundleDigest"],
+            reviewed,
+        )
+        fields = bundle["fields"]
+        field = next(iter(next(iter(fields.values())).values()))
+        field["uses"] = ["model"]
+        with (
+            patch.object(y, "compile", return_value=bundle),
+            self.assertRaisesRegex(ValueError, "CONTROL_UNVERIFIED"),
+        ):
+            y.activate("dinner", providers, accept_control=accept)
 
     def test_grants_can_only_narrow_authority(self):
         a = grant("ana", "desk", self.snap["subject"])
@@ -303,6 +325,28 @@ record Offer {
         self.assertEqual(
             self.p.authorize(dict(self.snap, delegation=[a]))["verdict"], "DENY"
         )
+
+    def test_grant_must_match_the_request_even_for_native_callers(self):
+        subject = self.snap["subject"]
+        for change in (dict(id="unrelated"), dict(tenant="other")):
+            other = dict(subject, **change)
+            snapshot = dict(
+                self.snap,
+                actor="desk",
+                subject=other,
+                action="purchase.PlaceOrder",
+                delegation=[grant("ana", "desk", other)],
+            )
+            with self.subTest(change=change):
+                with self.assertRaisesRegex(ValueError, "SUBJECT"):
+                    self.p.authorize(snapshot)
+                self.assertFalse(
+                    self.p.ask("checkDelegation", snapshot=snapshot)["authorized"]
+                )
+                for op in ("authorize", "assess", "evaluate"):
+                    result = self.p.ask(op, snapshot=snapshot)
+                    self.assertEqual(result["decision"]["verdict"], "DENY")
+                    self.assertIsNone(result["selected"])
 
     def test_approval_cannot_move_to_another_delegate(self):
         snap = cases.prepare(self.p, self.base, [(["candidates", 0, "total"], "110")])
