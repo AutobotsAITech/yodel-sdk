@@ -13,7 +13,7 @@
   ],
   "python/cli.py": [
     "74d32a8fb2496deba9416abb13f3a4db7377940f10273abe9084ba52ebf34af7",
-    "f919c22967444d24e46f64e966d75c3fee456088cd84793969b2f1170a5fcd07"
+    "1b2be1ec6c0a2146ff60955c3d3d4e59d4e87f192762684131e525a3fd95d454"
   ],
   "python/host/adapter.py": [
     "7e96e5ce88b3f6838309e8c7f8d19e43681d81fdf56c66e2447d8ccc0160f00a",
@@ -69,7 +69,7 @@
   ],
   "python/yodel/__init__.py": [
     "4f5c031b5476a06872486d67f6517b5eef38687a59cd21551b571e3fec74c54e",
-    "cc98864d45dd5732321c35b81e7d2843f16d68114010ecbb7226a3b672321641"
+    "44c7a6f27b95b7e56d796c917071323c24e547948d9eb634e230dcfc1041ff21"
   ],
   "python/yodel/agent.py": [
     null,
@@ -77,15 +77,15 @@
   ],
   "python/yodel/brief.py": [
     null,
-    "b25bb3a6e4f4fce71f6228d24496aa580df349967f878ca254df4cdacf09a3e3"
+    "4e19511357f8205bca08e7a249baea6fa0e4ea7a3d41eb71e965f1aeb0651cfa"
   ],
   "python/yodel/builder.py": [
     "97ff2941ff97b5b3c4b4fddca29cd1a7f7282dab0261791a27a799627ec32809",
-    "1ccdd509e17e92becb8ef004f2f55e6d1b3b53f2f0ddeff585e0a91117bca299"
+    "71d8fec2562f141d51e8628e267d7b7b2960e2d2adc67f457d5131d39a662d82"
   ],
   "python/yodel/cases.py": [
     null,
-    "919f50f7d3d279156997c900907c77488b8b528a4212a967b627e42b49014992"
+    "0c0c3f52563dcb968ebc5536a8212d8ce9b23c0755ffe6b7502906244bddcd08"
   ],
   "python/yodel/deployment.py": [
     "072461317017fdb7949bbf8d700662789de9e79834f754ea0c62f133e49111cc",
@@ -105,7 +105,7 @@
   ],
   "python/yodel/facts.py": [
     null,
-    "30aa544f75bcccae567089bd0efbcc5b9b3d9a5f36e334e893ebac56ba6fc3d9"
+    "74a83c76ac84e2ae1455f3d9295d9d92e788285c1250d546e495cb315eb2d38b"
   ],
   "python/yodel/flow.py": [
     null,
@@ -121,7 +121,7 @@
   ],
   "python/yodel/layout.py": [
     null,
-    "fc300e7ff7e97b2e29f10f30186dee28dba1de09d9393ebefed9ef5045768c61"
+    "2c77ae1b72be789f36f0dbfc59139ba19e0ce486303567ae9a89a3efec6d0ef9"
   ],
   "python/yodel/models.py": [
     null,
@@ -133,7 +133,7 @@
   ],
   "python/yodel/policy.py": [
     null,
-    "96eb2896b6daebbc5b61491b7772692851dd938a5830e19f7e4f30c8ebfb097e"
+    "4bf58a6e469f1c8809639b4bde11669ffb4458cb70218384dc5ffae0a25074db"
   ],
   "python/yodel/primitives.py": [
     null,
@@ -153,7 +153,7 @@
   ],
   "python/yodel/review.py": [
     null,
-    "061faab35b0b31c413bd09df28c52b51f80da9474394b285c4a789748012d1cb"
+    "81100c4042968bc52660fd060f6aba7f81039bd9f60bfa043bc88ab33f18a7ff"
   ],
   "python/yodel/runner.py": [
     null,
@@ -163,9 +163,13 @@
     null,
     "17c306ff703710dcec984f89e95b4a9e21611b108db29a647e4925ec9ad78ed2"
   ],
+  "python/yodel/scenarios.py": [
+    null,
+    "175cf8f7baae30197f5b1822631a3d1a456ae1df1df539c2be9bcd6b3461d411"
+  ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "d89b334c2d463b9d0a7ae5235f149b14226f8bbc4c7968e767650b6501a75ac3"
+    "700b317d334bdda908936b35fb6aa40bda443b876f69dc4359f78595ab551d84"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
@@ -195,6 +199,10 @@
     null,
     "628503c9f22fbac800f72a8620a72323290e6bd6aa6d312cc566c65340163d91"
   ],
+  "schemas/ir-2.1.json": [
+    null,
+    "89d552b5e2eca8dd2a926fcac8d2f44bdff40373728372b3af21626048baaff6"
+  ],
   "schemas/primitives.json": [
     null,
     "474c135cf5b7117995a46f41467c782352d293458417ddf3291b828356392524"
@@ -205,7 +213,11 @@
   ],
   "src/compiler.rs": [
     "e2bdf25a403bbf5d32edcbd2c976ea690ae68772b75a26b24a518f444381ea76",
-    "b4d257547b01c3859c395006d46ad07a619c43ad6835f53f90d524ee540d9046"
+    "72a79e26d79bd4b58b98ed49f44786c6ff20254aa56c457107c6bdc0a7ec7cc9"
+  ],
+  "src/compiler/needs.rs": [
+    null,
+    "9a2006a10bb6cb5eee23a4afa51a75c6494d0acf53534bf2001a7280bb6d9631"
   ],
   "src/decision.rs": [
     null,
@@ -217,15 +229,19 @@
   ],
   "src/diagnose.rs": [
     null,
-    "059f262458f048d6ed90592982b83152470a752782806e0b2e06ecbe447b456d"
+    "f27abbf699a679bdc1cb7b68ff2e3c0262b7f6e203bedbfa6e801af1784b038e"
   ],
   "src/engine.rs": [
     "f6ee4bf9a55b855f109d497dbaaf0a63af28e527f3996f7bf4a345db9d6b57a3",
-    "8d268e2e4cdbe916fc51dbfcfeb18edd51f6dbd0c80f69cb73b79d2ab52fc1cf"
+    "bd8a018959c26de1e30f23645875bf67d3e845d5953a2e09933f315c0b854c6f"
+  ],
+  "src/engine/groups.rs": [
+    null,
+    "f2492929f6f01890cdce152fe94fcb6012b027b35a221b2a114e6933299698ca"
   ],
   "src/explore.rs": [
     null,
-    "8d857d1f4a6cb6227d187268401282a054c1837e037266262199a395b9e956e1"
+    "a9deb5d967356871355421444ae425af0077a197b42f59ffc4dc2be85e20c603"
   ],
   "src/graph.rs": [
     "22512ac657b6f215d2aede3440559c84810de3a843ad38edbd7340f8aa64def3",
@@ -233,15 +249,19 @@
   ],
   "src/lint.rs": [
     null,
-    "9f14f911fb6de46b252dc644e2487aa1b78e478630430350ccc307dfb7002d39"
+    "d68823fcd70320d4b409fd3540f46be3ccb66e70bde21c0ebea8e4c87140e43e"
   ],
   "src/main.rs": [
     "2c0dfbdc258b8644c8e462ff1c80fb703b9cf5104a8413cb6f8227fd23d32cd1",
-    "480af9abbdce489035672b2ad05ff01cea39a153fbbbbbd1e88d121e8726e1aa"
+    "6a0f6d5075a96df4de953abfe52da2890e48f77b4088c4d260b062e5ece8fd85"
+  ],
+  "src/params.rs": [
+    null,
+    "e6564a4fa333f0eb67a11c8b40e15c1535e5909d0922527f48d594f292ce15ac"
   ],
   "src/plan.rs": [
     null,
-    "cef8a988903ec6271c209e2d605cbf520aac31390937f83aaf26bdf83443ff23"
+    "b601a53c864f8ca1958c27b40c6ca26e29ba6a85b531b7fc11d5db88e28fc273"
   ],
   "src/primitives.rs": [
     "44917bc42b7163735b311d0faec90c0de44605994f702ec523d6cec1d2dd5ffa",
@@ -249,7 +269,15 @@
   ],
   "src/syntax.rs": [
     "e1a33382f52983c9c6038b8baa4ab9208d33152e49caaa984b013db859feb5a4",
-    "7a5eabd66c2dc3e1f61bc46f1e0bc267b08ba92f6a840ec967d77898b4be0881"
+    "084f0e1220f6d276d9f7d34b1f7a1a0d1cca22969f816469b6ce18916ccc16e8"
+  ],
+  "src/syntax/newer.rs": [
+    null,
+    "49e9b1ea440bf2a1eaa6f9c003befdcde2a362b6867824ed2388a52f61d1f11e"
+  ],
+  "src/syntax/suite.rs": [
+    null,
+    "5822309b66d420c5e297a2f99d396ad70f3bb6d4c0a7a2f481966d82664fdcab"
   ],
   "src/types.rs": [
     null,
