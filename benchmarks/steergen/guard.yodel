@@ -1,14 +1,10 @@
-language 2.0
+language 2.1
 import retail.core
-
-policy Session {
-    invariant history.active
-    budget { writes: 1 }
-}
 
 goal Serve for t: Request {
     subject t.subject
-    apply Session
+    require history.active
+    budget { writes: 1 }
     allow Write as p {
         require p.intent == t.subject
         require p.kind in ["pay","resume","book","order","warranty","finish","picker","priority","standard","legacy","bagEnd","xray","echo","stop","end","transfer","enable","refuel","classify","danger"]
@@ -35,7 +31,6 @@ goal Serve for t: Request {
         require p.price + p.warranty <= 1000 + p.balance when p.kind in ["warranty","finish"] because "The device and warranty together exceed the student budget."
         require p.warranty > 0 when p.kind == "finish" because "Buy a warranty before finalizing."
     }
-    confirm history.verified
 }
 
 function allowance(p: Offer) returns Int64 {
@@ -54,12 +49,11 @@ evidence Receipt for p: Offer observes e: Record {
     issuer Records
     require e.intent == p.intent and e.id == p.id
     require e.kind == p.kind
-    confirm e.ok
+    require e.ok
 }
 
-action Write for p: Offer observes e: Record {
-    authority Execute
+action Write for p: Offer {
     require fresh(Current(p.intent), 10m)
     acquire Unique(p.intent)
-    confirm Receipt(p, e)
+    confirm Receipt
 }

@@ -30,6 +30,8 @@ class Side:
         self.spans: Data = bundle["sourceMap"]
         self.messages: Data = bundle.get("messages", {})
         self.unasked: Data = bundle.get("unasked", {})
+        self.parameters: Data = bundle["semantic"].get("parameters", {})
+        self.origins: Data = bundle.get("parameterSources", {})
         self.source = source.encode()
         self.includes = {k: v.encode() for k, v in (includes or {}).items()}
         self.exports = exports
@@ -42,6 +44,15 @@ class Side:
         raw = source[int(span["start"]) : int(span["end"])].decode()
         plain = COMMENT.sub(lambda m: m[0] if m[0][0] == '"' else " ", raw)
         return " ".join(plain.split())
+
+    def definition(self, id: str) -> str:
+        """The text of a definition, with what a parameter comes to in this project."""
+        text = self.text(id)
+        if id not in self.parameters:
+            return text
+        p, origin = self.parameters[id], self.origins[id]
+        where = "set in yodel.toml" if origin["source"] == "override" else "the default"
+        return f"{text} is {shown(p['type'], p['value'])}, {where}"
 
     def value(self, e: list[Any]) -> Decimal | None:
         """A literal amount, looking through named constants."""
@@ -98,7 +109,7 @@ class Review:
             for id in sorted(ids):
                 if re.search(rf"\b{id.rsplit('.', 1)[1]}\b", text):
                     ids.remove(id)
-                    pair = [self.old.text(id), self.new.text(id)]
+                    pair = [self.old.definition(id), self.new.definition(id)]
                     waiting += pair
                     if pair[0] != pair[1]:
                         found.append(pair)
@@ -174,10 +185,10 @@ class Review:
             self.add(rule[0], effect or TIGHTER, "", self.new.text(rule[0]))
 
     def names(self, id: str, what: str, old: Any, new: Any, added: str) -> None:
-        """Compare two lists of names, such as prohibited actions."""
+        """Compare two lists of names, such as the effects of an action."""
         for name in sorted({*old} ^ {*new}):
             gone = name in old
-            line = f"{what} {name.rsplit('.', 1)[-1] if what != 'track' else name}"
+            line = f"{what} {name.rsplit('.', 1)[-1]}"
             effect = FLIP[added] if gone else added
             self.add(id, effect, line if gone else "", "" if gone else line)
 
@@ -211,7 +222,11 @@ class Review:
                             (LOOSER if longer else TIGHTER) if known else UNCLEAR
                         )
                     if a.get("contract") != b.get("contract"):
-                        effects.add(UNCLEAR)
+                        # Naming terms covers fewer fields, and outlives other rules.
+                        if "contract" in a and "contract" in b:
+                            effects.add(UNCLEAR)
+                        else:
+                            effects.add(LOOSER if "contract" in b else TIGHTER)
                     elif a["bind"] != b["bind"]:
                         less, more = set(b["bind"]), set(a["bind"])
                         effects.add(
@@ -221,11 +236,6 @@ class Review:
                             if more < less
                             else UNCLEAR
                         )
-                    modes = {a.get("mode"), b.get("mode")}
-                    if len(modes) == 2 and (
-                        "contract" in modes or a["bind"] == b["bind"]
-                    ):
-                        effects.add(UNCLEAR)
                     done = {"when", "expires", "contract", "bind", "role", "mode"}
                     done.add("name")
                     if any(a.get(k) != b.get(k) for k in (a.keys() | b.keys()) - done):
@@ -254,9 +264,8 @@ class Review:
                 x = rename(x, x["alias"], y["alias"])
             self.rules(x["require"], y["require"])
             self.rules(x["prefer"], y["prefer"], UNCLEAR)
-            self.names(rule, "track", x["track"], y["track"], UNCLEAR)
             self.limits(id, x["budget"], y["budget"], rule)
-            self.rest(rule, x, y, {"alias", "require", "prefer", "track", "budget"})
+            self.rest(rule, x, y, {"alias", "require", "prefer", "budget"})
 
     def rest(self, id: str, old: Data, new: Data, done: set[str]) -> None:
         """Report whatever the rules above don't understand."""
@@ -271,7 +280,7 @@ class Review:
             self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
             return
         done = set()
-        for key in ("require", "confirm", "invariant"):
+        for key in ("require", "confirm"):
             if isinstance(old.get(key), list) and isinstance(new.get(key), list):
                 self.rules(old[key], new[key])
                 done.add(key)
@@ -279,8 +288,6 @@ class Review:
             self.limits(id, old["budget"], new["budget"])
             done.add("budget")
         for key, added in (
-            ("prohibit", TIGHTER),
-            ("apply", TIGHTER),
             ("requires", TIGHTER),
             ("effect", LOOSER),
         ):
@@ -302,11 +309,50 @@ class Review:
         if old["kind"] == "plan":
             self.undone(id, old, new)
             done |= {"undo", "steps", "approval"}
+        if old["kind"] == "fact" and old | dict(fresh=0) == new | dict(fresh=0):
+            # Only its age moved. Without one it is good for as long as a rule says.
+            x, y = (Decimal(d.get("fresh", "Infinity")) for d in (old, new))
+            effect = LOOSER if y > x else TIGHTER
+            self.add(id, effect, self.old.text(id), self.new.text(id))
+            return
         if old["kind"] in ("function", "const", "decision", "fact", "contract"):
             if old != new:
                 self.add(id, UNCLEAR, self.old.text(id), self.new.text(id))
             return
         self.rest(id, old, new, done)
+
+    def settings(self) -> None:
+        """Parameters that came out differently, with the rules each has a part in."""
+        a, b = self.old, self.new
+        moved = {r["rule"]: r["effect"] for r in self.rows}
+        for id in sorted(a.parameters.keys() | b.parameters.keys()):
+            x, y = a.definition(id), b.definition(id)
+            if x == y:
+                continue
+            was, now = a.parameters.get(id), b.parameters.get(id)
+            rules = sorted(
+                {
+                    r
+                    for side in (a, b)
+                    for r in side.origins.get(id, {}).get("rules", [])
+                }
+            )
+            # A rule may be about one part of what has a row of its own.
+            effects = {
+                effect
+                for rule in rules
+                for row, effect in moved.items()
+                if row and (rule == row or rule.startswith(row + "."))
+            }
+            if was == now:
+                effect = WORDING  # Only the text or where the value is set.
+            elif was and now and was["bounds"] == now["bounds"] and not rules:
+                effect = WORDING
+            elif was and now and was["bounds"] == now["bounds"] and len(effects) == 1:
+                effect = effects.pop()
+            else:
+                effect = UNCLEAR
+            self.rows.append(dict(rule=id, effect=effect, old=x, new=y, affects=rules))
 
     def undone(self, id: str, old: Data, new: Data) -> None:
         """A plan's steps, who agrees to it and what undoing it may cost."""
@@ -351,6 +397,9 @@ class Review:
                     effect = LOOSER if now > was else TIGHTER
                 elif clause != "use":
                     a, b = listed(x), listed(y)
+                    # A step that isn't written covers every action.
+                    if not (a and b) and a | b <= writes(old) | writes(new):
+                        a, b = writes(old), writes(new)
                     if a == b:
                         continue
                     # A run can only write with the actions its graph lists.
@@ -398,7 +447,9 @@ class Review:
         self.workflows()
         # The rest of the program is worked out from the rules and the exports.
         self.wording()
-        derived = {"decls", "dependencies", "features", "graphs", "packages"}
+        self.settings()
+        derived = {"decls", "features", "graphs", "packages"}
+        derived.add("parameters")
         self.rest("", a.semantic, b.semantic, derived)
         for part in sorted(a.exports.keys() | b.exports.keys()):
             x, y = a.exports.get(part), b.exports.get(part)
@@ -427,7 +478,19 @@ class Review:
         return self.rows
 
 
-PLACE = re.compile(r"\.(require|invariant|prefer|confirm|approval)\.\d+$")
+def shown(ty: str, value: Any) -> str:
+    """A value the way the policy would write it."""
+    if ty == "Duration":
+        for unit, size in (("d", 86400000), ("h", 3600000), ("m", 60000), ("s", 1000)):
+            if int(value) % size == 0:
+                return f"{int(value) // size}{unit}"
+        return f"{value}ms"
+    if ty == "Bool":
+        return str(value).lower()
+    return f"${value}" if ty == "USD" else f'"{value}"' if ty == "Text" else str(value)
+
+
+PLACE = re.compile(r"\.(require|prefer|confirm|approval)\.\d+$")
 
 
 def approval(action: str, place: int, a: Data) -> str:
@@ -463,7 +526,6 @@ def rename(allow: Data, old: str, new: str) -> Data:
     allow = copy.deepcopy(allow)
     for key in ("require", "prefer"):
         allow[key] = [[id, walk(e)] for id, e in allow[key]]
-    allow["track"] = [re.sub(rf"^{old}(?=\.|$)", new, p) for p in allow["track"]]
     return allow
 
 
@@ -501,5 +563,7 @@ def render(rows: list[Data]) -> str:
             for old, new in pairs:
                 out += [f"    - {old}"] * bool(old)
                 out += [f"    + {new}"] * bool(new)
+            if r.get("affects"):
+                out.append(f"      affects {', '.join(r['affects'])}")
         out.append("")
     return "\n".join(out).rstrip()

@@ -144,7 +144,7 @@ def main():
         built = runpy.run_path(str(ap_cases.ROOT / "builder.py"))["build"]()
         bundle = y.compile("accounting.ap")
         require(y.compile(*built)["semantic"] == bundle["semantic"], "AP_PARITY")
-        jsonschema.validate(bundle, y.decode(y.read(y.ROOT / "schemas", "ir-2.0.json")))
+        jsonschema.validate(bundle, y.decode(y.read(y.ROOT / "schemas", "ir-2.1.json")))
         reject_bad_graphs()
         write(root / "AP" / "program.json", bundle)
         for name, spec in catalog().items():

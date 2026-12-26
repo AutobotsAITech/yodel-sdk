@@ -20,6 +20,7 @@ from yodel import (
     layout,
     policy,
     review,
+    scenarios,
     vectors,
 )
 from yodel.faults import CONTRACTS, run_contract
@@ -37,6 +38,7 @@ def offline(event: str, args: tuple) -> None:
 
 
 sys.addaudithook(offline)
+CASES = (ValueError, KeyError, IndexError, TypeError, OSError)
 DEFAULTS = {"dinner": "DIN01", "shopping": "BUY01", "returns": "RET01"}
 
 
@@ -115,19 +117,63 @@ def compare(args: argparse.Namespace) -> Any:
 
 
 def arrange(args: argparse.Namespace) -> Any:
-    """Wrap long lines in a module, or say that there are some."""
-    from yodel import project
+    """Bring a module up to date and wrap its long lines, or say that it needs it."""
+    from yodel import migrate, project
 
     root = project.locate(args.package)
-    found = policy.sources(root)
-    new = layout.tidy(found["source"])
-    changed = new != found["source"]
-    if changed:
-        layout.check(found, new)
-        if args.check:
-            raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
-        (root / found["file"]).write_text(new)
-    return dict(file=str(root / found["file"]), changed=changed)
+    path = root / "module.yodel"
+    old = yodel.read(root, path.name).decode()
+    exported = migrate.exports(root)
+    ex = exported[0] if exported else yodel.read(root, "exports.json")
+    current, notes = migrate.rewrite(old, yodel.parse_exports(ex))
+    new = layout.tidy(current)
+    changed = new != old or exported is not None
+    if changed and args.check:
+        raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
+    if new != old:
+        # An older file doesn't parse as it is, so compare from where it was rewritten.
+        parts = dict(module=root.name, file=path.name)
+        includes = yodel.included(root, current)
+        layout.check(dict(parts, source=current, includes=includes), new)
+        path.write_text(new)
+    if exported:
+        for name, content in zip(("exports.json", "yodel.lock"), exported):
+            (root / name).write_bytes(content)
+    return dict(file=str(path), changed=changed, notes=notes)
+
+
+def examine(root: Path, title: str | None) -> Data:
+    """Run every suite a project has, and report on all of them before failing."""
+    result: Data = {}
+    failed: list[str] = []
+    native = (root / scenarios.FILE).is_file()
+    if title is not None and not native:
+        raise ValueError(f"No {scenarios.FILE} in {root}")
+    if title is None and (root / "cases.json").is_file():
+        try:
+            result = projectcases.run(root)
+        except CASES as e:
+            # A native suite may keep only its starting situation there.
+            if not native or not projectcases.bare(root):
+                failed.append(str(e))
+    if native:
+        try:
+            count, wrong = scenarios.run(root, title)
+            result["passed"] = result.get("passed", 0) + count
+            result["scenarios"] = count
+            if wrong:
+                tests = f"{len(wrong)} of the checks in {count} scenarios failed"
+                failed.append("\n  ".join([tests, *wrong]))
+        except CASES as e:
+            failed.append(str(e))
+    if title is None and explorer.saved(root):
+        try:
+            result["counterexamples"] = explorer.test(root)["passed"]
+        except CASES as e:
+            failed.append(str(e))
+    if failed:
+        raise ValueError("\n".join(failed))
+    return result
 
 
 def judge(args: argparse.Namespace) -> Any:
@@ -250,6 +296,12 @@ def execute(args: argparse.Namespace) -> Any:
             write(cursor, pos)
             return summary(record, args.run, pos)
         return summary(record, args.run)
+    if (
+        cmd == "test"
+        and args.scenario is not None
+        and (args.case or args.list or args.counterexample)
+    ):
+        raise ValueError("SCENARIO Give --scenario by itself")
     if cmd == "test" and args.counterexample:
         ids = None if args.counterexample == "all" else [args.counterexample]
         return explorer.test(project.locate(args.package), ids)
@@ -257,13 +309,13 @@ def execute(args: argparse.Namespace) -> Any:
         root = Path.cwd()
         if args.package and args.package not in DEFAULTS:
             root = project.locate(args.package)
-        if (root / "cases.json").is_file() and args.package not in DEFAULTS:
-            result = projectcases.run(root.resolve())
-            if explorer.saved(root):
-                result["counterexamples"] = explorer.test(root.resolve())["passed"]
-            return result
+        suites = any((root / f).is_file() for f in ("cases.json", scenarios.FILE))
+        if suites and args.package not in DEFAULTS:
+            return examine(root.resolve(), args.scenario)
         if args.package and args.package not in DEFAULTS:
-            raise ValueError(f"No cases.json in {root}")
+            raise ValueError(f"No cases.json or {scenarios.FILE} in {root}")
+        if args.scenario is not None:
+            raise ValueError(f"No {scenarios.FILE} in {root}")
     cases = registry()
     if args.list:
         return (
@@ -363,6 +415,11 @@ def main() -> None:
                 metavar="ID",
                 help="follow a saved counterexample again, or all of them",
             )
+            p.add_argument(
+                "--scenario",
+                metavar="TITLE",
+                help=f"run the one test in {scenarios.FILE} with exactly this title",
+            )
         p.add_argument("--step", action="store_true")
     p = sub.add_parser("init", help="start a project")
     p.add_argument("name")
@@ -380,7 +437,7 @@ def main() -> None:
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
     p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
-    p = sub.add_parser("fmt", help="wrap long lines without changing a rule")
+    p = sub.add_parser("fmt", help="update older syntax and wrap long lines")
     p.add_argument("package", nargs="?")
     p.add_argument("--check", action="store_true", help="fail instead of writing")
     p = sub.add_parser("verify", help="judge every path of a workflow graph")

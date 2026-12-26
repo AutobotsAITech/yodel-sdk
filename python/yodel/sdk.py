@@ -20,7 +20,18 @@ from typing import (
 from types import UnionType
 import hashlib
 import re
-from . import EXPORTS, Data, canonical, digest, read, decode, call, closure
+from . import (
+    EXPORTS,
+    LANGUAGE,
+    Data,
+    call,
+    canonical,
+    closure,
+    decode,
+    digest,
+    read,
+    unlocked,
+)
 from .builder import Descriptor, identifier
 from .primitives import wire
 
@@ -75,33 +86,6 @@ def schema(t: Any) -> str:
     if isinstance(t, type) and (issubclass(t, Enum) or is_dataclass(t)):
         return identifier(t.__name__)
     raise ValueError(f"TYPE {t}")
-
-
-@dataclass(frozen=True)
-class Expr:
-    """Conjunction of typed equality tests on positional argument paths."""
-
-    args: tuple[str, ...]
-    tests: tuple[tuple[str, str | bool], ...]
-
-    def export(self, name: str) -> Data:
-        if not self.tests or not self.args:
-            raise ValueError("EXPRESSION")
-        behavior = {"all": [list(t) for t in self.tests]}
-        return dict(
-            args=list(self.args),
-            returns="Bool",
-            dependencies=sorted(
-                {
-                    path
-                    for pair in self.tests
-                    for path in pair
-                    if isinstance(path, str) and path.startswith("history.")
-                }
-            ),
-            behavior=behavior,
-            implementationDigest=digest([name, self.args, behavior]),
-        )
 
 
 @dataclass(frozen=True)
@@ -284,7 +268,7 @@ def pin(ex: Data) -> Data:
 def compile_sealed(sources: Data, lock: Data) -> Data:
     data = decode(canonical(sources))
     if (
-        set(data) != {"module", "source", "file", "exports"}
+        set(data) - {"parameters"} != {"module", "source", "file", "exports"}
         or set(data["exports"]) != set(EXPORTS)
         or lock != pin(data["exports"])
         or data["exports"]["dependencies"]
@@ -296,6 +280,8 @@ def compile_sealed(sources: Data, lock: Data) -> Data:
             and digest(data["source"]) != outcome["sourceDigest"]
         ):
             raise ValueError("SOURCE_LOCK")
+        if "sourceDigest" in outcome and unlocked(outcome, data.get("parameters", {})):
+            raise ValueError("PARAMETER_LOCK")
     return call("compile", lock=lock, **data)
 
 
@@ -308,13 +294,16 @@ class Package:
         *,
         version: str = "1.0.0",
         root: Path | None = None,
+        parameters: Data | None = None,
     ):
+        """`parameters` go with `declarations`, in the form that yodel.toml has them."""
         for part in name.split("."):
             identifier(part)
         self.name = name
         self.version = version
         self.dependency = dependency or name.split(".")[0] + ".core"
         self.declarations = declarations
+        self.parameters = parameters or {}
         self.root = (root or Path.cwd()).resolve()
         self.exports: Data = {key: {} for key in EXPORTS}
         self.exports.update(
@@ -323,7 +312,6 @@ class Package:
             entities=[],
             nominalIds=[],
             roles=[],
-            authorities=[],
             excluded=[],
         )
         self.assets: Data = {}
@@ -336,7 +324,11 @@ class Package:
         if self.modules:
             return "\n".join(read(self.root, f).decode() for f in sorted(self.modules))
         return "\n".join(
-            [f"import {self.dependency}", *(d.render() for d in self.declarations)]
+            [
+                f"language {LANGUAGE}",
+                f"import {self.dependency}",
+                *(d.render() for d in self.declarations),
+            ]
         )
 
     def build(self, root: Path | None = None) -> Data:
@@ -350,7 +342,11 @@ class Package:
             file="builder.generated.yodel",
             exports=ex,
             lock=lock,
+            **self.settings(),
         )
+
+    def settings(self) -> Data:
+        return dict(parameters=self.parameters) if self.parameters else {}
 
     def module(self, path: str) -> None:
         read(self.root, path)
@@ -428,12 +424,6 @@ class Package:
 
     def fact(self, name: str, result: str) -> str:
         self.exports["issuers"][self.register(name)] = result
-        return name
-
-    def predicate(self, name: str, expr: Expr) -> str:
-        if type(expr) is not Expr:
-            raise ValueError("EXPRESSION")
-        self.exports["functions"][self.register(name)] = expr.export(name)
         return name
 
     def outcome(self, name: str, order: tuple[str, ...]) -> str:
@@ -542,18 +532,23 @@ class Package:
         ex = decode(canonical(self.exports))
         if not ex["outcomes"] or not ex["connectors"]:
             raise ValueError("INCOMPLETE")
-        for name in ("entities", "roles", "authorities", "excluded", "nominalIds"):
+        for name in ("entities", "roles", "excluded", "nominalIds"):
             ex[name].sort()
         if self.assets or self.modules:
             ex["outcomes"][min(ex["outcomes"])]["assets"] = dict(
                 self.assets, version=self.version
             )
         ex["outcomes"][min(ex["outcomes"])]["sourceDigest"] = digest(self.source())
+        if self.parameters:
+            ex["outcomes"][min(ex["outcomes"])]["parametersDigest"] = digest(
+                self.parameters
+            )
         data = dict(
             module=self.name,
             source=self.source(),
             file=next(iter(sorted(self.modules)), "builder.generated.yodel"),
             exports=ex,
+            **self.settings(),
         )
         lock = pin(ex)
         compile_sealed(data, lock)

@@ -15,14 +15,14 @@
       "4c492bf9567f7857804b21c32fe241ad338f8013b2a7db2c504da2f6b7577f46",
       "4d926f825273d270d66cacd9740e7dfe9e6783ef224810d46b1b5c8c01f4e187",
       "7ab0c11973c2f0e93fc1b0c791dcdc6064b4402e0ecbe8f0e6a823438141e155",
-      "a6869d464af6654db38971cebda37f9ade26f1af24e86974b52e647098133c0d",
-      "ba5ca903c499b9d0015dc1125f1263f223c663c10656cc3aea99cca564a57807"
+      "ba5ca903c499b9d0015dc1125f1263f223c663c10656cc3aea99cca564a57807",
+      "fa8042b45e94f7c2a2635aed8f662f1cf47f667eab294114d06c41866c33d287"
     ],
     "reasons": [],
     "verdict": "ALLOW"
   },
   "message": "Offline review only. ALLOW",
-  "program": "01efd306b3695da75542451cef7a8a0e6e8c1d8768608a3909251c7317ab9491",
+  "program": "7bf84e620aeec86d416cdb7c4fb09da59eec0a85b12dc984f115e236fbbc0688",
   "snapshot": {
     "action": "accounting.ap.CreateDraftBill",
     "candidates": [
@@ -445,10 +445,7 @@
       "elapsedSeconds": "0",
       "inferenceCost": "0",
       "interruptions": "0",
-      "noProgressSteps": "0",
       "reads": "0",
-      "replans": "0",
-      "retries": "0",
       "steps": "0",
       "tokens": "0",
       "writes": "0"

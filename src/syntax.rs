@@ -2,6 +2,8 @@ use crate::*;
 use chrono::{NaiveDate, NaiveDateTime};
 use regex::Regex;
 use std::sync::LazyLock;
+mod suite;
+pub use suite::suite;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"\A(?:[ \t\n]+|\r\n|[A-Za-z_][a-zA-Z0-9_]*|\$?-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:ms|[smhd])?|"(?:[^"\\\x00-\x1f]|\\.)*"|=>|[=!<>]=|[{}(),.\[\]:<>=+*-])"#).unwrap()
@@ -20,7 +22,7 @@ fn comment(source: &str) -> Result<Option<usize>, String> {
         None => Ok(None),
     }
 }
-const RESERVED: &str = "language import goal for subject apply allow as prohibit invariant require prefer track policy approval before when strategy graph fact returns from evidence observes issuer budget confirm action effect authority acquire execution profile maxAttempts retries onUnknown requires bind expires uses claim suppress connector manifest binding implementation List Optional EntityRef true false date instant none or and not in test given inject at run expect history input candidate observation context function const let match decision otherwise";
+const RESERVED: &str = "language import goal for subject allow as require prefer approval when strategy graph fact returns from evidence observes issuer budget confirm action acquire bind expires claim suppress List Optional EntityRef true false date instant none or and not in history context function const param let match decision otherwise";
 
 pub fn literal(token: &str) -> Res {
     if token.starts_with('"') {
@@ -88,16 +90,109 @@ pub fn literal(token: &str) -> Res {
     Ok(json!([ty, "lit", raw]))
 }
 
-/// The language version this compiler reads. A file may name it to be refused by
-/// a compiler that would read it differently.
-pub const LANGUAGE: &str = "2.0";
+/// The language this compiler reads. A file may name it, to be refused by a compiler
+/// that would read it differently.
+pub const LANGUAGE: &str = "2.1";
 /// Words that start a declaration.
-const DECLARATIONS: &str = "goal plan policy strategy fact claim function const record contract decision connector binding evidence action";
+const DECLARATIONS: &str =
+    "goal plan strategy fact claim function const param record contract decision evidence action";
+/// Words that older files use, and what to write instead. `yodel fmt` rewrites them.
+pub const REMOVED: [(&str, &str); 33] = [
+    ("policy", "Put its rules and its budget in the goal."),
+    (
+        "apply",
+        "Put the policy's rules and its budget in the goal.",
+    ),
+    (
+        "invariant",
+        "Write `require`. In a goal it holds for every action.",
+    ),
+    (
+        "prohibit",
+        "The goal already refuses whatever it doesn't allow.",
+    ),
+    ("track", "It never had an effect. Leave it out."),
+    ("before", "Ask for the approval in the action."),
+    (
+        "authority",
+        "Nothing checked it. Leave it out, and have the host set `unentitled`.",
+    ),
+    ("effect", "The connector's manifest says this."),
+    ("execution", "The connector's manifest says this."),
+    (
+        "requires",
+        "The connector's manifest says this. For a rule, write `require`.",
+    ),
+    ("connector", "The connectors in exports.json say this."),
+    ("binding", "The connectors in exports.json say this."),
+    (
+        "requirement",
+        "Join `fresh(...)` rules with `or`, in the action or in a function.",
+    ),
+    ("satisfy", "Join `fresh(...)` rules with `or`."),
+    ("need", "Write `require fresh(...)`."),
+    ("either", "Join `fresh(...)` rules with `or`."),
+    (
+        "material",
+        "Declare a contract with these fields and write `bind Name`.",
+    ),
+    ("contract", "Write `bind Name`."),
+    ("uses", "An approval is always used once. Leave it out."),
+    (
+        "observes",
+        "The evidence that the action confirms says this.",
+    ),
+    (
+        "elapsedSeconds",
+        "Write `elapsed` with a length of time, as in `elapsed: 24h`.",
+    ),
+    (
+        "confirm",
+        "Only a goal or an action confirms. Write `require` here.",
+    ),
+    (
+        "exclusive",
+        "Rows are tried in order. `yodel check` warns where two of them overlap.",
+    ),
+    ("waits", "Compare the time in a row of its own."),
+    ("known", "Write `x is known`."),
+    ("present", "Write `x is known`."),
+    ("value", "Check that `x is known`, or write `x else ...`."),
+    (
+        "verified",
+        "It only repeated whether the host trusts the snapshot. Leave it out.",
+    ),
+    ("complete", "Read the field itself."),
+    ("source", "The fact says where a record comes from."),
+    (
+        "trust",
+        "Write `uses [ranking]` for a field that a model filled in.",
+    ),
+    ("freshness", "Give the fact an age, as in `fresh 15m`."),
+    ("type", "The default already says which type this is."),
+];
+fn removed(word: &str) -> Option<String> {
+    REMOVED
+        .iter()
+        .any(|(w, _)| *w == word)
+        .then(|| format!("REMOVED {word}"))
+}
+/// The types a parameter may have.
+pub const SCALARS: &str = "Bool Text Int64 Decimal USD Duration";
 /// Declarations that modules can share by including a file.
-const SHARED: &str = "const function fact claim evidence";
+const SHARED: &str = "const param function fact claim evidence";
 /// Attributes accepted after a record field.
-const ATTRIBUTES: &str =
-    "description unit unchecked source trust freshness uses example counterexample";
+const ATTRIBUTES: &str = "description unit unchecked uses example counterexample";
+/// A length of time as a number of whole seconds.
+pub fn whole(time: &V) -> Res {
+    let ms = s(&time[2]).parse::<i64>().ok();
+    let ms = ms.filter(|n| time[0] == "Duration" && n % 1000 == 0);
+    Ok(json!([
+        "Int64",
+        "lit",
+        (ms.ok_or("DURATION")? / 1000).to_string()
+    ]))
+}
 /// Upper bound on syntax nodes copied while expanding names in one file.
 pub const EXPANSION: usize = 65536;
 
@@ -181,6 +276,10 @@ impl<'a> Parser<'a> {
             "" => "the end of the file",
             t => t,
         };
+        // A clause that is gone turns up where a block could have ended.
+        if let Some(gone) = removed(found).filter(|_| what == "}") {
+            return gone;
+        }
         format!("SYNTAX expected {what} but found {found}")
     }
     fn word(&mut self) -> Result<&'a str, String> {
@@ -402,6 +501,7 @@ impl<'a> Parser<'a> {
                 if n == "match" {
                     self.match_expr(d)?
                 } else if self.take("(") {
+                    ensure(!n.starts_with("builtin."), &format!("NAME_UNKNOWN {n}"))?;
                     let ranges = self.ts.get(self.i + 1).is_some_and(|t| t.0 == "in");
                     if ranges && matches!(n.as_str(), "any" | "all" | "count" | "sum") {
                         self.collection(&n, d)?
@@ -454,7 +554,7 @@ impl<'a> Parser<'a> {
                     _ => return Err(self.expected("known or unknown")),
                 };
                 self.i += 1;
-                v = json!(["?", "call", "present", [v]]);
+                v = json!(["?", "call", "builtin.present", [v]]);
                 if !known {
                     v = json!(["Bool", "not", v]);
                 }
@@ -501,13 +601,45 @@ impl<'a> Parser<'a> {
         )?;
         Ok(e)
     }
-    /// A length of time as whole seconds, for a budget that counts them.
+    /// A length of time as whole seconds, for a budget that counts them. A name stays
+    /// as it is until the compiler knows what it stands for.
     fn seconds(&mut self) -> Res {
-        let time = literal(self.pop()?)?;
-        let ms = s(&time[2]).parse::<i64>().ok();
-        let ms = ms.filter(|n| time[0] == "Duration" && n % 1000 == 0);
-        let seconds = ms.ok_or("DURATION")? / 1000;
-        Ok(json!(["Int64", "lit", seconds.to_string()]))
+        let t = self.peek();
+        if t.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+            return Ok(json!(["Duration", "path", self.reference()?]));
+        }
+        whole(&literal(self.pop()?)?)
+    }
+    fn scalar(&mut self) -> Res {
+        let t = self.peek();
+        let plain = t.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '$' | '"'))
+            || matches!(t, "true" | "false");
+        ensure(plain, &format!("PARAM_LITERAL {t}"))?;
+        literal(self.pop()?)
+    }
+    /// `param Limit = $100 within [$0 .. $300]`, from the default on. Whether the
+    /// values fit each other is checked together with what the project sets.
+    fn parameter(&mut self, v: &mut V, id: &str) -> Result<(), String> {
+        ensure(self.peek() != ":", "REMOVED type")?;
+        self.want("=")?;
+        let i = self.i;
+        v["default"] = self.scalar()?;
+        v["type"] = v["default"][0].clone();
+        self.span(&format!("{id}.default"), i);
+        v["bounds"] = V::Null;
+        let i = self.i;
+        if self.take("within") {
+            self.want("[")?;
+            let low = self.scalar()?;
+            self.want(".")?;
+            let joined = self.ts[self.i - 1].2 == self.ts[self.i].1;
+            ensure(joined, &self.expected(".."))?;
+            self.want(".")?;
+            v["bounds"] = json!([low, self.scalar()?]);
+            self.want("]")?;
+            self.span(&format!("{id}.bounds"), i);
+        }
+        Ok(())
     }
     fn span(&mut self, id: &str, start: usize) {
         self.spans[id] = json!({"file":self.file,"start":self.ts[start].1.to_string(),"end":self.ts[self.i-1].2.to_string()})
@@ -554,7 +686,7 @@ impl<'a> Parser<'a> {
             let mut a = match place {
                 Some(n) => v["allow"][n].take(),
                 None => {
-                    json!({"action":action,"alias":null,"require":[],"prefer":[],"track":[],"budget":{}})
+                    json!({"action":action,"alias":null,"require":[],"prefer":[],"budget":{}})
                 }
             };
             if let Some(alias) = alias {
@@ -567,7 +699,7 @@ impl<'a> Parser<'a> {
                 self.declare(alias, json!(["?", "path", alias]), true)?;
                 self.want("{")?;
                 ensure(self.peek() != "}", "EMPTY")?;
-                self.clauses(&mut a, &key, "require prefer track budget")?;
+                self.clauses(&mut a, &key, "require prefer budget")?;
                 self.close(mark)?;
                 self.want("}")?
             }
@@ -632,11 +764,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let ix = arr(&v[k]).len() + 1;
-            let named = match k {
-                "require" | "invariant" | "prefer" | "confirm" => true,
-                "approval" => v["kind"] != "policy",
-                _ => false,
-            };
+            let named = matches!(k, "require" | "prefer" | "confirm" | "approval");
             let mut name = None;
             if named && self.after() == ":" {
                 name = Some(self.name()?);
@@ -652,6 +780,7 @@ impl<'a> Parser<'a> {
                 loop {
                     let j = self.i;
                     let mut n = self.word()?;
+                    ensure(n != "elapsedSeconds", "REMOVED elapsedSeconds")?;
                     self.want(":")?;
                     let time = n == "elapsed";
                     if time {
@@ -668,42 +797,37 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let item = match k {
-                "prohibit" | "requires" => json!(self.reference()?),
-                "track" => json!(self.path()?),
                 "approval" => {
                     let role = self.reference()?;
-                    let target = if v["kind"] == "policy" {
-                        self.want("before")?;
-                        Some(self.reference()?)
-                    } else {
-                        None
-                    };
+                    ensure(self.peek() != "before", "REMOVED before")?;
                     let when = if self.take("when") {
                         self.expression()?
                     } else {
                         literal("true")?
                     };
-                    if let Some(action) = target {
-                        json!([action, role, when])
-                    } else {
-                        self.because(&key)?;
-                        self.want("{")?;
-                        let mut a = json!({"role":role,"when":when});
-                        if let Some(n) = name {
-                            a["name"] = json!(n);
-                        }
-                        self.mention(&mut a, &stem, &key)?;
-                        self.binding_mode(&mut a)?;
-                        self.want("expires")?;
-                        let expires = self.expr(3, 0)?;
-                        ensure(expires[0] == "Duration" || expires[1] == "path", "DURATION")?;
-                        a["expires"] = expires;
-                        self.want("uses")?;
-                        ensure(self.pop()? == "1", "APPROVAL_USES an approval is used once")?;
-                        a["uses"] = json!("1");
-                        self.want("}")?;
-                        a
+                    self.because(&key)?;
+                    self.want("{")?;
+                    let mut a = json!({"role":role,"when":when});
+                    if let Some(n) = name {
+                        a["name"] = json!(n);
                     }
+                    self.mention(&mut a, &stem, &key)?;
+                    self.binding_mode(&mut a)?;
+                    self.want("expires")?;
+                    let expires = self.expr(3, 0)?;
+                    ensure(expires[0] == "Duration" || expires[1] == "path", "DURATION")?;
+                    a["expires"] = expires;
+                    a["uses"] = json!("1");
+                    ensure(self.peek() != "uses", "REMOVED uses")?;
+                    self.want("}")?;
+                    a
+                }
+                // An action names its proof. Everything else is a condition.
+                "confirm" if v["kind"] == "action" => {
+                    let proof = self.reference()?;
+                    ensure(self.peek() != "(", &format!("PROOF_ARGS {proof}"))?;
+                    self.because(&key)?;
+                    json!([key, ["?", "call", proof, []]])
                 }
                 "acquire" => self.expr(3, 0)?,
                 _ => {
@@ -731,21 +855,16 @@ impl<'a> Parser<'a> {
         }
         Ok(json!(paths))
     }
-    /// `bind all`, `bind material { ... }` or `bind contract Name`.
+    /// `bind Name` covers the terms of a contract. Otherwise a yes covers everything.
     fn binding_mode(&mut self, a: &mut V) -> Result<(), String> {
-        self.want("bind")?;
-        if self.take("all") {
-            a["mode"] = json!("all");
-            a["bind"] = json!([]);
-        } else if self.take("material") {
-            a["mode"] = json!("material");
-            a["bind"] = self.paths()?;
-        } else if self.take("contract") {
+        a["bind"] = json!([]);
+        a["mode"] = json!("all");
+        if self.take("bind") && !self.take("all") {
+            if let Some(gone) = removed(self.peek()) {
+                return Err(gone);
+            }
             a["mode"] = json!("contract");
             a["contract"] = json!(self.reference()?);
-            a["bind"] = json!([]);
-        } else {
-            return Err("BINDING expected all, material or contract".into());
         }
         Ok(())
     }
@@ -776,8 +895,6 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 "description" | "unit" | "unchecked" => json!(self.text()?),
-                "source" => json!(self.reference()?),
-                "freshness" => literal(self.pop()?)?,
                 "uses" => {
                     self.want("[")?;
                     let mut uses = vec![self.word()?];
@@ -787,10 +904,15 @@ impl<'a> Parser<'a> {
                     self.want("]")?;
                     json!(uses)
                 }
-                _ => json!(self.word()?),
+                _ => return Err("CLAUSE".into()),
             };
             ensure(f.get(k).is_none(), "DUPLICATE")?;
             f[k] = value;
+        }
+        let gone = matches!(self.peek(), "source" | "trust" | "freshness");
+        if gone && !ATTRIBUTES.split_whitespace().any(|k| k == self.after()) && self.after() != ":"
+        {
+            return Err(format!("REMOVED {}", self.peek()));
         }
         // Mutable lookups above insert nulls for absent keys.
         f.as_object_mut().unwrap().retain(|_, v| !v.is_null());
@@ -801,18 +923,12 @@ impl<'a> Parser<'a> {
         if self.take("returns") {
             v["returns"] = json!(self.reference()?)
         }
-        v["exclusive"] = json!(self.take("exclusive"));
+        ensure(self.peek() != "exclusive", "REMOVED exclusive")?;
         self.want("{")?;
         while self.take("let") {
             self.binding()?
         }
-        if self.take("waits") {
-            let outcome = self.name()?;
-            self.want("until")?;
-            let until = self.expression()?;
-            self.want("=>")?;
-            v["waits"] = json!([outcome, until, self.name()?]);
-        }
+        ensure(self.peek() != "waits", "REMOVED waits")?;
         let mut rules = vec![];
         loop {
             if self.take("let") {
@@ -912,9 +1028,10 @@ impl<'a> Parser<'a> {
         self.span(&format!("{id}.use"), start);
         let mut clauses = json!({});
         let mut limits = json!({});
-        self.want("{")?;
-        ensure(self.peek() != "}", "EMPTY")?;
-        while !self.take("}") {
+        // Without braces it reads every fact and offers every action.
+        let block = self.take("{");
+        ensure(!block || self.peek() != "}", "EMPTY")?;
+        while block && !self.take("}") {
             let start = self.i;
             let clause = self.word()?;
             if clause == "limit" {
@@ -982,7 +1099,7 @@ impl<'a> Parser<'a> {
         let Some(source) = library[file].as_str() else {
             return vec![self.problem(format!("INCLUDE_MISSING {file}"))];
         };
-        let mut shared = match parser(module, source, file) {
+        let mut shared = match parser(module, source, file, false) {
             Ok(p) => p,
             Err(e) => return fail(e),
         };
@@ -1068,13 +1185,10 @@ impl<'a> Parser<'a> {
         problems.extend(self.declarations(module, &mut decls));
         if problems.is_empty() {
             for (id, d) in obj(&decls).iter().filter(|(_, d)| d["kind"] == "action") {
-                let missing = if d.get("observes").is_none() {
-                    format!("ACTION_INCOMPLETE {}", id.rsplit('.').next().unwrap())
-                } else if d.get("authority").is_none() {
-                    "MISSING_AUTHORITY".into()
-                } else {
+                if d.get("confirm").is_some() {
                     continue;
-                };
+                }
+                let missing = format!("ACTION_INCOMPLETE {}", id.rsplit('.').next().unwrap());
                 let n = |k: &str| s(&self.spans[id][k]).parse::<usize>().unwrap_or(0);
                 problems.push(Problem {
                     text: missing,
@@ -1115,8 +1229,10 @@ impl<'a> Parser<'a> {
     /// Does a declaration start here, at the beginning of a line?
     fn declares(&self) -> bool {
         let (t, start, _) = self.ts[self.i];
-        (start == 0 || self.source.as_bytes()[start - 1] == b'\n')
-            && DECLARATIONS.split_whitespace().any(|k| k == t)
+        (start == 0 || self.source.as_bytes()[start - 1] == b'\n') && self.starts(t)
+    }
+    fn starts(&self, word: &str) -> bool {
+        DECLARATIONS.split_whitespace().any(|k| k == word)
     }
     fn header(
         &mut self,
@@ -1141,15 +1257,14 @@ impl<'a> Parser<'a> {
         }
         Ok(())
     }
-    fn no_confirm(&self) -> String {
-        match self.peek() {
-            "}" => "MISSING_CONFIRM".into(),
-            found => format!("SYNTAX expected a clause but found {found}"),
-        }
+    /// No clause starts here.
+    fn clause(&self) -> String {
+        let found = self.peek();
+        removed(found).unwrap_or_else(|| format!("SYNTAX expected a clause but found {found}"))
     }
     /// One action, or what several have in common. A shared block says no more than
     /// `action Bid, Book for d: Deal { ... }`. Each of them still needs a declaration of
-    /// its own that says what it observes and what confirms it.
+    /// its own that says what confirms it.
     fn action(
         &mut self,
         module: &str,
@@ -1162,7 +1277,6 @@ impl<'a> Parser<'a> {
             names.push(self.name()?.to_owned())
         }
         let own = names.len() == 1;
-        let end = if own { "confirm" } else { "}" };
         self.closed = false;
         let body = self.i;
         for name in &names {
@@ -1171,12 +1285,10 @@ impl<'a> Parser<'a> {
             self.rule = id.clone();
             let mut v = match decls.get(&id) {
                 Some(known) => known.clone(),
-                None => {
-                    json!({"kind":"action","require":[],"approval":[],"acquire":[],"requires":[]})
-                }
+                None => json!({"kind":"action","require":[],"approval":[],"acquire":[]}),
             };
             ensure(
-                v["kind"] == "action" && (!own || v.get("observes").is_none()),
+                v["kind"] == "action" && (!own || v.get("confirm").is_none()),
                 "DUPLICATE",
             )?;
             self.want("for")?;
@@ -1187,64 +1299,28 @@ impl<'a> Parser<'a> {
             )?;
             self.declare_binder(&input)?;
             v["input"] = input;
-            if own {
-                self.want("observes")?;
-                let observes = self.binder()?;
-                self.declare_binder(&observes)?;
-                v["observes"] = observes;
-            }
+            ensure(self.peek() != "observes", "REMOVED observes")?;
             self.want("{")?;
-            // Clauses may come in any order. What the connector's manifest
-            // already says can be left out.
-            while self.peek() != end {
-                let k = self.peek();
-                if matches!(k, "effect" | "authority" | "execution") {
-                    self.pop()?;
-                    ensure(v.get(k).is_none(), "DUPLICATE")?;
-                }
-                match k {
-                    "effect" => {
-                        self.want("{")?;
-                        let mut eff = vec![self.word()?];
-                        while !self.take("}") {
-                            eff.push(self.word()?)
-                        }
-                        v[k] = json!(eff);
-                    }
-                    "authority" => v[k] = json!(self.reference()?),
-                    "execution" => {
-                        self.want("{")?;
-                        self.want("profile")?;
-                        let p = self.word()?;
-                        self.want("maxAttempts")?;
-                        let m = self.count(true)?;
-                        self.want("retries")?;
-                        let r = self.count(false)?;
-                        self.want("onUnknown")?;
-                        let u = self.word()?;
-                        self.want("}")?;
-                        v[k] = json!({"profile":p,"maxAttempts":m,"retries":r,"onUnknown":u});
-                    }
-                    _ => {
-                        let i = self.i;
-                        self.clauses(&mut v, &id, "require approval acquire requires")?;
-                        if self.i == i {
-                            return Err(match (own, k) {
-                                (false, "confirm") => format!("ACTION_SHARED {name}"),
-                                _ => self.no_confirm(),
-                            });
-                        }
-                    }
-                }
+            if own {
+                v["confirm"] = json!([]);
             }
+            let keys = if own {
+                "require approval acquire confirm"
+            } else {
+                "require approval acquire"
+            };
+            self.clauses(&mut v, &id, keys)?;
+            if self.peek() != "}" {
+                return Err(match self.peek() {
+                    "confirm" => format!("ACTION_SHARED {name}"),
+                    _ => self.clause(),
+                });
+            }
+            ensure(!own || !arr(&v["confirm"]).is_empty(), "MISSING_CONFIRM")?;
             ensure(
                 arr(&v["approval"]).is_empty() || self.unasked.get(&id).is_none(),
                 "APPROVAL_NONE",
             )?;
-            if own {
-                v["confirm"] = json!([]);
-                self.clauses(&mut v, &id, "confirm")?
-            }
             self.close(0)?;
             self.want("}")?;
             if own || self.spans.get(&id).is_none() {
@@ -1257,16 +1333,11 @@ impl<'a> Parser<'a> {
     fn declaration(&mut self, module: &str, decls: &mut V) -> Result<(), String> {
         let start = self.i;
         let kind = self.peek();
-        ensure(
-            DECLARATIONS.split_whitespace().any(|k| k == kind),
-            &format!("DECLARATION {kind}"),
-        )?;
+        if !self.starts(kind) {
+            return Err(removed(kind).unwrap_or_else(|| format!("DECLARATION {kind}")));
+        }
         self.pop()?;
-        let name = if kind == "binding" {
-            format!("binding.{}", self.reference()?)
-        } else {
-            self.name()?.to_owned()
-        };
+        let name = self.name()?.to_owned();
         if kind == "action" {
             return self.action(module, name, start, decls);
         }
@@ -1290,27 +1361,11 @@ impl<'a> Parser<'a> {
                 self.want("{")?;
                 self.want("subject")?;
                 v["subject"] = json!(self.path()?);
-                self.want("apply")?;
-                let mut apply = vec![self.reference()?];
-                while !matches!(
-                    self.peek(),
-                    "let" | "allow" | "prohibit" | "invariant" | "budget" | "confirm" | "}"
-                ) {
-                    apply.push(self.reference()?)
-                }
-                v["apply"] = json!(apply);
                 v["allow"] = json!([]);
-                v["prohibit"] = json!([]);
-                v["invariant"] = json!([]);
+                v["require"] = json!([]);
                 v["budget"] = json!({});
-                self.clauses(&mut v, &id, "allow prohibit invariant budget")?
-            }
-            "policy" => {
-                ensure(self.peek() != "scope", "SCOPE_REMOVED")?;
-                v = json!({"kind":kind,"prohibit":[],"invariant":[],"approval":[],"budget":{}});
-                self.want("{")?;
-                ensure(self.peek() != "}", "EMPTY")?;
-                self.clauses(&mut v, &id, "prohibit invariant approval budget")?
+                v["confirm"] = json!([]);
+                self.clauses(&mut v, &id, "require allow budget confirm")?;
             }
             "strategy" => {
                 self.want("for")?;
@@ -1375,6 +1430,7 @@ impl<'a> Parser<'a> {
                 self.want("=")?;
                 v["body"] = self.expression()?;
             }
+            "param" => self.parameter(&mut v, &id)?,
             "record" => {
                 self.want("{")?;
                 let mut fields = json!({});
@@ -1395,40 +1451,33 @@ impl<'a> Parser<'a> {
             }
             "decision" => self.decision(&mut v, &id)?,
             "plan" => self.plan(&mut v, &id)?,
-            "connector" => {
-                self.want("{")?;
-                self.want("manifest")?;
-                v["manifest"] = json!(self.reference()?)
-            }
-            "binding" => {
-                v["action"] = json!(&name[8..]);
-                self.want("{")?;
-                self.want("connector")?;
-                v["connector"] = json!(self.reference()?);
-                self.want("implementation")?;
-                v["implementation"] = json!(self.reference()?)
-            }
             "evidence" => {
                 self.want("{")?;
                 self.want("issuer")?;
                 v["issuer"] = json!(self.reference()?);
                 v["require"] = json!([]);
-                self.clauses(&mut v, &id, "require")?
+                self.clauses(&mut v, &id, "require")?;
+                ensure(
+                    !arr(&v["require"]).is_empty() || self.peek() != "}",
+                    "EMPTY",
+                )?;
             }
             _ => return Err("DECLARATION".into()),
         }
-        if matches!(kind, "goal" | "evidence") {
-            if self.peek() != "confirm" {
-                return Err(self.no_confirm());
-            }
-            v["confirm"] = json!([]);
-            self.clauses(&mut v, &id, "confirm")?
+        if matches!(kind, "goal" | "evidence") && self.peek() != "}" {
+            return Err(self.clause());
         }
         self.close(0)?;
-        if !matches!(kind, "fact" | "const" | "contract") {
+        if !matches!(kind, "fact" | "const" | "contract" | "param") {
             self.want("}")?
         }
         self.span(&id, start);
+        // The evaluator says whether the proof held, which is all most goals ask for.
+        if kind == "goal" && arr(&v["confirm"]).is_empty() {
+            let key = format!("{id}.confirm.1");
+            v["confirm"] = json!([[key, ["?", "path", "history.verified"]]]);
+            self.spans[&key] = self.spans[&id].clone();
+        }
         decls[&id] = v;
         Ok(())
     }
@@ -1459,16 +1508,19 @@ fn unread(module: &str, e: &str) -> Problem {
 }
 /// `library` has the text of each file the module may include.
 pub fn parse(module: &str, source: &str, file: &str, library: &V) -> Result<V, Vec<Problem>> {
-    parser(module, source, file)
+    parser(module, source, file, false)
         .map_err(|e| vec![unread(module, &e)])?
         .module(module, library)
 }
-pub fn test(source: &str) -> Res {
-    parser("test", source, "fixture")?.test_contract(source)
-}
-fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>, String> {
+/// Split a file into words. Two dots may follow a number, or in a test one dot.
+fn parser<'a>(
+    module: &str,
+    source: &'a str,
+    file: &'a str,
+    dotted: bool,
+) -> Result<Parser<'a>, String> {
     ensure(source.len() <= 262144, "SOURCE_SIZE")?;
-    let mut ts = vec![];
+    let mut ts: Vec<(&str, usize, usize)> = vec![];
     let mut i = 0;
     while i < source.len() {
         if let Some(len) = comment(&source[i..]).map_err(|e| format!("{e} at {i}"))? {
@@ -1483,9 +1535,12 @@ fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>
         let end = i + t.len();
         ensure(t.len() <= 8192 && ts.len() < 32768, "TOKEN_LIMIT")?;
         if t != "-" && t.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '$') {
+            let rest = &source[end..];
+            let dotted = rest.starts_with(if dotted { "." } else { ".." });
             ensure(
-                !source[end..]
-                    .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'),
+                dotted
+                    || !rest
+                        .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'),
                 "NUMBER",
             )?
         }
@@ -1512,60 +1567,4 @@ fn parser<'a>(module: &str, source: &'a str, file: &'a str) -> Result<Parser<'a>
         closed: false,
         copied: 0,
     })
-}
-
-impl Parser<'_> {
-    fn newline(&self, source: &str) -> Result<(), String> {
-        ensure(
-            source[self.ts[self.i - 1].2..self.ts[self.i].1].contains('\n'),
-            "EXPECT_NEWLINE",
-        )
-    }
-    fn test_contract(&mut self, source: &str) -> Res {
-        self.want("test")?;
-        let name = self.name()?;
-        self.want("for")?;
-        let goal = self.reference()?;
-        self.want("{")?;
-        self.want("given")?;
-        let given = self.reference()?;
-        let mut injections = vec![];
-        while self.take("inject") {
-            let fault = self.reference()?;
-            self.want("at")?;
-            injections.push([fault, self.reference()?]);
-        }
-        self.want("run")?;
-        let script = self.reference()?;
-        let mut checkpoints = json!({});
-        loop {
-            self.want("at")?;
-            let cp = self.reference()?;
-            ensure(checkpoints.get(&cp).is_none(), "DUPLICATE")?;
-            self.want("expect")?;
-            self.want("{")?;
-            self.newline(source)?;
-            let mut rules = vec![];
-            loop {
-                let start = self.ts[self.i].1;
-                rules.push(self.expression()?);
-                ensure(
-                    !source[start..self.ts[self.i - 1].2].contains('\n'),
-                    "EXPECT_LINE",
-                )?;
-                self.newline(source)?;
-                if self.take("}") {
-                    break;
-                }
-            }
-            checkpoints[cp] = json!(rules);
-            if self.take("}") {
-                break;
-            }
-        }
-        ensure(self.peek().is_empty(), "TRAILING_INPUT")?;
-        Ok(
-            json!({"name":name,"goal":goal,"given":given,"injections":injections,"script":script,"checkpoints":checkpoints}),
-        )
-    }
 }

@@ -597,11 +597,11 @@
     "commitment": null
   },
   "BUY05.expiry": {
-    "selection": "A",
+    "selection": null,
     "events": [
       "ApprovalRequired",
       "Invalidated",
-      "Refused"
+      "NoCandidate"
     ],
     "verdict": "NEEDS_EVIDENCE",
     "objective": "PENDING",

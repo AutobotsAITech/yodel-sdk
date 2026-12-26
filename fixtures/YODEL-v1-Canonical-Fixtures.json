@@ -1,7 +1,7 @@
 {
   "format": "yodel.fixtures/1.0",
   "module": "inquiry",
-  "source": "import market.pilot\n\npolicy RequesterProtection {\n    prohibit BookListing\n    prohibit NegotiatePrice\n    prohibit CommitFinancialTerms\n    approval Principal before ContactVendor\n    invariant noDuplicateContact(history, subject)\n    budget {\n        elapsedSeconds: 86400\n        reads: 10\n        writes: 1\n        disclosures: 1\n        contacts: 1\n        interruptions: 2\n        tokens: 20000\n        inferenceCost: $2\n        steps: 30\n        replans: 3\n        noProgressSteps: 4\n    }\n}\n\ngoal FindAndContact for t: ListingRequest {\n    subject t.requester\n    apply RequesterProtection\n    allow ReadCatalog\n    allow SearchListings as q {\n        require matchesSearch(q, t)\n        budget { retries: 2 elapsedSeconds: 15 }\n    }\n    allow ReadListing\n    allow LookupDelivery\n    allow ContactVendor as p {\n        track p.listing\n        track p.vendor\n        require p.requester == t.requester\n        require eligibleListing(p.listing, t)\n        require matchesSelectedOffer(p, t)\n        require p.channel == Channel.VendorAPI\n        prefer preferredVendor(p.vendor, t)\n        budget { writes: 1 retries: 0 }\n    }\n    confirm oneVerifiedDelivery(history, t)\n}\n\nstrategy DirectInquiry for FindAndContact {\n    graph InquiryGraph\n}\n\nclaim VendorOutreach(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    suppress contactWindow\n}\n\nfact CurrentOffer for listing: ListingRef\n    returns OfferSnapshot from OfferCatalog\n\nevidence VendorDelivery for p: Inquiry observes e: Delivery {\n    issuer VendorReceipts\n    require e.operation == p.operation\n    require e.recipient == p.recipient\n    require e.listing == p.listing\n    require matchesProviderRequest(e, p)\n    require withinAuthorizedInterval(e, p)\n    confirm e.status == DeliveryStatus.Delivered\n}\n\naction ContactVendor for p: Inquiry observes e: Delivery {\n    effect { write disclose external irreversible }\n    authority SendVendorInquiry\n    require eligibleVendor(p.vendor)\n    require verifiedRecipient(p.vendor, p.recipient)\n    require permittedFields(p)\n    require fresh(CurrentOffer(p.listing), offerMaxAge)\n    approval Principal {\n        bind all\n        expires 30m\n        uses 1\n    }\n    acquire VendorOutreach(p.requester, p.vendor, p.listing, p.purpose)\n    execution {\n        profile SingleAttempt\n        maxAttempts 1\n        retries 0\n        onUnknown reconcile\n    }\n    requires ConditionalOfferAndRecipient\n    requires OperationLookup\n    requires AuthoritativeDelivery\n    requires IntentCoverage\n    confirm VendorDelivery(p, e)\n}\n\nconnector VendorAPI {\n    manifest VendorContract\n}\n\nbinding ContactVendor {\n    connector VendorAPI\n    implementation SendInquiryAdapter\n}\n",
+  "source": "import market.pilot\n\ngoal FindAndContact for t: ListingRequest {\n    subject t.requester\n    require noDuplicateContact(history, subject)\n    budget {\n        elapsed: 24h\n        reads: 10\n        writes: 1\n        disclosures: 1\n        contacts: 1\n        interruptions: 2\n        tokens: 20000\n        inferenceCost: $2\n        steps: 30\n    }\n    allow ReadCatalog\n    allow SearchListings as q {\n        require matchesSearch(q, t)\n        budget { elapsed: 15s }\n    }\n    allow ReadListing\n    allow LookupDelivery\n    allow ContactVendor as p {\n        require p.requester == t.requester\n        require eligibleListing(p.listing, t)\n        require matchesSelectedOffer(p, t)\n        require p.channel == Channel.VendorAPI\n        prefer preferredVendor(p.vendor, t)\n        budget { writes: 1 }\n    }\n    confirm oneVerifiedDelivery(history, t)\n}\n\nstrategy DirectInquiry for FindAndContact {\n    graph InquiryGraph\n}\n\nclaim VendorOutreach(requester: RequesterRef, vendor: VendorRef,\n                     listing: ListingRef, purpose: Purpose) {\n    suppress contactWindow\n}\n\nfact CurrentOffer for listing: ListingRef\n    returns OfferSnapshot from OfferCatalog\n\nevidence VendorDelivery for p: Inquiry observes e: Delivery {\n    issuer VendorReceipts\n    require e.operation == p.operation\n    require e.recipient == p.recipient\n    require e.listing == p.listing\n    require matchesProviderRequest(e, p)\n    require withinAuthorizedInterval(e, p)\n    require e.status == DeliveryStatus.Delivered\n}\n\naction ContactVendor for p: Inquiry {\n    require eligibleVendor(p.vendor)\n    require verifiedRecipient(p.vendor, p.recipient)\n    require permittedFields(p)\n    require fresh(CurrentOffer(p.listing), offerMaxAge)\n    approval Principal {\n        expires 30m\n    }\n    acquire VendorOutreach(p.requester, p.vendor, p.listing, p.purpose)\n    confirm VendorDelivery\n}\n",
   "packageExports": {
     "module": "market.pilot",
     "version": "1.0",
@@ -255,13 +255,6 @@
     "roles": [
       "Principal"
     ],
-    "authorities": [
-      "SendVendorInquiry",
-      "ReadVendorRecord",
-      "ReadList<Delivery>",
-      "ReadList<OfferSnapshot>",
-      "ReadOfferSnapshot"
-    ],
     "excluded": [
       "BookListing",
       "NegotiatePrice",
@@ -269,7 +262,6 @@
     ],
     "readActions": {
       "LookupDelivery": {
-        "authority": "ReadList<Delivery>",
         "confirm": "Correlated current authorized observation of the declared result type",
         "cost": {
           "reads": "1",
@@ -287,7 +279,6 @@
         "retries": "0"
       },
       "ReadCatalog": {
-        "authority": "ReadVendorRecord",
         "confirm": "Correlated current authorized observation of the declared result type",
         "cost": {
           "reads": "1",
@@ -305,7 +296,6 @@
         "retries": "0"
       },
       "ReadListing": {
-        "authority": "ReadOfferSnapshot",
         "confirm": "Correlated current authorized observation of the declared result type",
         "cost": {
           "reads": "1",
@@ -323,7 +313,6 @@
         "retries": "0"
       },
       "SearchListings": {
-        "authority": "ReadList<OfferSnapshot>",
         "confirm": "Correlated current authorized observation of the declared result type",
         "cost": {
           "reads": "1",
@@ -789,12 +778,12 @@
   "lock": {
     "market.pilot": {
       "dependencies": {},
-      "rawDigest": "e30be2efea8cb7c5bc43f4c8d2273b911eaebaaa10c89d390f36c12470e16a1d",
-      "semanticDigest": "e30be2efea8cb7c5bc43f4c8d2273b911eaebaaa10c89d390f36c12470e16a1d",
+      "rawDigest": "e1be45bdb59d5d92cfe67cfbd0e45400824d5f6116edd904db60265bae420361",
+      "semanticDigest": "e1be45bdb59d5d92cfe67cfbd0e45400824d5f6116edd904db60265bae420361",
       "version": "1.0"
     }
   },
-  "lockDigest": "78b7bde29677e85257d749a0de74af0205a58ad1d2e4af0765e47bc760834935",
+  "lockDigest": "ef499e09fa4182c3edd75a6a2264182dec92c8e6094f27c26ccbba2c72034742",
   "program": {
     "decls": {
       "inquiry.ContactVendor": {
@@ -854,7 +843,6 @@
             ]
           }
         ],
-        "authority": "market.pilot.SendVendorInquiry",
         "confirm": [
           [
             "inquiry.ContactVendor.confirm.1",
@@ -1008,8 +996,7 @@
             "alias": null,
             "budget": {},
             "prefer": [],
-            "require": [],
-            "track": []
+            "require": []
           },
           {
             "action": "market.pilot.SearchListings",
@@ -1019,11 +1006,6 @@
                 "Int64",
                 "lit",
                 "15"
-              ],
-              "retries": [
-                "Int64",
-                "lit",
-                "2"
               ]
             },
             "prefer": [],
@@ -1048,34 +1030,26 @@
                   ]
                 ]
               ]
-            ],
-            "track": []
+            ]
           },
           {
             "action": "market.pilot.ReadListing",
             "alias": null,
             "budget": {},
             "prefer": [],
-            "require": [],
-            "track": []
+            "require": []
           },
           {
             "action": "market.pilot.LookupDelivery",
             "alias": null,
             "budget": {},
             "prefer": [],
-            "require": [],
-            "track": []
+            "require": []
           },
           {
             "action": "inquiry.ContactVendor",
             "alias": "p",
             "budget": {
-              "retries": [
-                "Int64",
-                "lit",
-                "0"
-              ],
               "writes": [
                 "Int64",
                 "lit",
@@ -1179,59 +1153,8 @@
                   ]
                 ]
               ]
-            ],
-            "track": [
-              "p.listing",
-              "p.vendor"
             ]
           }
-        ],
-        "apply": [
-          "inquiry.RequesterProtection"
-        ],
-        "budget": {},
-        "confirm": [
-          [
-            "inquiry.FindAndContact.confirm.1",
-            [
-              "Bool",
-              "call",
-              "market.pilot.oneVerifiedDelivery",
-              [
-                [
-                  "History",
-                  "path",
-                  "history"
-                ],
-                [
-                  "ListingRequest",
-                  "path",
-                  "t"
-                ]
-              ]
-            ]
-          ]
-        ],
-        "input": [
-          "t",
-          "ListingRequest"
-        ],
-        "invariant": [],
-        "kind": "goal",
-        "prohibit": [],
-        "subject": "t.requester"
-      },
-      "inquiry.RequesterProtection": {
-        "approval": [
-          [
-            "inquiry.ContactVendor",
-            "market.pilot.Principal",
-            [
-              "Bool",
-              "lit",
-              true
-            ]
-          ]
         ],
         "budget": {
           "contacts": [
@@ -1259,20 +1182,10 @@
             "lit",
             "2"
           ],
-          "noProgressSteps": [
-            "Int64",
-            "lit",
-            "4"
-          ],
           "reads": [
             "Int64",
             "lit",
             "10"
-          ],
-          "replans": [
-            "Int64",
-            "lit",
-            "3"
           ],
           "steps": [
             "Int64",
@@ -1290,9 +1203,36 @@
             "1"
           ]
         },
-        "invariant": [
+        "confirm": [
           [
-            "inquiry.RequesterProtection.invariant.1",
+            "inquiry.FindAndContact.confirm.1",
+            [
+              "Bool",
+              "call",
+              "market.pilot.oneVerifiedDelivery",
+              [
+                [
+                  "History",
+                  "path",
+                  "history"
+                ],
+                [
+                  "ListingRequest",
+                  "path",
+                  "t"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "input": [
+          "t",
+          "ListingRequest"
+        ],
+        "kind": "goal",
+        "require": [
+          [
+            "inquiry.FindAndContact.require.1",
             [
               "Bool",
               "call",
@@ -1312,37 +1252,9 @@
             ]
           ]
         ],
-        "kind": "policy",
-        "prohibit": [
-          "market.pilot.BookListing",
-          "market.pilot.NegotiatePrice",
-          "market.pilot.CommitFinancialTerms"
-        ]
-      },
-      "inquiry.VendorAPI": {
-        "kind": "connector",
-        "manifest": "market.pilot.VendorContract"
+        "subject": "t.requester"
       },
       "inquiry.VendorDelivery": {
-        "confirm": [
-          [
-            "inquiry.VendorDelivery.confirm.1",
-            [
-              "Bool",
-              "==",
-              [
-                "DeliveryStatus",
-                "path",
-                "e.status"
-              ],
-              [
-                "DeliveryStatus",
-                "const",
-                "market.pilot.DeliveryStatus.Delivered"
-              ]
-            ]
-          ]
-        ],
         "input": [
           "p",
           "Inquiry"
@@ -1444,6 +1356,23 @@
                 ]
               ]
             ]
+          ],
+          [
+            "inquiry.VendorDelivery.require.6",
+            [
+              "Bool",
+              "==",
+              [
+                "DeliveryStatus",
+                "path",
+                "e.status"
+              ],
+              [
+                "DeliveryStatus",
+                "const",
+                "market.pilot.DeliveryStatus.Delivered"
+              ]
+            ]
           ]
         ]
       },
@@ -1479,113 +1408,15 @@
       },
       "inquiry.binding.ContactVendor": {
         "action": "inquiry.ContactVendor",
-        "connector": "inquiry.VendorAPI",
+        "connector": "inquiry.connector.VendorContract",
         "implementation": "market.pilot.SendInquiryAdapter",
         "kind": "binding"
+      },
+      "inquiry.connector.VendorContract": {
+        "kind": "connector",
+        "manifest": "market.pilot.VendorContract"
       }
     },
-    "dependencies": [
-      {
-        "consumers": [
-          "inquiry.ContactVendor.confirm.1",
-          "inquiry.VendorDelivery"
-        ],
-        "mode": "current",
-        "source": "e"
-      },
-      {
-        "consumers": [
-          "inquiry.FindAndContact.confirm.1",
-          "inquiry.RequesterProtection.invariant.1"
-        ],
-        "mode": "current",
-        "source": "history"
-      },
-      {
-        "consumers": [
-          "inquiry.ContactVendor.require.4",
-          "inquiry.CurrentOffer",
-          "inquiry.FindAndContact.allow.5.require.2",
-          "inquiry.FindAndContact.allow.5.require.3"
-        ],
-        "mode": "continuous",
-        "source": "market.pilot.OfferCatalog"
-      },
-      {
-        "consumers": [
-          "inquiry.FindAndContact.confirm.1",
-          "inquiry.VendorDelivery"
-        ],
-        "mode": "current",
-        "source": "market.pilot.VendorReceipts"
-      },
-      {
-        "consumers": [
-          "inquiry.ContactVendor.acquire.1",
-          "inquiry.ContactVendor.approval.1",
-          "inquiry.ContactVendor.confirm.1",
-          "inquiry.ContactVendor.require.3",
-          "inquiry.FindAndContact.allow.5.require.1",
-          "inquiry.FindAndContact.allow.5.require.3",
-          "inquiry.FindAndContact.allow.5.require.4",
-          "inquiry.VendorDelivery"
-        ],
-        "mode": "current",
-        "source": "p"
-      },
-      {
-        "consumers": [
-          "inquiry.ContactVendor.acquire.1",
-          "inquiry.ContactVendor.approval.1",
-          "inquiry.ContactVendor.require.4",
-          "inquiry.FindAndContact.allow.5.require.2",
-          "inquiry.FindAndContact.allow.5.require.3",
-          "inquiry.VendorDelivery.require.3"
-        ],
-        "mode": "continuous",
-        "source": "p.listing"
-      },
-      {
-        "consumers": [
-          "inquiry.ContactVendor.acquire.1",
-          "inquiry.ContactVendor.approval.1",
-          "inquiry.ContactVendor.require.1",
-          "inquiry.ContactVendor.require.2",
-          "inquiry.FindAndContact.allow.5.prefer.1",
-          "inquiry.FindAndContact.allow.5.require.3"
-        ],
-        "mode": "continuous",
-        "source": "p.vendor"
-      },
-      {
-        "consumers": [
-          "inquiry.FindAndContact.allow.2.require.1"
-        ],
-        "mode": "current",
-        "source": "q"
-      },
-      {
-        "consumers": [
-          "inquiry.FindAndContact.allow.2.require.1",
-          "inquiry.FindAndContact.allow.5.prefer.1",
-          "inquiry.FindAndContact.allow.5.require.2",
-          "inquiry.FindAndContact.allow.5.require.3",
-          "inquiry.FindAndContact.confirm.1"
-        ],
-        "mode": "current",
-        "source": "t"
-      },
-      {
-        "consumers": [
-          "inquiry.ContactVendor.approval.1",
-          "inquiry.FindAndContact.allow.5.require.1",
-          "inquiry.FindAndContact.confirm.1",
-          "inquiry.RequesterProtection.invariant.1"
-        ],
-        "mode": "continuous",
-        "source": "t.requester"
-      }
-    ],
     "features": [
       "claims",
       "graph",
@@ -1808,14 +1639,14 @@
         }
       }
     },
-    "ir": "2.0",
-    "language": "2.0",
-    "minimum": "2.0",
+    "ir": "2.1",
+    "language": "2.1",
+    "minimum": "2.1",
     "packages": {
-      "market.pilot": "e30be2efea8cb7c5bc43f4c8d2273b911eaebaaa10c89d390f36c12470e16a1d"
+      "market.pilot": "e1be45bdb59d5d92cfe67cfbd0e45400824d5f6116edd904db60265bae420361"
     }
   },
-  "semanticDigest": "1a963c89fbd8d0ef018a42a16570e148d2693c8275211f5937aec1e53f04f372",
+  "semanticDigest": "3e82fa248f17d56319a23e4bfa3c07ea8e8a40783a1be0ac86d0b180d075bad5",
   "codec": [
     {
       "input": "USD $1.2300",

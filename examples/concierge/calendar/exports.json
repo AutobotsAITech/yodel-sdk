@@ -1,9 +1,5 @@
 {
   "aliases": {},
-  "authorities": [
-    "Act",
-    "Read"
-  ],
   "connectors": {
     "AddEventProvider": {
       "costs": {
@@ -89,7 +85,6 @@
   },
   "readActions": {
     "Look": {
-      "authority": "Read",
       "cost": {
         "reads": "1",
         "steps": "1"
@@ -106,7 +101,6 @@
       "retries": "0"
     },
     "Lookup": {
-      "authority": "Read",
       "cost": {
         "reads": "1",
         "steps": "1"

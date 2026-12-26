@@ -11,6 +11,7 @@ mod engine;
 mod explore;
 mod graph;
 mod lint;
+mod params;
 mod plan;
 mod primitives;
 mod syntax;
@@ -40,7 +41,10 @@ fn run(r: &V) -> Res {
         "benchmark" => benchmark(r),
         "validatePath" => graph::path(r),
         "replan" => derive::replan(r),
-        "testParse" => syntax::test(s(&r["source"])),
+        "scenarioParse" => match syntax::suite(s(&r["source"])) {
+            Ok(found) => Ok(found),
+            Err(p) => Ok(diagnose::report(r, &[p])),
+        },
         "compile" => compiler::compile(r),
         "verifyGraph" => compiler::verify(r),
         "compare" => decision::compare(r),
@@ -130,12 +134,12 @@ mod tests {
     }
     #[test]
     fn source_spans_count_utf8_bytes_after_a_multibyte_comment() {
-        let source = "// é\r\nconnector A { manifest B }";
+        let source = "// é\r\nconst A = $3";
         let ast = parsed(source);
         assert_eq!(ast["sourceMap"]["unit.A"]["start"], "7");
         assert_eq!(ast["sourceMap"]["unit.A"]["end"], source.len().to_string());
     }
-    const PLAIN: &str = "connector A { manifest B }\nconnector C { manifest D }";
+    const PLAIN: &str = "claim A(b: B) { suppress 1h }\nclaim C(d: D) { suppress 1h }";
     #[test]
     fn comments_between_any_tokens_leave_declarations_unchanged() {
         let plain = parsed(PLAIN);
@@ -163,22 +167,22 @@ mod tests {
     }
     #[test]
     fn block_comment_separates_adjacent_words() {
-        let source = "connector/* gap */A { manifest B }";
+        let source = "const/* gap */A = $3";
         assert!(syntax::parse("unit", source, "test", &V::Null).is_ok());
     }
     #[test]
     fn comment_markers_inside_strings_stay_literal_text() {
-        let source = r#"policy P { invariant a.b == "/* x */ // y" }"#;
+        let source = r#"function P(a: A) { a.b == "/* x */ // y" }"#;
         let ast = parsed(source);
         assert!(ast["decls"].to_string().contains("/* x */ // y"));
     }
     #[test]
     fn malformed_block_comments_report_their_byte_offset() {
         for (note, error) in [
-            ("/* open", "UNTERMINATED_COMMENT at 53"),
-            ("/*/", "UNTERMINATED_COMMENT at 53"),
-            ("*/", "TOKEN at 53"),
-            ("/* outer /* inner */ */", "TOKEN at 74"),
+            ("/* open", "UNTERMINATED_COMMENT at 59"),
+            ("/*/", "UNTERMINATED_COMMENT at 59"),
+            ("*/", "TOKEN at 59"),
+            ("/* outer /* inner */ */", "TOKEN at 80"),
         ] {
             let source = format!("{PLAIN}{note}");
             let problem = &syntax::parse("unit", &source, "test", &V::Null)

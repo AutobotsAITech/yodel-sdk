@@ -1,4 +1,4 @@
-language 2.0
+language 2.1
 import trip.core
 
 const PassportMargin = 180d
@@ -14,14 +14,10 @@ function leg(f: Fare, t: Request) {
         or (f.day == t.back and f.origin == t.destination and f.destination == t.origin)
 }
 
-policy HouseRules {
-    invariant settled: history.clear because "An earlier booking for this trip is still unsettled."
-    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h }
-}
-
 goal BookTrip for t: Request {
     subject t.trip
-    apply HouseRules
+    require settled: history.clear because "An earlier booking for this trip is still unsettled."
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h }
     let cash = Wallet(t.traveler).remaining
     let passport = Profile(t.traveler)
     allow BookFlight, BookStay as o {
@@ -59,7 +55,6 @@ goal BookTrip for t: Request {
         require addsUp: added(c.refund, c.fee, c.paid) because "The refund doesn't add up."
         require inTime: context.businessInstant < c.until because "The time to cancel has passed."
     }
-    confirm history.verified
 }
 
 // One yes covers the trip. If part of it falls through, the rest is cancelled, and
@@ -75,9 +70,7 @@ plan WholeTrip for t: Request {
 
 strategy Steps for BookTrip {
     use LookAskAct version 1 {
-        look Fares, Rooms, Profile, Wallet, Terms
         choose with Chooser
-        act BookFlight, BookStay, CancelFlight, CancelStay
     }
 }
 
@@ -100,52 +93,49 @@ contract RoomTerms version 1 for r: Room {
     r.id r.hotel r.city r.checkIn r.checkOut r.sleeps r.refundable r.total
 }
 
-action BookFlight for f: Fare observes b: Booking {
-    authority Act
+action BookFlight for f: Fare {
     require fareKnown: fresh(Fares(f.trip), 10m) because "The fare is out of date."
     approval Traveler when f.total > AskAbove or not f.refundable {
-        bind contract FareTerms
-        expires 30m uses 1
+        bind FareTerms
+        expires 30m
     }
     acquire OneFlight(f.trip, f.day)
-    confirm Ticketed(f, b)
+    confirm Ticketed
 }
 
-action BookStay for r: Room observes b: Booking {
-    authority Act
+action BookStay for r: Room {
     require rateKnown: fresh(Rooms(r.trip), 30m) because "The room rate is out of date."
     approval Traveler when r.total > AskAbove or not r.refundable {
-        bind contract RoomTerms
-        expires 2h uses 1
+        bind RoomTerms
+        expires 2h
     }
     acquire OneStay(r.trip)
-    confirm Reserved(r, b)
+    confirm Reserved
 }
 
 action CancelFlight, CancelStay for c: Reversal {
-    authority Act
     require termsKnown: fresh(Terms(c.trip), 15m) because "The refund terms are out of date."
-    approval Traveler { bind all expires 1h uses 1 }
+    approval Traveler { expires 1h }
     acquire OneCancel(c.trip, c.booking)
 }
-action CancelFlight for c: Reversal observes r: Credit { confirm Refunded(c, r) }
-action CancelStay for c: Reversal observes r: Credit { confirm Refunded(c, r) }
+action CancelFlight for c: Reversal { confirm Refunded }
+action CancelStay for c: Reversal { confirm Refunded }
 
 evidence Ticketed for f: Fare observes b: Booking {
     issuer Bookings
     require b.trip == f.trip and b.offer == f.id
-    confirm b.confirmed and b.charged == f.total
+    require b.confirmed and b.charged == f.total
 }
 evidence Reserved for r: Room observes b: Booking {
     issuer Bookings
     require b.trip == r.trip and b.offer == r.id
-    confirm b.confirmed and b.charged == r.total
+    require b.confirmed and b.charged == r.total
 }
 // The airline saying yes isn't a refund. The money has to arrive.
 evidence Refunded for c: Reversal observes r: Credit {
     issuer Payments
     require r matches c on trip, booking
-    confirm r.posted and r.net == c.refund
+    require r.posted and r.net == c.refund
 }
 
 // What to do about news of a booked flight. `slack` is how long it can be late

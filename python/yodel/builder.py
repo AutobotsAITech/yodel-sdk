@@ -40,7 +40,7 @@ class Descriptor(Protocol):
 
 @dataclass(frozen=True)
 class Declaration:
-    kind: Literal["claim", "fact", "binding", "connector", "strategy"]
+    kind: Literal["claim", "fact", "strategy"]
     name: str
     body: str
 
@@ -53,14 +53,15 @@ class Workflow:
     """A strategy that uses a standard workflow.
 
     `clauses` says what goes in each step, as in `dict(look=("Fares",))`. Name an
-    agent instead of a list, as in `dict(choose="Chooser")`, for a step it runs.
+    agent instead of a list, as in `dict(choose="Chooser")`, for a step it runs. A
+    step that isn't there covers every fact, or every action.
     """
 
     name: str
     goal: str
     use: str
     version: int
-    clauses: dict[str, str | tuple[str, ...]]
+    clauses: dict[str, str | tuple[str, ...]] = field(default_factory=dict)
     limits: dict[str, int] = field(default_factory=dict)
 
     def render(self) -> str:
@@ -74,10 +75,10 @@ class Workflow:
         if self.limits:
             limits = " ".join(f"{identifier(k)}: {n}" for k, n in self.limits.items())
             parts.append(f"limit {{ {limits} }}")
+        block = f" {{ {' '.join(parts)} }}" if parts else ""
         return (
             f"strategy {identifier(self.name)} for {self.goal} "
-            f"{{ use {identifier(self.use)} version {self.version} "
-            f"{{ {' '.join(parts)} }} }}"
+            f"{{ use {identifier(self.use)} version {self.version}{block} }}"
         )
 
 
@@ -88,6 +89,21 @@ class Constant:
 
     def render(self) -> str:
         return f"const {identifier(self.name)} = {self.value}"
+
+
+@dataclass(frozen=True)
+class Param:
+    """A value the project can set in yodel.toml. Its default gives it its type."""
+
+    name: str
+    default: str
+    within: tuple[str, str] | None = None
+
+    def render(self) -> str:
+        bounds = (
+            f" within [{self.within[0]} .. {self.within[1]}]" if self.within else ""
+        )
+        return f"param {identifier(self.name)} = {self.default}{bounds}"
 
 
 @dataclass(frozen=True)
@@ -111,9 +127,6 @@ class Field:
 
     description: str | None = None
     unit: str | None = None
-    source: str | None = None
-    trust: Literal["model"] | None = None
-    freshness: str | None = None
     uses: tuple[str, ...] = ()
     examples: tuple[str, ...] = ()
     counterexamples: tuple[str, ...] = ()
@@ -127,9 +140,6 @@ class Field:
         for key in ("description", "unit", "unchecked"):
             if (text := getattr(self, key)) is not None:
                 parts.append(f"{key} {json.dumps(text)}")
-        for key in ("source", "trust", "freshness"):
-            if (word := getattr(self, key)) is not None:
-                parts.append(f"{key} {word}")
         if self.uses:
             parts.append(f"uses [{', '.join(self.uses)}]")
         parts += [f"example {x}" for x in self.examples]
@@ -169,39 +179,16 @@ class Decision:
     when: Names
     otherwise: str | None = None
     returns: str | None = None
-    # The waiting outcome, the instant it ends and the outcome after that.
-    waits: tuple[str, str, str] | None = None
-    exclusive: bool = False
     let: Names = ()
 
     def render(self) -> str:
         head = f"decision {identifier(self.name)} for {self.input}"
         head += f" returns {self.returns}" if self.returns else ""
-        head += " exclusive" if self.exclusive else ""
         rows = [lets(self.let)]
-        if self.waits:
-            wait, until, then = self.waits
-            rows.append(f"waits {wait} until {until} => {then}")
         rows += [f"when {test} => {outcome}" for test, outcome in self.when]
         if self.otherwise:
             rows.append(f"otherwise => {self.otherwise}")
         return f"{head} {{ {' '.join(rows)} }}"
-
-
-@dataclass(frozen=True)
-class Policy:
-    name: str
-    limits: dict[str, int | str]
-    invariants: tuple[str, ...] = ()
-    prohibit: tuple[str, ...] = ()
-    approvals: tuple[tuple[str, str], ...] = ()
-    let: Names = ()
-
-    def render(self) -> str:
-        roles = " ".join(
-            f"approval {role} before {action}" for role, action in self.approvals
-        )
-        return f"policy {identifier(self.name)} {{ {lets(self.let)} {lines('prohibit', self.prohibit)} {roles} {lines('invariant', self.invariants)} {budget(self.limits)} }}"
 
 
 @dataclass(frozen=True)
@@ -211,24 +198,27 @@ class Allow:
     alias: str
     require: tuple[str, ...] = ()
     prefer: tuple[str, ...] = ()
-    track: tuple[str, ...] = ()
     limits: dict[str, int | str] = field(default_factory=dict)
     let: Names = ()
 
     def render(self) -> str:
         actions = (self.action,) if isinstance(self.action, str) else self.action
         named = ", ".join(map(identifier, actions))
-        return f"allow {named} as {identifier(self.alias)} {{ {lets(self.let)} {lines('track', self.track)} {lines('require', self.require)} {lines('prefer', self.prefer)} {budget(self.limits)} }}"
+        return f"allow {named} as {identifier(self.alias)} {{ {lets(self.let)} {lines('require', self.require)} {lines('prefer', self.prefer)} {budget(self.limits)} }}"
 
 
 @dataclass(frozen=True)
 class Goal:
+    """What may be done about a request. `require` and `limits` cover every action."""
+
     name: str
     input: str
     subject: str
-    policy: str
     allow: tuple[str | Allow, ...]
-    confirm: tuple[str, ...]
+    require: tuple[str, ...] = ()
+    limits: dict[str, int | str] = field(default_factory=dict)
+    # Without this, the host's verified history finishes the goal.
+    confirm: tuple[str, ...] = ()
     let: Names = ()
 
     def render(self) -> str:
@@ -236,7 +226,7 @@ class Goal:
             "allow " + identifier(a) if isinstance(a, str) else a.render()
             for a in self.allow
         )
-        return f"goal {identifier(self.name)} for {self.input} {{ subject {self.subject} apply {self.policy} {lets(self.let)} {actions} {lines('confirm', self.confirm)} }}"
+        return f"goal {identifier(self.name)} for {self.input} {{ subject {self.subject} {lets(self.let)} {lines('require', self.require)} {budget(self.limits)} {actions} {lines('confirm', self.confirm)} }}"
 
 
 @dataclass(frozen=True)
@@ -246,11 +236,10 @@ class Evidence:
     observes: str
     issuer: str
     require: tuple[str, ...]
-    confirm: tuple[str, ...]
     let: Names = ()
 
     def render(self) -> str:
-        return f"evidence {identifier(self.name)} for {self.input} observes {self.observes} {{ issuer {self.issuer} {lets(self.let)} {lines('require', self.require)} {lines('confirm', self.confirm)} }}"
+        return f"evidence {identifier(self.name)} for {self.input} observes {self.observes} {{ issuer {self.issuer} {lets(self.let)} {lines('require', self.require)} }}"
 
 
 @dataclass(frozen=True)
@@ -268,12 +257,11 @@ class Mention:
 
 @dataclass(frozen=True)
 class Approval:
-    """Covers the whole candidate unless `material` or `contract` names terms."""
+    """Covers the whole candidate unless `contract` names the terms."""
 
     role: str
     expires: str
     when: str | None = None
-    material: tuple[str, ...] = ()
     contract: str | None = None
     # A name keeps the approval's ID when others move.
     name: str | None = None
@@ -285,15 +273,9 @@ class Approval:
         if self.because:
             trigger += f" because {json.dumps(self.because, ensure_ascii=False)}"
         name = f"{identifier(self.name)}: " if self.name else ""
-        if self.material and self.contract:
-            raise ValueError("BINDING")
-        bind = "all"
-        if self.material:
-            bind = f"material {{ {' '.join(self.material)} }}"
-        elif self.contract:
-            bind = f"contract {self.contract}"
+        bind = f"bind {identifier(self.contract)} " if self.contract else ""
         told = "".join(m.render() + " " for m in self.mention)
-        return f"approval {name}{self.role} {trigger} {{ {told}bind {bind} expires {self.expires} uses 1 }}"
+        return f"approval {name}{self.role} {trigger} {{ {told}{bind}expires {self.expires} }}"
 
 
 @dataclass(frozen=True)
@@ -337,19 +319,15 @@ def rule(test: str, name: str | None = None, because: str | None = None) -> str:
 
 @dataclass(frozen=True)
 class Action:
-    """What it takes to act. The connector's manifest fills in what is left out."""
+    """What it takes to act. The connector's manifest says how it is carried out."""
 
     name: str
     input: str
-    observes: str
-    authority: str
     require: tuple[str, ...]
-    confirm: tuple[str, ...]
+    # The evidence that shows it was done.
+    confirm: str
     approval: Approval | tuple[Approval, ...] | None = None
     acquire: str | None = None
-    effects: tuple[str, ...] = ()
-    capabilities: tuple[str, ...] = ()
-    profile: Literal["SingleAttempt"] | None = None
     let: Names = ()
     # Why nobody is asked, if there is no approval.
     unasked: str | None = None
@@ -359,8 +337,6 @@ class Action:
         if isinstance(approvals, Approval):
             approvals = (approvals,)
         parts = [
-            f"effect {{ {' '.join(self.effects)} }}" if self.effects else "",
-            f"authority {self.authority}",
             lets(self.let),
             lines("require", self.require),
             *(a.render() for a in approvals),
@@ -368,11 +344,7 @@ class Action:
             if self.unasked
             else "",
             f"acquire {self.acquire}" if self.acquire else "",
-            f"execution {{ profile {self.profile} maxAttempts 1 retries 0 onUnknown reconcile }}"
-            if self.profile
-            else "",
-            lines("requires", self.capabilities),
-            lines("confirm", self.confirm),
+            f"confirm {identifier(self.confirm)}",
         ]
         body = "\n    ".join(p for p in parts if p)
-        return f"action {identifier(self.name)} for {self.input} observes {self.observes} {{\n    {body}\n}}"
+        return f"action {identifier(self.name)} for {self.input} {{\n    {body}\n}}"

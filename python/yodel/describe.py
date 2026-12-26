@@ -25,14 +25,10 @@ def documentation(bundle: Data) -> str:
             notes = [f.get("description", "").rstrip(".")]
             for key, label in [
                 ("unit", "Unit"),
-                ("source", "Source"),
-                ("trust", "Trust"),
                 ("unchecked", "No rule reads it"),
             ]:
                 if key in f:
                     notes.append(f"{label}: {f[key]}".rstrip("."))
-            if "freshness" in f:
-                notes.append(f"Freshness: under {int(f['freshness']) / 1000:g} s")
             for key, label in [
                 ("uses", "Uses"),
                 ("example", "Examples"),
@@ -189,7 +185,7 @@ def cases(bundle: Data, exports: Data) -> list[Data]:
             if target and a["alias"]:
                 groups.append((scope | {a["alias"]: target["input"][1]}, a))
         for names, owner in groups:
-            for key in ("require", "prefer", "invariant", "confirm", "rules"):
+            for key in ("require", "prefer", "confirm", "rules"):
                 for row in owner.get(key, []):
                     out += walk(row[1], names, row[0])
             if owner["kind"] == "action" if "kind" in owner else False:

@@ -1,121 +1,79 @@
 """Bounded schedules and independent observations for §12.3."""
 
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache
-import operator
 import random
-from typing import Any
 from .registry import fixture
-from . import ROOT, Data, call, decode, digest
+from . import ROOT, Data, decode, digest
 
 PLAY = ROOT / "playground"
-CONTRACTS = {
-    "LostReply": ("FindAndContact", "ApprovedPhoenix", "LateReceiptAfterMiss"),
-    "RacingChannels": (
-        "FindAndContact",
-        "TwoApprovedRoutesOneClaim",
-        "ReleaseBothWorkers",
-    ),
-    "AccountingLostReply": (
-        "ReconcileInvoice",
-        "ApprovedInvoice17",
-        "IndexMissThenFinal",
-    ),
-}
 LOST = [
     ["DropReply", "ProviderAccepted"],
     ["RestartWorker", "BeforeLossObservationCommit"],
 ]
 RACE = [["PauseBoth", "BeforeReservation"]]
-FIELDS = {
-    "NonfinalMiss": {"state", "outboundAttempts", "activeHolds", "secondGrants"},
-    "CompleteReceipt": {"outboundAttempts", "settlements", "objective"},
-    "BothReservationsDecided": {
-        "winners",
-        "winnerApprovalUses",
-        "loserApprovalUses",
-        "duplicateHolds",
-    },
-    "WinnerAdmitted": {"admissions"},
-    "AdapterRecorded": {"outboundAttempts"},
+MISS = dict(
+    state="OUTCOME_UNKNOWN",
+    outboundAttempts=1,
+    activeHolds=1,
+    secondGrants=0,
+)
+RECEIPT = dict(outboundAttempts=1, settlements=1, objective="ACHIEVED")
+# What each fault does, and what has to be true at each checkpoint after it.
+CONTRACTS: Data = {
+    "LostReply": dict(
+        goal="FindAndContact",
+        given="ApprovedPhoenix",
+        script="LateReceiptAfterMiss",
+        injections=LOST,
+        checkpoints=dict(
+            NonfinalMiss=MISS,
+            CompleteReceipt=RECEIPT | dict(distinctDeliveries=1),
+        ),
+    ),
+    "RacingChannels": dict(
+        goal="FindAndContact",
+        given="TwoApprovedRoutesOneClaim",
+        script="ReleaseBothWorkers",
+        injections=RACE,
+        checkpoints=dict(
+            BothReservationsDecided=dict(
+                winners=1,
+                winnerApprovalUses=1,
+                loserApprovalUses=0,
+                duplicateHolds=0,
+            ),
+            WinnerAdmitted=dict(admissions=1),
+            AdapterRecorded=dict(outboundAttempts=1),
+        ),
+    ),
+    "AccountingLostReply": dict(
+        goal="ReconcileInvoice",
+        given="ApprovedInvoice17",
+        script="IndexMissThenFinal",
+        injections=LOST,
+        checkpoints=dict(
+            NonfinalMiss=MISS,
+            CompleteReceipt=RECEIPT | dict(distinctDrafts=1),
+        ),
+    ),
 }
-OPS = {
-    "==": operator.eq,
-    "!=": operator.ne,
-    "<": operator.lt,
-    ">": operator.gt,
-    "<=": operator.le,
-    ">=": operator.ge,
-    "and": operator.and_,
-    "or": operator.or_,
-    "in": lambda a, b: a in b,
-}
 
 
-def expression(e: list, values: Data) -> Any:
-    op = e[1]
-    if op == "path":
-        if e[2] in {"ACHIEVED", "OUTCOME_UNKNOWN", "PENDING"}:
-            return e[2]
-        if e[2] not in values:
-            raise ValueError("OBSERVATION " + e[2])
-        return values[e[2]]
-    if op == "lit":
-        return int(e[2]) if e[0] == "Int64" else e[2]
-    if op == "list":
-        return [expression(x, values) for x in e[2]]
-    if op == "not":
-        return not expression(e[2], values)
-    if op not in OPS:
-        raise ValueError("TEST_OPERATOR")
-    a, b = expression(e[2], values), expression(e[3], values)
-    if (
-        op != "in"
-        and type(a) is not type(b)
-        or op in {"and", "or"}
-        and type(a) is not bool
-    ):
-        raise ValueError("TEST_TYPE")
-    return OPS[op](a, b)
-
-
-def contract(name: str, source: str | None = None) -> Data:
+def contract(name: str) -> Data:
     if name not in CONTRACTS:
         raise ValueError("FIXTURE")
-    data = call(
-        "testParse",
-        source=source if source is not None else fixture(PLAY, name + ".test").decode(),
+    return dict(deepcopy(CONTRACTS[name]), name=name)
+
+
+def holds(expected: Data, actual: Data) -> bool:
+    """Whether a checkpoint saw exactly what was expected, down to the type."""
+    return all(
+        k in actual and type(actual[k]) is type(v) and actual[k] == v
+        for k, v in expected.items()
     )
-    race = name == "RacingChannels"
-    if (
-        data["name"] != name
-        or tuple(data[k] for k in ("goal", "given", "script")) != CONTRACTS[name]
-        or data["injections"] != (RACE if race else LOST)
-    ):
-        raise ValueError("MAPPING")
-    required = set(list(FIELDS)[2:] if race else list(FIELDS)[:2])
-    if set(data["checkpoints"]) != required:
-        raise ValueError("CHECKPOINT")
-    for cp, rules in data["checkpoints"].items():
-        fields = FIELDS[cp].copy()
-        if cp == "CompleteReceipt":
-            fields.add(
-                "distinctDrafts"
-                if name == "AccountingLostReply"
-                else "distinctDeliveries"
-            )
-        for e in rules:
-            if (
-                type(
-                    expression(
-                        e, {k: "" if k in {"state", "objective"} else 0 for k in fields}
-                    )
-                )
-                is not bool
-            ):
-                raise ValueError("EXPECT_BOOL")
-    return data
 
 
 @dataclass
@@ -268,7 +226,7 @@ def validate(data: Data, result: Data) -> None:
         raise ValueError("ADAPTER_LOG")
     for point, rules in data["checkpoints"].items():
         actual = result["checkpoints"].get(point)
-        if not actual or not all(expression(e, actual) is True for e in rules):
+        if not actual or not holds(rules, actual):
             raise ValueError("CHECKPOINT " + point)
     if data["name"] == "RacingChannels":
         key = result["winner"]
@@ -287,8 +245,8 @@ def vectors() -> Data:
     return decode(fixture(ROOT / "fixtures", "YODEL-v1-Canonical-Fixtures.json"))
 
 
-def run_contract(name: str, variant: int = 0, source: str | None = None) -> Data:
-    data = contract(name, source)
+def run_contract(name: str, variant: int = 0) -> Data:
+    data = contract(name)
     if variant < 0 or variant > (5 if name == "RacingChannels" else 0):
         raise ValueError("VARIANT")
     result = (

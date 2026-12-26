@@ -9,8 +9,6 @@
 use crate::*;
 
 const STATES: usize = 1 << 16;
-/// Outcome names read as "nothing happened yet".
-const HOLDS: [&str; 5] = ["Wait", "Hold", "Pending", "Retry", "Defer"];
 
 enum Node {
     Is(bool),
@@ -468,7 +466,11 @@ fn partial(e: &V) -> bool {
     match s(&e[1]) {
         "lit" | "path" | "const" => false,
         "+" | "-" | "*" | "sum" | "count" | "any" | "all" => true,
-        "call" => e[2] != "builtin.present" && e[2] != "builtin.known",
+        // The compiler reads a value that may be missing only after `is known`.
+        "call" if matches!(s(&e[2]), "builtin.value" | "builtin.size") => {
+            arr(&e[3]).iter().any(partial)
+        }
+        "call" => e[2] != "builtin.present",
         "list" => arr(&e[2]).iter().any(partial),
         "not" | "field" => partial(&e[2]),
         "match" => {
@@ -562,10 +564,6 @@ pub fn analyze(id: &str, d: &V, ex: &V) -> Result<Vec<V>, String> {
             for j in i + 1..n {
                 let Some(witness) = &both[i][j] else { continue };
                 let (a, b) = (s(&rules[i][0]), s(&rules[j][0]));
-                ensure(
-                    d["exclusive"] != true,
-                    &format!("DECISION_OVERLAP {a} and {b} when {witness}"),
-                )?;
                 checks.push(if rules[i][2] == rules[j][2] {
                     note(b, "OVERLAP", "PROVEN", format!("Same outcome as {a}."))
                 } else if !beyond[i][j] {
@@ -577,23 +575,13 @@ pub fn analyze(id: &str, d: &V, ex: &V) -> Result<Vec<V>, String> {
             }
         }
     } else {
-        ensure(d["exclusive"] != true, "DECISION_SIZE")?;
         ensure(d["otherwise"].is_array(), "DECISION_MISSING_CASE unproven")?;
         let text = "Too many combinations to prove. Split the table.".into();
         checks.push(note(id, "DECISION_UNPROVEN", "WARNING", text));
     }
-    let waits = s(&d["waits"][0]);
-    for outcome in arr(&d["outcomes"]).iter().map(s) {
-        if outcome != waits && HOLDS.contains(&outcome) {
-            let text = format!("Bound {outcome} with a waits clause.");
-            checks.push(note(id, "UNBOUNDED_WAIT", "WARNING", text));
-        }
-    }
-    if waits.is_empty() {
-        for r in rules.iter().filter(|r| partial(&r[1])) {
-            let text = "The condition may not evaluate. Add a waits clause.".into();
-            checks.push(note(s(&r[0]), "UNRESOLVED_INPUT", "WARNING", text));
-        }
+    for r in rules.iter().filter(|r| partial(&r[1])) {
+        let text = "The condition may not evaluate, and then no row is chosen.".into();
+        checks.push(note(s(&r[0]), "UNRESOLVED_INPUT", "WARNING", text));
     }
     let unused: Vec<_> = arr(&ex["enums"][s(&d["returns"])])
         .iter()

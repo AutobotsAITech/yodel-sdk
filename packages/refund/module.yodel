@@ -1,34 +1,28 @@
-language 2.0
+language 2.1
 import refund.core
-policy Protection {
-    invariant history.clear
-    invariant history.complete
-    budget { elapsedSeconds: 3600 steps: 16 reads: 8 writes: 1 interruptions: 1 }
-}
 goal RefundLine for t: RefundRequest {
     subject t.subject
-    apply Protection
+    require history.clear
+    require history.complete
+    budget { elapsed: 1h steps: 16 reads: 8 writes: 1 interruptions: 1 }
     allow Search
     allow Lookup
     allow IssueRefund as p { require p.line == t.subject require p.amount == $80 }
-    confirm history.verified
 }
 strategy Direct for RefundLine { graph Workflow }
-claim Once(line: EntityRef<Line>) {
+claim Once(line: Line) {
     suppress 48h
 }
-fact Current for line: EntityRef<Line> returns Credit from Catalog
+fact Current for line: Line returns Credit from Catalog
 evidence Proof for p: Credit observes e: Posting {
     issuer Ledger
     require e.line == p.line
     require e.amount == p.amount
-    confirm e.posted
+    require e.posted
 }
-// Effect, execution, capabilities and connector come from the manifest.
-action IssueRefund for p: Credit observes e: Posting {
-    authority Submit
+action IssueRefund for p: Credit {
     require fresh(Current(p.line), 60s)
-    approval Principal { bind all expires 30m uses 1 }
+    approval Principal { expires 30m }
     acquire Once(p.line)
-    confirm Proof(p, e)
+    confirm Proof
 }

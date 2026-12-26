@@ -1,15 +1,11 @@
-language 2.0
+language 2.1
 import airline.core
-
-policy PassengerProtection {
-    invariant history.active
-    invariant history.entitled
-    budget { elapsedSeconds: 604800 interruptions: 3 writes: 1 }
-}
 
 goal Resolve for t: Request {
     subject t.subject
-    apply PassengerProtection
+    require history.active
+    require history.entitled
+    budget { elapsed: 168h interruptions: 3 writes: 1 }
     allow Dispatch as p {
         require p.intent == t.subject
         require p.kind == t.kind
@@ -28,7 +24,6 @@ goal Resolve for t: Request {
         prefer p.direct
         prefer p.proposed
     }
-    confirm history.verified
 }
 
 // Steps towards a booking, and what replaces it once every offer is exhausted.
@@ -74,26 +69,26 @@ evidence Receipt for p: Offer observes e: Record {
     require e.credit == p.credit
     require e.finalized and e.unique and e.original
     require e.posted when e.settlement
-    confirm e.traced when e.settlement and e.revision >= 4
+    require e.traced when e.settlement and e.revision >= 4
 }
 
-// Effect, execution, capabilities and connector come from the manifest.
-action Dispatch for p: Offer observes e: Record {
-    authority Execute
+contract DispatchTerms version 1 for p: Offer {
+    p.id p.version p.party p.kind p.fee
+    p.credit p.destination p.arrival p.route
+}
+contract DispatchTerms2 version 1 for p: Offer { p.revision }
+action Dispatch for p: Offer {
     require fresh(Current(p.intent), 10m)
     approval Customer when p.fee > $0 {
         // Seats left may change without asking again. Both approvals cover the
         // terms listed here and below.
-        bind material {
-            p.id p.version p.party p.kind p.fee
-            p.credit p.destination p.arrival p.route
-        }
-        expires 30m uses 1
+        bind DispatchTerms
+        expires 30m
     }
     approval Supervisor when p.credit > $1000 and p.revision >= 2 {
-        bind material { p.revision }
-        expires 30m uses 1
+        bind DispatchTerms2
+        expires 30m
     }
     acquire Unique(p.intent)
-    confirm Receipt(p, e)
+    confirm Receipt
 }

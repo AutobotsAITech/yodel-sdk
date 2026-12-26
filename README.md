@@ -59,15 +59,14 @@ terms that approval covers.
 
 ```text
 approval Principal when p.total > $250 {
-    bind all
-    expires 30m uses 1
+    expires 30m
 }
 ```
 
-Approval is good for one use within 30 minutes. `bind all` means a change to any
+Approval is good for one use within 30 minutes. A change to any
 field of the order invalidates that approval. Even a fresh approval cannot override
 the $300 limit. The [language guide](LANGUAGE.md#choose-what-an-approval-covers)
-shows how to bind only the terms that matter.
+shows how to cover only the terms that matter.
 
 ## Ways to use YODEL
 
@@ -133,7 +132,7 @@ These commands need no network. Each exits with an error if a policy doesn't
 compile or a case no longer behaves as expected.
 
 ```sh
-yodel check shopping --strict
+yodel check refund --strict
 yodel test --case BUY03
 ```
 
@@ -219,11 +218,7 @@ yodel demo dinner --case DIN07 --variant missing
 In [DIN01](examples/dinner/README.md), Bella Italia immediately confirms a
 table for four at 7:30 PM. In DIN06 the restaurant accepts the booking, but
 the reply disappears. The [reservation action](packages/dinner/module.yodel)
-writes, so by default it runs once and reconciles an unknown outcome.
-
-```text
-execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
-```
+writes, so it runs once, and an unknown outcome is reconciled.
 
 YODEL checks the original booking instead of sending a second request.
 The first lookup at one minute leaves the hold open. At five minutes the
@@ -243,7 +238,7 @@ receives the shoes on day three. The goal stays `PENDING`. The
 issuer and checks the credit against the original payment and order line.
 
 ```text
-confirm e.posted and e.original and e.net == $80 and e.payment == p.payment and e.line == p.line
+require e.posted and e.original and e.net == $80 and e.payment == p.payment and e.line == p.line
 ```
 
 On day five the ledger shows the full $80 and the goal becomes `ACHIEVED`.
@@ -263,8 +258,8 @@ scripted agents to extract invoice details and investigate discrepancies.
 The [workflow graph](packages/accounting.ap/graphs/InvoiceReconciliationGraph.json)
 gives neither agent direct access to tools. Separate steps can create a draft
 bill or open a review case. The [policy](packages/accounting.ap/module.yodel)
-limits the workflow to one write and 8,000 tokens. It prohibits initiating
-payments, posting entries, and changing bank details.
+limits the workflow to one write and 8,000 tokens. The package excludes initiating
+payments, posting entries, and changing bank details, so no goal can allow them.
 
 The offline commands evaluate individual proposals. AP01 allows a draft.
 AP05 rejects a draft whose amount no longer matches the recorded amount.
@@ -292,7 +287,7 @@ uv pip install --offline --no-index ./yodel_sdk-*.whl
 Start with the [SDK guide](SDK.md) and [accounting builder](packages/accounting.ap/builder.py)
 to see how to define agents, their inputs and outputs, and the workflow graph
 in Python. For a smaller example, compare the [shopping rules](packages/shopping/module.yodel)
-with the [approval test](packages/shopping/BUY03.test). Builders are trusted
+with the [approval scenarios](examples/purchase-sources/scenarios.test) of a similar policy. Builders are trusted
 build inputs. The CLI loads data only. Run these commands from the checkout.
 
 ```sh
@@ -314,9 +309,10 @@ it is certainly looser or tighter. The typed Python equivalents are `compile`, `
 the SDK is a trusted host operation. User fields go through intake. No command
 returns a dispatch grant.
 
-In the dinner, shopping, and returns packages, compare `broken.test` to its
-numbered sibling. The broken assertion expects PENDING at the final proof.
-Restore ACHIEVED there. The diagnostic suite checks that each broken variant fails.
+The tests that inject faults, such as a lost reply, are in
+[`python/yodel/faults.py`](python/yodel/faults.py). What each demo should do at every step is in
+[`python/yodel/oracle.py`](python/yodel/oracle.py). Test decisions with
+[`scenarios.test`](LANGUAGE.md#test-what-a-policy-decides).
 `playground/expected.json` holds independent projections. Review any intentional
 fixture changes and update the corresponding file hash in `playground/registry.lock`.
 Program and lock hashes cover different data. Preserve the canonical fixture attachment unchanged.

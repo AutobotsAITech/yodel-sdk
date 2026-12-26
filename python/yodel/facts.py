@@ -5,9 +5,10 @@ from . import Data
 
 
 def refreshes(result: Data) -> list[tuple[str, Any]]:
-    """Each fact and subject to look up again before asking for a new decision.
+    """Each fact and subject that has to be looked up again before a new decision.
 
-    Everything else the host observed is still good.
+    Everything else the host observed is still good. A source that an `or` can do
+    without isn't listed.
     """
     return [
         (f["fact"].rsplit(".", 1)[1], f["subject"])
@@ -41,6 +42,7 @@ PROBLEMS = dict(
     FUTURE="It wasn't known yet at the time of the decision.",
     CONFLICTED="Two answers disagree.",
     NO_ROW="Current, but nothing in it matches the proposal.",
+    ERROR="It couldn't be judged.",
 )
 
 

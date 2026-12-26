@@ -87,6 +87,6 @@ def check(found: Data, new: str) -> None:
         call("parse", source=s, includes=includes, **parts)
         for s in (found["source"], new)
     )
-    for part in ("imports", "decls", "messages", "unasked", "mixed"):
+    for part in ("language", "imports", "decls", "messages", "unasked", "mixed"):
         if old.get(part) != now.get(part):
             raise ValueError(f"LAYOUT The {part} would change, so nothing was written")

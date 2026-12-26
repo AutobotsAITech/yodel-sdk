@@ -1,0 +1,46 @@
+language 2.1
+import purchase.core
+
+// Limits the owner may move in yodel.toml, and how far.
+param ApprovalThreshold = $100 within [$0 .. $300]
+param QuoteLifetime = 15m within [1m .. 30m]
+
+// What the assistant may do on its own, and what counts as done.
+goal BuyItem for t: Request {
+    subject t.subject
+    require history.clear // nothing from an earlier attempt is unresolved
+    budget { writes: 1 spend: $300 }
+    allow PlaceOrder as p {
+        require p.intent == t.subject
+        require p.item == t.item
+        require p.quantity == 1
+        require p.total <= $300
+        prefer p.delivery <= 3d
+    }
+}
+
+action PlaceOrder for p: Offer {
+    require CurrentQuote(p)
+    approval buyerReview: Buyer when p.total > ApprovalThreshold { expires 30m }
+    acquire Once(p.intent)
+    confirm Placed
+}
+
+// What the shop says now, and what a second approved catalog says.
+fact Current for intent: Purchase returns Offer from Catalog
+fact Backup for intent: Purchase returns Offer from BackupCatalog
+
+// A price is good if either catalog confirms it. One that can't be trusted blocks both.
+function CurrentQuote(p: Offer) {
+    fresh(Current(p.intent), QuoteLifetime) or fresh(Backup(p.intent), 5m)
+}
+
+// Stops a second order for the same request.
+claim Once(intent: Purchase) { suppress 24h }
+
+// What the shop's receipt has to show.
+evidence Placed for p: Offer observes e: Order {
+    issuer Shop
+    require e matches p on intent, item
+    require e.accepted and e.charged == p.total
+}

@@ -1,0 +1,37 @@
+{
+  "base": {
+    "tenant": "acme",
+    "principal": "ana",
+    "now": "2027-01-04T18:00:00.000Z",
+    "deadline": "2027-01-04T19:00:00.000Z",
+    "trusted": true,
+    "history": {
+      "clear": true,
+      "verified": false
+    },
+    "request": {
+      "subject": {
+        "id": "P1",
+        "type": "Purchase",
+        "tenant": "acme",
+        "catalog": "example"
+      },
+      "item": "kettle"
+    },
+    "candidates": [
+      {
+        "id": "A",
+        "intent": {
+          "id": "P1",
+          "type": "Purchase",
+          "tenant": "acme",
+          "catalog": "example"
+        },
+        "item": "kettle",
+        "quantity": "1",
+        "total": "89.5",
+        "delivery": "172800000"
+      }
+    ]
+  }
+}

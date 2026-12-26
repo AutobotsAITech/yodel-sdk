@@ -171,7 +171,7 @@
         "facts.Agenda.0.observed": "2027-03-01T14:55:00.000Z"
       },
       "expect": "NEEDS_EVIDENCE",
-      "rule": "AddEvent.freshAgenda"
+      "rule": "Agenda.fresh"
     }
   ]
 }

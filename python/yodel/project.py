@@ -162,11 +162,7 @@ def generate(kind: str, name: str) -> Data:
                 p != root / path or other.get("kind") != kind
             ):
                 raise ValueError("DUPLICATE_EXPORT " + name)
-    missing = (
-        ["effect", "authority", "issuer", "binding"]
-        if kind == "action"
-        else ["declaration"]
-    )
+    missing = ["effect", "issuer", "binding"] if kind == "action" else ["declaration"]
     body = dict(
         kind=kind,
         id=name,

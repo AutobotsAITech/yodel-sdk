@@ -103,7 +103,7 @@ fn imply(decls: &mut V, written: &V, ex: &V) {
                 .iter()
                 .any(|a| last(s(&a["action"])) == *tool);
             if !known && let Some(list) = goal["allow"].as_array_mut() {
-                list.push(json!({"action":tool,"alias":null,"require":[],"prefer":[],"track":[],"budget":{}}))
+                list.push(json!({"action":tool,"alias":null,"require":[],"prefer":[],"budget":{}}))
             }
         }
     }
@@ -148,6 +148,12 @@ pub fn budget(g: &mut V, decls: &V) -> Result<(), String> {
     Ok(())
 }
 
+/// The names of the declarations of a kind that pass a test.
+fn every(decls: &V, kind: &str, test: impl Fn(&str) -> bool) -> Vec<String> {
+    let found = obj(decls).iter().filter(|(_, d)| d["kind"] == kind);
+    let names = found.map(|(id, _)| last(id)).filter(|n| test(n));
+    names.map(str::to_owned).collect()
+}
 fn expand(graph: &str, written: &V, ex: &V, decls: &V) -> Result<V, Fault> {
     let (name, version) = (s(&written["name"]), s(&written["version"]));
     let source = template(written)
@@ -177,12 +183,19 @@ fn expand(graph: &str, written: &V, ex: &V, decls: &V) -> Result<V, Fault> {
     let mut lists: BTreeMap<&str, Vec<V>> = BTreeMap::new();
     for (clause, kind) in clauses {
         let kind = s(kind);
-        let Some(part) = given.get(clause) else {
-            // Without an agent, the host does this step.
-            if kind == "agent" {
-                continue;
+        // Without an agent, the host does this step. Without a list, a step takes every
+        // fact, or every action declared here that the goal allows.
+        let every = json!({"with":false,"names":match kind {
+            "facts" => every(decls, "fact", |_| true),
+            _ => every(decls, "action", |n| allowed.contains(n)),
+        }});
+        let part = match given.get(clause) {
+            Some(part) => part,
+            None if kind == "agent" => continue,
+            None if arr(&every["names"]).is_empty() => {
+                return Err(fault("use", format!("WORKFLOW_MISSING {clause} {name}")));
             }
-            return Err(fault("use", format!("WORKFLOW_MISSING {clause} {name}")));
+            None => &every,
         };
         // The order they are written in means nothing, so it can't change the digest.
         let mut names: Vec<&str> = arr(&part["names"]).iter().map(s).collect();

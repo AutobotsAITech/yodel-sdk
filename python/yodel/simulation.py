@@ -176,8 +176,6 @@ class Controller:
             elapsedSeconds=str(self.now),
             interruptions=str(self.counts["prompts"]),
             writes=str(self.counts["admissions"]),
-            lookups=str(self.counts["lookups"]),
-            updates=str(self.counts.get("updates", 0)),
         )
         if "spend" in self.snap["usage"]:
             self.snap["usage"]["spend"] = next(

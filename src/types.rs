@@ -81,10 +81,7 @@ pub fn meter(name: &str) -> Option<&'static str> {
     match name {
         "inferenceCost" | "spend" | "liability" => Some("USD"),
         "elapsedSeconds" | "reads" | "writes" | "disclosures" | "contacts" | "interruptions"
-        | "tokens" | "steps" | "replans" | "noProgressSteps" | "retries" | "lookups"
-        | "refreshes" | "candidateChecks" | "updates" | "clarifications" | "activeSeconds" => {
-            Some("Int64")
-        }
+        | "tokens" | "steps" => Some("Int64"),
         _ => None,
     }
 }

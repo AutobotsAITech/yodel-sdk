@@ -97,7 +97,7 @@ class Verdicts(unittest.TestCase):
 
     def test_witness_respects_the_other_requirements(self):
         def cheap(text):
-            old = "    require exactCandidate(p)\n    require vacant(p)\n    require verifiedMatch(p)"
+            old = "    require history.matched and p.kind == p.payload.kind"
             self.assertIn(old, text)
             return text.replace(old, old + "\n    require p.amount <= $500")
 
@@ -188,7 +188,7 @@ class Review(unittest.TestCase):
             gone = judged("dinner", counterexample=ce)
             self.assertEqual(gone["status"], "obsolete")
 
-    def test_approval_a_policy_asks_for_is_checked_at_run_time(self):
+    def test_an_approval_without_a_review_is_checked_at_run_time(self):
         def cleared(g, ex):
             review = g["nodes"]["review"]
             review["results"]["verified"]["means"] = "cleared"
@@ -198,18 +198,13 @@ class Review(unittest.TestCase):
 
         for condition, assign in [
             ("", {}),
-            (" when candidate.fee > $5", {"p.fee": "5.01"}),
+            (" when p.fee > $5", {"p.fee": "5.01"}),
         ]:
             source = swap(
                 (
                     "approval Principal when p.fee > $25",
-                    "approval Principal when false",
-                ),
-                (
-                    "policy Protection {",
-                    "policy Protection {\n    approval Principal before ReserveTable"
-                    + condition,
-                ),
+                    "approval Principal" + condition,
+                )
             )
             with self.subTest(condition=condition):
                 report = judged("dinner", cleared, source)

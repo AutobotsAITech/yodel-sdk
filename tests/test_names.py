@@ -172,7 +172,7 @@ class Names(unittest.TestCase):
         self.assertNotIn("PlaceOrder.withinLimit", str(found))
 
     def test_the_schema_describes_names_and_words(self):
-        schema = y.decode((y.ROOT / "schemas/ir-2.0.json").read_bytes())
+        schema = y.decode((y.ROOT / "schemas/ir-2.1.json").read_bytes())
         named = NAMED.replace(SPEND, SPEND.replace("Buyer", "big: Buyer"))
         if hasattr(jsonschema, "Draft202012Validator"):
             jsonschema.Draft202012Validator(schema).validate(compiled(named))

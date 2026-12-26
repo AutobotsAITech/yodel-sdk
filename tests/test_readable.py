@@ -37,7 +37,6 @@ def exports():
         version="1.0.0",
         entities=["Driver", "Load"],
         roles=["Boss", "Owner"],
-        authorities=["Act"],
         enums=dict(Risk=["Low", "Blocked"]),
         issuers=dict(Board="Posting", Bids="Bid", Bookings="Booked", People="Limits"),
         connectors={a + "Provider": writes(a) for a in ("PlaceBid", "BookLoad")},
@@ -65,20 +64,20 @@ def exports():
     )
 
 
-HEAD = """language 2.0
+HEAD = """language 2.1
 import deals.core
 """
 ENDS = """
 evidence BidPlaced for d: Deal observes b: Bid {
     issuer Bids
     require b.load == d.load
-    confirm b.done and b.total == d.total
+    require b.done and b.total == d.total
 }
 
 evidence LoadBooked for d: Deal observes b: Booked {
     issuer Bookings
     require b.load == d.load
-    confirm b.done and b.total == d.total
+    require b.done and b.total == d.total
 }
 """
 LONG = (
@@ -86,34 +85,30 @@ LONG = (
     + """
 const Absurd = $100
 
-function sane(d: Deal, p: Posting) { d.total < Absurd * value(p.miles) }
-
-policy Rules {
-    invariant settled: history.clear because "Unsettled."
-    budget { writes: 1 elapsedSeconds: 86400 }
-}
+function sane(d: Deal, p: Posting) { d.total < Absurd * p.miles }
 
 goal WinLoad for t: Request {
     subject t.load
-    apply Rules
+    require settled: history.clear because "Unsettled."
+    budget { writes: 1 elapsed: 1440m }
     allow PlaceBid as d {
         require asked: d.load == t.load and d.driver == t.driver because "Another load."
-        require near: match present(t.most) {
-            true => Posting(t.load).deadhead <= value(t.most),
-            false => not present(Limits(t.driver).most) or Posting(t.load).deadhead <= value(Limits(t.driver).most)
+        require near: match t.most is known {
+            true => Posting(t.load).deadhead <= t.most,
+            false => Limits(t.driver).most is unknown or Posting(t.load).deadhead <= Limits(t.driver).most
         } because "Too far."
-        require believable: sane(d, Posting(t.load)) when present(Posting(t.load).miles) because "Typo?"
-        require listed: d.total >= value(Posting(t.load).price) when present(Posting(t.load).price)
+        require believable: sane(d, Posting(t.load)) when Posting(t.load).miles is known because "Typo?"
+        require listed: d.total >= Posting(t.load).price when Posting(t.load).price is known
             because "Too low."
     }
     allow BookLoad as d {
         require asked: d.load == t.load and d.driver == t.driver because "Another load."
-        require near: match present(t.most) {
-            true => Posting(t.load).deadhead <= value(t.most),
-            false => not present(Limits(t.driver).most) or Posting(t.load).deadhead <= value(Limits(t.driver).most)
+        require near: match t.most is known {
+            true => Posting(t.load).deadhead <= t.most,
+            false => Limits(t.driver).most is unknown or Posting(t.load).deadhead <= Limits(t.driver).most
         } because "Too far."
-        require believable: sane(d, Posting(t.load)) when present(Posting(t.load).miles) because "Typo?"
-        require atListed: present(Posting(t.load).price) and d.total == value(Posting(t.load).price)
+        require believable: sane(d, Posting(t.load)) when Posting(t.load).miles is known because "Typo?"
+        require atListed: Posting(t.load).price is known and d.total == Posting(t.load).price
             because "Not the listed price."
     }
     confirm history.verified
@@ -123,24 +118,22 @@ fact Posting for load: EntityRef<Load> returns Posting from Board
 fact Limits for driver: EntityRef<Driver> returns Limits from People
 claim Bidding(load: EntityRef<Load>) { suppress 10m }
 
-action PlaceBid for d: Deal observes b: Bid {
-    authority Act
+action PlaceBid for d: Deal {
     require wanted: not (d.broker in Limits(d.driver).declined) because "Declined."
     require freshPosting: fresh(Posting(d.load), 5m) because "Old posting."
     require freshLimits: fresh(Limits(d.driver), 24h) because "Old profile."
-    approval Owner { bind all expires 15m uses 1 }
+    approval Owner { expires 15m }
     acquire Bidding(d.load)
-    confirm BidPlaced(d, b)
+    confirm BidPlaced
 }
 
-action BookLoad for d: Deal observes b: Booked {
-    authority Act
+action BookLoad for d: Deal {
     require wanted: not (d.broker in Limits(d.driver).declined) because "Declined."
     require freshPosting: fresh(Posting(d.load), 5m) because "Old posting."
     require freshLimits: fresh(Limits(d.driver), 24h) because "Old profile."
-    approval Owner { bind all expires 15m uses 1 }
+    approval Owner { expires 15m }
     acquire Bidding(d.load)
-    confirm LoadBooked(d, b)
+    confirm LoadBooked
 }
 """
     + ENDS
@@ -158,14 +151,10 @@ AGES = """    require freshPosting: fresh(Posting(d.load), 5m) because "Old post
 """
 RULES = (
     """
-policy Rules {
-    invariant settled: history.clear because "Unsettled."
-    budget { writes: 1 elapsed: 24h }
-}
-
 goal WinLoad for t: Request {
     subject t.load
-    apply Rules
+    require settled: history.clear because "Unsettled."
+    budget { writes: 1 elapsed: 24h }
     let post = Posting(t.load)
     let limits = Limits(t.driver)
     allow PlaceBid, BookLoad as d {
@@ -186,14 +175,13 @@ goal WinLoad for t: Request {
 claim Bidding(load: Load) { suppress 10m }
 
 action PlaceBid, BookLoad for d: Deal {
-    authority Act
     require wanted: not (d.broker in Limits(d.driver).declined) because "Declined."
-AGES    approval Owner { bind all expires 15m uses 1 }
+AGES    approval Owner { expires 15m }
     acquire Bidding(d.load)
 }
 
-action PlaceBid for d: Deal observes b: Bid { confirm BidPlaced(d, b) }
-action BookLoad for d: Deal observes b: Booked { confirm LoadBooked(d, b) }
+action PlaceBid for d: Deal { confirm BidPlaced }
+action BookLoad for d: Deal { confirm LoadBooked }
 """.replace(
         "NEAR",
         """match t.most is known {
@@ -327,7 +315,7 @@ class Same(Case):
             ("from Board", "from Bored", "NAME_UNKNOWN"),
             (
                 "const Absurd",
-                "policy P { budget { writes: 1 } }\nconst Absurd",
+                "action X for d: Deal { confirm BidPlaced }\nconst Absurd",
                 "INCLUDE_KIND",
             ),
         ]:
@@ -357,7 +345,7 @@ class Same(Case):
                 "\t" + line,
                 "/* Shared */ " + line,
                 "/* Shared\n */" + line,
-                f"language 2.0 import deals.core {line}",
+                f"language 2.1 import deals.core {line}",
                 'include // Shared\r\n "../common.yodel"',
                 HEAD + "  " + line + "\n" + RULES,
             ):
@@ -402,23 +390,23 @@ class Shared(Case):
         self.refuses(
             "ACTION_INPUT",
             (
-                "action BookLoad for d: Deal observes",
-                "action BookLoad for x: Deal observes",
+                "action BookLoad for d: Deal {",
+                "action BookLoad for x: Deal {",
             ),
         )
         self.refuses("DUPLICATE", ("require listed:", "require asked:"))
 
     def test_a_shared_action_is_not_a_whole_one(self):
-        gone = "action BookLoad for d: Deal observes b: Booked { confirm LoadBooked(d, b) }\n"
+        gone = "action BookLoad for d: Deal { confirm LoadBooked }\n"
         self.refuses("ACTION_INCOMPLETE", (gone, ""), hint="BookLoad")
         self.refuses(
             "ACTION_SHARED",
             (
                 "    acquire Bidding(d.load)\n",
-                "    acquire Bidding(d.load)\n    confirm BidPlaced(d, b)\n",
+                "    acquire Bidding(d.load)\n    confirm BidPlaced\n",
             ),
         )
-        self.refuses("MISSING_AUTHORITY", ("    authority Act\n", ""))
+        self.refuses("MUTATION", ("    acquire Bidding(d.load)\n", ""))
 
     def test_the_shared_block_can_come_last(self):
         start = SHORT.index("action PlaceBid, BookLoad")
@@ -464,7 +452,6 @@ class Missing(Case):
             "post.price is unknown or d.total >= post.price",
             "not (post.price is known) or d.total >= post.price",
             "d.total >= post.price when post.price != none",
-            "d.total >= post.price when present(post.price)",
             "d.total >= post.price when post.miles is known and post.price is known",
             "match post.price is known { true => d.total >= post.price, false => true }",
             "post.risk is known and post.risk != Blocked",
@@ -505,7 +492,7 @@ class Missing(Case):
                 self.swap(
                     (
                         self.PRICED,
-                        "d.total >= match present(post.price) { true => value(post.price), false => $5 }",
+                        "d.total >= match post.price is known { true => post.price, false => $5 }",
                     )
                 )
             )["semanticDigest"],
@@ -519,13 +506,10 @@ class Missing(Case):
         )
         self.refuses("OPTIONAL", (self.PRICED, "d.total is known"))
 
-    def test_an_unchecked_value_call_only_warns(self):
-        """It compiled before, and still does unless the check is strict."""
-        built = compiled(self.swap((self.PRICED, "d.total >= value(post.price)")))
-        self.assertIn(
-            ("UNCHECKED_VALUE", "deals.WinLoad.PlaceBid.listed"), warned(built)
-        )
-        self.assertNotIn("UNCHECKED_VALUE", str(warned(compiled(LONG))))
+    def test_the_functions_that_did_this_are_gone(self):
+        for call in ("value(post.price) > $1", "present(post.price)"):
+            with self.subTest(call=call):
+                self.refuses("REMOVED", (self.PRICED, call), hint="is known")
 
     def test_mixed_logic_asks_for_parentheses(self):
         mixed = "d.total > $1 or d.total > $2 and d.total > $3"
@@ -539,42 +523,51 @@ class Missing(Case):
 
 
 class Age(Case):
-    def rules(self, source, action="PlaceBid"):
-        rules = compiled(source)["semantic"]["decls"][f"deals.{action}"]["require"]
-        return [r[0].rsplit(".", 1)[-1] for r in rules]
-
     def test_every_action_that_relies_on_the_fact_checks_its_age(self):
         """The action itself never reads the posting. Only the goal does."""
+        old = "2027-03-01T14:55:00.000Z"
         for action in ("PlaceBid", "BookLoad"):
-            self.assertIn("freshPosting", self.rules(AGED, action))
-            self.assertIn("freshLimits", self.rules(AGED, action))
+            found = self.judge(AGED, action, "2360", observed=old)
+            self.assertIn(
+                ["deals.Posting.fresh", "STALE"], found["decision"]["reasons"]
+            )
         built = compiled(AGED)
-        self.assertNotIn("fresh", str(built["semantic"]["decls"]["deals.WinLoad"]))
-        self.assertEqual(
-            built["messages"]["deals.PlaceBid.freshPosting"], "Old posting."
-        )
+        self.assertEqual(built["messages"]["deals.Posting.fresh"], "Old posting.")
         self.assertEqual(warned(built), warned(compiled(LONG)))
 
     def test_an_old_fact_has_to_be_looked_up_again(self):
-        for source in (AGED, LONG):
+        for source, rule in [(AGED, "fresh"), (LONG, "freshPosting")]:
             found = self.judge(source, observed="2027-03-01T14:55:00.000Z")
             self.assertEqual(found["verdict"], "NEEDS_EVIDENCE")
-            self.assertIn("freshPosting", found["rules"])
+            self.assertIn(rule, found["rules"])
 
-    def test_an_invariant_counts_for_every_action(self):
-        far = "    invariant close: Posting(input.load).deadhead < 900.5\n    budget { writes: 1"
+    def test_a_rule_for_the_whole_goal_counts_for_every_action(self):
+        far = "    require close: Posting(t.load).deadhead < 900.5\n    budget { writes: 1"
         source = self.swap(("    budget { writes: 1", far), source=AGED)
-        self.assertIn("freshPosting", self.rules(source, "BookLoad"))
+        found = self.judge(
+            source,
+            "BookLoad",
+            "2360",
+            deadhead="950",
+            observed="2027-03-01T14:59:00.000Z",
+        )
+        self.assertEqual(
+            (found["verdict"], found["rules"]), ("DENY", ["near", "close"])
+        )
 
     def test_a_late_receipt_still_proves_the_action(self):
         """By then every fact is old, but nothing relies on it any more."""
-        later = "2027-03-01T17:00:00.000Z"
+        found = self.receipt(AGED, "2027-03-01T17:00:00.000Z")
+        self.assertEqual(found["verdict"], "ALLOW")
+
+    def receipt(self, source, later):
+        """What the bid's receipt proves if it comes back later."""
         row = dict(
             load=L, broker="B", price="2360", miles="967", deadhead="45", risk=None
         )
         deal = dict(id="1", load=L, driver=D, broker="B", total="2400")
         receipt = dict(operation="", load=L, total="2400", done=True)
-        with y.Policy(compiled(AGED), exports()) as p:
+        with y.Policy(compiled(source), exports()) as p:
             given = dict(
                 tenant="t", principal="D1", candidates=[deal], trusted=True,
                 request=dict(load=L, driver=D, most=None, broker=None),
@@ -594,29 +587,34 @@ class Age(Case):
                 **given,
             )
             snapshot["evidence"] = [y.digest(receipt)]
-            self.assertEqual(p.verify(snapshot)["decision"]["verdict"], "ALLOW")
+            return p.verify(snapshot)["decision"]
 
     def test_a_rule_can_ask_for_less_but_not_for_more(self):
-        def ages(age):
+        def judged(age, observed):
             young = f'    require young: fresh(Posting(d.load), {age}) because "Old."\n'
             wanted = "    require wanted:"
-            read = "    require near: Posting(d.load).deadhead < 900.5\n"
-            return self.rules(self.swap((wanted, read + young + wanted), source=AGED))
+            source = self.swap((wanted, young + wanted), source=AGED)
+            return self.judge(source, observed=f"2027-03-01T14:{observed}:00.000Z")
 
-        # The goal's own read of the posting is checked in either case.
-        self.assertEqual(ages("1m").count("freshPosting"), 1)
-        self.assertNotIn("freshPosting2", ages("1m"))
-        self.assertIn("freshPosting2", ages("6m"))
+        self.assertEqual(judged("1m", "58")["rules"], ["young"])
+        self.assertIn("fresh", judged("6m", "55")["rules"])
+        self.assertNotIn("young", judged("6m", "55")["rules"])
 
     def test_an_age_is_never_dropped_in_silence(self):
-        proof = (
-            "confirm b.done and",
-            "confirm Posting(d.load).deadhead > 1.5 and b.done and",
-        )
-        self.refuses("FRESH_PROOF", proof, source=AGED)
-        asks = "    approval Owner before PlaceBid when Posting(candidate.load).deadhead > 9.5\n"
-        budget = "    budget { writes: 1"
-        self.refuses("FRESH_POLICY", (budget, asks + budget), source=AGED)
+        """A proof that reads a fact wants it to be as young as anybody else."""
+        proof = "require b.done and"
+        read = proof.replace("b.done", "Posting(d.load).deadhead > 1.5 and b.done")
+        asked = proof.replace("b.done", "fresh(Posting(d.load), 5m) and b.done")
+        for source in (
+            self.swap((proof, read), source=AGED),
+            self.swap((proof, asked)),
+        ):
+            for later, late in [("15:04", False), ("17:00", True)]:
+                with self.subTest(later=later):
+                    found = self.receipt(source, f"2027-03-01T{later}:00.000Z")
+                    self.assertEqual(found["verdict"] == "ALLOW", not late)
+                    codes = {code for _, code in found["reasons"]}
+                    self.assertEqual("STALE" in codes, late)
 
     def test_a_changed_age_is_reviewed(self):
         old, new = AGED, self.swap(("fresh 5m", "fresh 6m"), source=AGED)
@@ -627,13 +625,11 @@ class Age(Case):
 
 
 class Mentions(Case):
-    BIND = "approval Owner { bind all"
-    LOW = (
-        'approval Owner { mention cheap: "That\'s cheap." when d.total < $2400 bind all'
-    )
+    ASKS = "approval Owner { expires 15m }"
+    LOW = 'approval Owner { mention cheap: "That\'s cheap." when d.total < $2400 expires 15m }'
 
     def setUp(self):
-        self.source = self.swap((self.BIND, self.LOW))
+        self.source = self.swap((self.ASKS, self.LOW))
 
     def test_the_person_is_told_if_it_applies(self):
         self.assertEqual(
@@ -644,7 +640,7 @@ class Mentions(Case):
 
     def test_a_yes_covers_what_was_said(self):
         about = 'mention far: "It\'s far." when Posting(d.load).deadhead > 100.5'
-        source = self.swap((self.BIND, f"approval Owner {{ {about} bind all"))
+        source = self.swap((self.ASKS, f"approval Owner {{ {about} expires 15m }}"))
         near = self.judge(source, deadhead="45")
         self.assertEqual(self.judge(source, yes=[near["yes"]])["verdict"], "ALLOW")
         # The same terms, but now there is something the person wasn't told.
@@ -660,9 +656,9 @@ class Mentions(Case):
         second = (
             "approval far: Owner when Posting(d.load).deadhead > 100.5 "
             '{ mention long: "It\'s a long way." when d.total > $1 '
-            "bind all expires 15m uses 1 }\n    "
+            "expires 15m }\n    "
         )
-        source = self.swap((self.BIND, second + self.BIND))
+        source = self.swap((self.ASKS, second + self.ASKS))
         near = self.judge(source, deadhead="45")
         self.assertEqual((near["verdict"], near["told"]), ("NEEDS_APPROVAL", []))
         again = self.judge(source, deadhead="45", yes=[near["yes"]])
@@ -675,9 +671,9 @@ class Mentions(Case):
         self.assertEqual(told["verdict"], "ALLOW")
 
     def test_nobody_is_asked_before_it_is_clear_what_to_say(self):
-        about = 'mention low: "It\'s low." when d.total < value(Posting(d.load).price)'
-        source = self.swap((self.BIND, f"approval Owner {{ {about} bind all"))
-        found = self.judge(source, price=None)
+        about = 'mention low: "It\'s new." when fresh(Posting(d.load), 1m)'
+        source = self.swap((self.ASKS, f"approval Owner {{ {about} expires 15m }}"))
+        found = self.judge(source, observed="2027-03-01T14:58:00.000Z")
         self.assertEqual(found["verdict"], "NEEDS_EVIDENCE")
         self.assertIn("low", found["rules"])
 
@@ -698,14 +694,14 @@ class Mentions(Case):
 
     def test_a_mention_needs_a_name_of_its_own(self):
         twice = self.LOW.replace(
-            "bind all", 'mention cheap: "Again." when d.total < $5 bind all'
+            "expires", 'mention cheap: "Again." when d.total < $5 expires'
         )
-        self.refuses("DUPLICATE", (self.BIND, twice))
+        self.refuses("DUPLICATE", (self.ASKS, twice))
         named = self.LOW.replace("approval Owner", "approval cheap: Owner")
-        self.refuses("DUPLICATE", (self.BIND, named))
+        self.refuses("DUPLICATE", (self.ASKS, named))
 
     def test_the_schema_describes_them(self):
-        schema = y.decode((y.ROOT / "schemas/ir-2.0.json").read_bytes())
+        schema = y.decode((y.ROOT / "schemas/ir-2.1.json").read_bytes())
         if hasattr(jsonschema, "Draft202012Validator"):
             jsonschema.Draft202012Validator(schema).validate(compiled(self.source))
         self.assertIn("mention", schema["$defs"]["Approval"]["properties"])
@@ -736,7 +732,7 @@ class Mentions(Case):
     def test_the_builder_writes_them(self):
         said = Mention("cheap", "That's cheap.", "d.total < $2400")
         built = Approval("Owner", "15m", mention=(said,)).render()
-        source = self.swap(("approval Owner { bind all expires 15m uses 1 }", built))
+        source = self.swap(("approval Owner { expires 15m }", built))
         self.assertEqual(
             compiled(source)["semanticDigest"], compiled(self.source)["semanticDigest"]
         )
@@ -775,8 +771,8 @@ class Workflows(unittest.TestCase):
         short = y.gather(root, "shopping", None, "module.yodel")
         self.assertNotIn("allow Look", short["source"])
         listed = short["source"].replace(
-            "    confirm history.verified",
-            "    allow Look\n    allow Lookup\n    confirm history.verified",
+            "        prefer c.known\n    }\n",
+            "        prefer c.known\n    }\n    allow Look\n    allow Lookup\n",
         )
         self.assertNotEqual(listed, short["source"])
         a, b = (

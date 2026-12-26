@@ -1,18 +1,14 @@
-language 2.0
+language 2.1
 import shopping.core
 
 const AskAbove = $75
 
 function goods(c: Cart) returns USD { sum(l in c.lines, l.price * l.quantity) }
 
-policy HouseRules {
-    invariant settled: history.clear because "An earlier order for this is still unsettled."
-    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h spend: $500 }
-}
-
 goal BuyThings for t: Request {
     subject t.errand
-    apply HouseRules
+    require settled: history.clear because "An earlier order for this is still unsettled."
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h spend: $500 }
     allow PlaceOrder as c {
         let wanted = t.items
         require sameErrand: c.errand == t.errand because "It was put together for something else."
@@ -34,14 +30,11 @@ goal BuyThings for t: Request {
             because "There isn't enough left in the household budget."
         prefer c.known
     }
-    confirm history.verified
 }
 
 strategy Steps for BuyThings {
     use LookAskAct version 1 {
-        look Carts, Wallet
         choose with Chooser
-        act PlaceOrder
     }
 }
 
@@ -51,21 +44,17 @@ fact Wallet for person: Person returns Money from Household fresh 10m
 
 claim Once(errand: Errand) { suppress 48h }
 
-action PlaceOrder for c: Cart observes o: Order {
-    authority Act
+action PlaceOrder for c: Cart {
     require priceKnown: fresh(Carts(c.errand), 15m) because "The price is out of date."
-    approval Buyer when c.total > AskAbove or not c.known {
-        bind all
-        expires 1h uses 1
-    }
+    approval Buyer when c.total > AskAbove or not c.known { expires 1h }
     acquire Once(c.errand)
-    confirm Placed(c, o)
+    confirm Placed
 }
 
 evidence Placed for c: Cart observes o: Order {
     issuer Orders
     require o.errand == c.errand and o.cart == c.id
-    confirm o.accepted and o.charged == c.total
+    require o.accepted and o.charged == c.total
 }
 
 record Cart {

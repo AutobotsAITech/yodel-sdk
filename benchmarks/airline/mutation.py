@@ -76,24 +76,23 @@ def policy_mutants(source):
 
     for i, line in enumerate(lines):
         text = line.strip()
-        for keyword in ("require", "confirm", "invariant", "acquire", "prefer"):
+        for keyword in ("require", "confirm", "acquire", "prefer"):
             if text.startswith(keyword + " "):
                 emit(f"L{i + 1} delete `{text}`", lines[:i] + lines[i + 1 :])
         for a, b in (("<=", "<"), (">=", ">"), ("==", "!="), (" and ", " or "), (" or ", " and ")):
             for m in re.finditer(re.escape(a), line):
                 new = line[: m.start()] + b + line[m.end() :]
                 emit(f"L{i + 1} `{a.strip()}`→`{b.strip()}` in `{text}`", lines[:i] + [new] + lines[i + 1 :])
-        # Terms inside `bind material { ... }`, which may span lines.
-        opened = "\n".join(lines[: i + 1]).rfind("bind material {")
+        # Terms inside `contract Name ... { ... }`, which may span lines.
+        opened = "\n".join(lines[: i + 1]).rfind("contract ")
         if opened >= 0 and "}" not in "\n".join(lines[:i])[opened:]:
             start = line.find("{") + 1
             for m in re.finditer(r"p\.\w+", line[start:]):
                 new = line[: start + m.start()] + line[start + m.end() :]
-                emit(f"L{i + 1} drop material `{m.group()}`", lines[:i] + [new] + lines[i + 1 :])
+                emit(f"L{i + 1} drop term `{m.group()}`", lines[:i] + [new] + lines[i + 1 :])
         for a, b in (
             ("p.fee > $0", "p.fee > $100"),
             ("expires 30m", "expires 300m"),
-            ("uses 1", "uses 2"),
             ("fresh(Current(p.intent), 10m)", "fresh(Current(p.intent), 1440m)"),
             ("writes: 1", "writes: 2"),
             ("interruptions: 3", "interruptions: 30"),

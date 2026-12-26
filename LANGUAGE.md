@@ -9,7 +9,11 @@ algorithms in Python.
 * [What the host supplies](#what-the-host-supplies)
 * [Read a decision](#read-a-decision)
 * [Errors and warnings](#errors-and-warnings)
+* [Test what a policy decides](#test-what-a-policy-decides)
 * [Versions](#versions)
+* [Move from language 2.0](#move-from-language-20)
+* [Let the project set a value](#let-the-project-set-a-value)
+* [Accept a fact from more than one source](#accept-a-fact-from-more-than-one-source)
 * [Name rules and explain them](#name-rules-and-explain-them)
 * [Say it once](#say-it-once)
 * [Values that may be missing](#values-that-may-be-missing)
@@ -23,49 +27,42 @@ algorithms in Python.
 ## The parts of a policy
 
 ```text
-language 2.0
+language 2.1
 import purchase.core
-
-policy Limits {
-    invariant history.clear
-    budget { writes: 1 spend: $300 }
-}
 
 goal BuyItem for t: Request {
     subject t.subject
-    apply Limits
+    require history.clear
+    budget { writes: 1 spend: $300 }
     allow PlaceOrder as p {
         require p.item == t.item
         require p.total <= $300
         prefer p.delivery <= 3d
     }
-    confirm history.verified
 }
 
-action PlaceOrder for p: Offer observes e: Order {
-    authority Buy
-    require fresh(Current(p.intent), 15m)
-    approval Buyer when p.total > $100 { bind all expires 30m uses 1 }
+action PlaceOrder for p: Offer {
+    require p == Current(p.intent)
+    approval Buyer when p.total > $100 { expires 30m }
     acquire Once(p.intent)
-    confirm Placed(p, e)
+    confirm Placed
 }
 
-fact Current for intent: EntityRef<Purchase> returns Offer from Catalog
-claim Once(intent: EntityRef<Purchase>) { suppress 24h }
+fact Current for intent: Purchase returns Offer from Catalog fresh 15m
+claim Once(intent: Purchase) { suppress 24h }
 
 evidence Placed for p: Offer observes e: Order {
     issuer Shop
     require e.item == p.item
-    confirm e.accepted and e.charged == p.total
+    require e.accepted and e.charged == p.total
 }
 ```
 
 | Block | What it decides |
 | --- | --- |
-| `policy` | Limits shared by everything the goal allows |
-| `goal` | The actions allowed, their requirements and what counts as done |
-| `action` | Who may act, what has to be approved and which evidence proves it |
-| `fact` | A record the host looks up, who vouches for it and how to find the row |
+| `goal` | The actions allowed, and the rules and limits for them |
+| `action` | What it takes to act, who has to agree and which evidence proves it |
+| `fact` | A record the host looks up, who vouches for it, how to find the row and how old it may be |
 | `claim` | How long the same work can't be repeated |
 | `evidence` | What a receipt from one issuer has to show |
 | `plan` | Several actions agreed to with one answer, and what undoes each |
@@ -73,44 +70,83 @@ evidence Placed for p: Offer observes e: Order {
 
 | Clause | Goes in | Meaning |
 | --- | --- | --- |
-| `require X` | `allow`, `action`, `evidence` | Refuse unless `X` is true |
-| `require X when Y` | The same places | Check `X` only if `Y` is true. Also works with `invariant` and `confirm` |
-| `invariant X` | `policy`, `goal` | Refuse every action unless `X` is true |
+| `require X` | `goal`, `allow`, `action`, `evidence` | Refuse unless `X` is true. In a `goal` it covers every action |
+| `require X when Y` | The same places | Check `X` only if `Y` is true |
 | `prefer X` | `allow` | Rank proposals that satisfy `X` first |
-| `track p.x` | `allow` | Watch this reference for changes |
-| `prohibit Name` | `policy`, `goal` | Never allow this action |
-| `budget { ... }` | `policy`, `goal`, `allow` | Stop when usage plus this action would pass a limit |
+| `budget { ... }` | `goal`, `allow` | Stop when usage plus this action would pass a limit |
 | `approval Role when X { ... }` | `action` | Ask this role. Several roles must all say yes |
 | `approval none because "..."` | `action` | Nobody has to agree, and why |
 | `mention name: "..." when X` | `approval` | [Tell whoever is asked](#tell-the-person-who-approves) about X |
 | `acquire Claim(...)` | `action` | Hold a claim before acting |
-| `confirm X` | `goal`, `action`, `evidence` | What proves success |
+| `confirm Name` | `action` | The evidence that proves it was done |
+| `confirm X` | `goal` | What else has to hold before the goal is done. Most goals need nothing here |
+
+A goal refuses any action it doesn't allow. To make sure that nobody allows one by mistake,
+list it under `excluded` in `exports.json`. Allowing it is then an `ACTION_EXCLUDED` error,
+and an agent's brief says it is off limits.
 
 Clauses can come in any order. Money needs a dollar sign, as in `$300`, and a
 duration needs a unit, as in `15m`, `4h` or `2d`.
 
-### What you can leave out
+### Where to put a rule
 
-An action takes `effect`, `requires` and `execution` from its connector's
-manifest. If exactly one manifest fits, leave out `connector` and `binding` too.
-Anything you do write has to agree with the manifest.
+Rules in the `goal`, in `allow` and in the `action` are all judged for every proposal,
+before any is chosen. So the place doesn't change which proposal wins:
+
+* Put what this request needs in `allow`, where the request `t` has a name.
+* Put what every use of the action needs in `action`.
+* Put what holds for the whole goal, such as `history.clear`, in `goal`.
+
+If the favourite proposal fails a rule, the next one is tried. That includes one whose
+fact is out of date. `facts` still says what to look up again if none passes.
+
+All of them are judged again when the receipt comes in, except how old each fact is. By
+then every fact is old. An age that `evidence` asks for does count.
+
+### What the compiler fills in
+
+An action's effects and what its connector has to guarantee come from the manifest in
+`exports.json`. Exactly one manifest has to fit.
 
 A goal that uses a [standard workflow](#standard-workflows) doesn't have to allow the reads
 the workflow makes, such as `Look`. In a declaration, write `Load` for `EntityRef<Load>`.
 
 ### Budgets
 
-Counters such as `writes`, `reads`, `steps` and `interruptions` add the action's
-cost from the manifest. `spend` and `liability` add an amount from the proposal,
+| Meter | Counts |
+| --- | --- |
+| `writes`, `reads`, `steps`, `interruptions`, `disclosures`, `contacts`, `tokens` | A number |
+| `elapsed` | Time since the start, as in `24h`. Usage calls it `elapsedSeconds` |
+| `spend`, `liability`, `inferenceCost` | Money |
+
+Counters add the action's cost from the manifest. `spend` and `liability` add an amount from the proposal,
 so the manifest names the field, as in `"amounts": {"spend": "total"}`. The lowest
-limit wins if several apply. Write `elapsed: 24h` for `elapsedSeconds: 86400`.
+limit wins if several apply.
 
 ### Facts
 
-`fresh(Current(p.intent), 15m)` needs a row from the fact's issuer that is younger
-than 15 minutes. If the fact returns the proposal's own type, the proposal has to
-equal that row, so a changed price stops the order. Each fact has its own age, so
-one policy can accept a packet from five minutes ago and a ledger from one.
+Say how old a fact may be where you declare it:
+
+```text
+fact Current for intent: Purchase returns Offer from Catalog fresh 15m
+    because "The price is out of date."
+```
+
+Every rule that reads it then needs a row from its issuer that is younger than 15 minutes.
+If it is older, the reason is `Current.fresh` with the code `STALE`. A fact that no rule
+reads isn't checked.
+
+`require p == Current(p.intent)` also holds the proposal to that row, so a changed price
+stops the order.
+
+Use `fresh` in a rule that needs a younger fact, or needs an age only sometimes:
+
+```text
+require fresh(Profile(t.traveler), 1d) when o.international
+```
+
+It can ask for less than the fact's own age, but not for more. If the fact returns the
+proposal's own type, `fresh` also needs the proposal to equal the row.
 
 What the host observed is one object that speaks for every subject, or a list of
 separate observations. `policy.fact(name, rows, at=...)` builds one.
@@ -128,19 +164,9 @@ Two different answers with the same version conflict, as do two unversioned ones
 from the same instant. The host still checks signatures, and leaves out anything it
 can't vouch for. The order of the list never matters.
 
-If every rule needs the same age, give it where the fact is declared:
-
-```text
-fact Current for intent: Purchase returns Offer from Catalog fresh 15m
-    because "The price is out of date."
-```
-
-Every action that relies on the fact then gets the rule `freshCurrent`, whether the action reads it
-or the goal does. A rule can still ask for less than 15 minutes. A fact that no rule reads isn't
-checked, and evidence can't read one with an age, because a receipt comes too late.
-
-This is safer than `require fresh(...)` in an `allow` block. The goal's rules are judged again when the
-receipt comes in, so a receipt that takes longer than the age would be refused.
+An answer from the wrong issuer, one the host didn't vouch for or two that conflict is a
+**faulty source**. It blocks the decision, even if the rule would hold without it. Leave an
+answer out of the snapshot if you know it isn't good.
 
 `policy.evaluate` returns `facts`, the state of each fact the decision read. If
 every candidate was refused, each fact has the worst state any of them found:
@@ -170,9 +196,9 @@ Required action
 
 ### Evidence
 
-`confirm Placed(p, e)` must hold in full. To combine blocks, write
-`confirm Placed(p, e) and Charged(p, e)`. Every block named is checked. They read
-the same receipt, so they share an issuer.
+Every rule of the evidence that an action confirms has to hold. To ask for more than one
+block, write `confirm Placed` and `confirm Charged`. They read the same receipt, so they
+share an issuer.
 
 ### One goal per module
 
@@ -268,7 +294,6 @@ under `checks`, and `yodel check --strict` fails on them.
 | `UNUSED` | Nothing uses this declaration |
 | `UNEXPLAINED` | Another rule has `because`, and this one that can refuse doesn't |
 | `UNNAMED` | Another rule has `because`, and this one's ID depends on its place |
-| `UNCHECKED_VALUE` | A rule reads `value(x)` without [checking it](#values-that-may-be-missing) first |
 | `MIXED_LOGIC` | A rule mixes `and` with `or` without parentheses |
 | `UNREAD` | No rule reads a field, and [no reason is given](#answer-what-the-compiler-asks) |
 | `UNASKED` | A write asks nobody, and no reason is given |
@@ -294,13 +319,13 @@ record Cart {
 | Record | A field counts as read if |
 | --- | --- |
 | Request | Any rule, plan or budget uses it, even just to look up a fact |
-| Proposal | The goal or the action checks, prefers or tracks it, or an approval depends on it. Both sides of the connector's `sums` count too, and so does an `amounts` field that a budget or a plan limits |
+| Proposal | The goal or the action checks or prefers it, or an approval depends on it. Both sides of the connector's `sums` count too, and so does an `amounts` field that a budget or a plan limits |
 | Fact | A rule uses that field of the row |
-| Receipt | The evidence or the action's own `confirm` uses it |
+| Receipt | The evidence uses it |
 
 * Looking up a fact by a proposal's field doesn't check the field.
-* Comparing a proposal with its receipt counts only if `fresh` always holds the proposal to a
-  row that was looked up, and never for the key that finds the row, even if the whole
+* Comparing a proposal with its receipt counts only if a rule such as `p == Current(p.intent)`
+  always holds the proposal to a row that was looked up, and never for the key that finds the row, even if the whole
   proposal is compared. Otherwise the comparison comes too late to stop the write.
 * A rule that uses a whole record reads all of it, and so does a host function that
   depends on the fact's issuer. Another issuer of the same record is still asked about.
@@ -325,18 +350,20 @@ goes in it:
 ```text
 strategy Steps for BuyThings {
     use LookAskAct version 1 {
-        look Carts, Wallet
         choose with Chooser
-        act PlaceOrder
         limit { replans: 2 }
     }
 }
 ```
 
+It looks up every fact and may take every action the goal allows. To use fewer, list them,
+as in `look Carts, Wallet` or `act PlaceOrder`. If the workflow needs nothing else, leave out
+the braces.
+
 | Workflow | Its steps | It takes |
 | --- | --- | --- |
-| `LookAskAct version 1` | Look facts up, choose, review, ask if an approval is due, look again, act and prove. It traces a lost reply before it does anything else | `look` lists facts, `act` lists actions and `choose with` names an agent. Without `choose`, the host chooses |
-| `SearchReviewSubmit version 1` | Search, review, always ask, submit and prove. It doesn't look facts up again before it submits | `submit` lists actions |
+| `LookAskAct version 1` | Look facts up, choose, review, ask if an approval is due, look again, act and prove. It traces a lost reply before it does anything else | `look`, `act` and `choose with`, which names an agent. Without `choose`, the host chooses |
+| `SearchReviewSubmit version 1` | Search, review, always ask, submit and prove. It doesn't look facts up again before it submits | `submit`, for some of the actions |
 
 `LookAskAct` reads with `Look` and `Lookup`, and `SearchReviewSubmit` with `Search` and
 `Lookup`. Export those under `readActions` and allow them in the goal. The fact `Carts`
@@ -346,8 +373,8 @@ is kept in the state field `carts`.
 
 | Limit | Usually |
 | --- | --- |
-| `steps` | 64, or the policy's budget if that is less |
-| `elapsedSeconds` | The policy's budget, which has to set it |
+| `steps` | 64, or the goal's budget if that is less |
+| `elapsedSeconds` | The goal's budget, which has to set it |
 | `verificationReads` | 5 |
 | `approvals`, `replans` | 4 |
 | `clarifications` | 1 |
@@ -538,20 +565,154 @@ check, the report names it. Compiler errors about a graph show the same path, an
 `yodel test --counterexample` follows the saved paths again. It fails while one is
 still unsafe, and passes once it is refused or leads elsewhere. If a step was renamed
 or removed, the test fails as obsolete, because it no longer checks anything. In a
-project with `cases.json`, `yodel test` runs both.
+project with `cases.json` or `scenarios.test`, `yodel test` runs them all.
+
+## Test what a policy decides
+
+Put `scenarios.test` beside the module. Each test starts from a situation, changes
+some of it and says what should happen. `yodel test` runs these after `cases.json`,
+which still works by itself.
+
+```text
+test "Above the threshold" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100.01 }
+    expect NEEDS_APPROVAL
+    expect approval Buyer
+}
+
+test "The buyer can approve it" for BuyItem {
+    given fixture("base") with { candidates[0].total = $100.01 }
+    approve Buyer
+    expect ALLOW
+}
+```
+
+`fixture("base")` is `base` in `cases.json`. Any other name, such as
+`fixture("returning")`, is `fixtures/returning.json`, which holds one such situation.
+
+`with` sets fields that are already there. Write each value as the policy would: `$100`,
+`3`, `15m`, `true`, `"text"` or `instant "2027-01-04T18:00:00.000Z"`. A value of another
+type is a mistake, not a conversion. Unless the fixture has its own `facts`, they agree
+with the changed proposals, so change a fact to say that the world differs.
+
+`approve` records a yes to exactly what was decided, then decides again. The first
+`expect` is the verdict. These can follow it:
+
+| Expectation | Holds when |
+| --- | --- |
+| `expect rule PlaceOrder.require.1 failed` | That rule is among the reasons |
+| `expect approval Buyer` | That role still has to say yes |
+| `expect fact Current is STALE` | The fact has that [status](#facts) |
+| `expect refresh Current` | Looking it up again is still a way forward |
+
+A failure gives the line, the title and what happened instead. `yodel test --scenario
+"Above the threshold"` runs the one with exactly that title. Changing a scenario leaves the
+policy's digest as it was.
 
 ## Versions
 
-Start a file with `language 2.0` to say what it was written for. A compiler that
-reads another version refuses the file. The line is optional and doesn't change
-the digest.
+Start a file with `language 2.1` to say what it was written for. The compiler refuses any
+other version. A file without the line is read as 2.1.
 
 The evaluator refuses a compiled program from another version, and any clause it
 doesn't know. Compile again after an upgrade. A new digest voids approvals unless
-they use `bind contract`.
+they [bind a contract](#choose-what-an-approval-covers).
 
 `exports.json` has its own version, such as `1.0` or `2.3.1`. Only `module`,
 `version` and `records` are required. After you change the file, run `yodel lock`.
+
+## Move from language 2.0
+
+`yodel fmt` rewrites a policy, its `exports.json` and its lock. It says what it did, and
+stops with `MIGRATE` where you have to decide. The compiler names the replacement of each word
+that is gone.
+
+| Before | Now |
+| --- | --- |
+| `policy Limits { invariant X budget { ... } }` and `apply Limits` | `require X` and `budget { ... }` in the goal |
+| `prohibit Name` | Leave it out, because a goal refuses what it doesn't allow. List it under `excluded` in `exports.json` to keep it that way |
+| `track`, `authority` | Nothing read them. Set `unentitled` in the snapshot for somebody who may not act |
+| `effect`, `execution`, `requires`, `connector`, `binding` | The manifest says it |
+| `action A for p: Offer observes e: Order { ... confirm Placed(p, e) }` | `action A for p: Offer { ... confirm Placed }` |
+| `confirm X` in `evidence` | `require X` |
+| `bind all`, `uses 1` | Leave them out |
+| `bind material { ... }`, `bind contract Name` | `bind Name`, with a `contract` |
+| `requirement`, `satisfy`, `need`, `either` | [`fresh(...) or fresh(...)`](#accept-a-fact-from-more-than-one-source) |
+| `present(x)`, `known(x)`, `value(x)` | [`x is known`, `x else ...`](#values-that-may-be-missing) |
+| `verified(x)`, `complete(x)` | A snapshot that isn't `trusted` always blocks |
+| `waits` and `exclusive` in a `decision` | A row of its own |
+| `source`, `trust` and `freshness` of a field | The fact says who vouches for it and how old it may be |
+| `param Limit: USD = $100` | `param Limit = $100` |
+
+These also change what a policy decides:
+
+* A [faulty source](#facts) gives `BLOCKED`. Before, a wrong issuer gave `NEEDS_EVIDENCE`.
+* An action's rules are judged for every proposal, not only the favourite. A proposal that
+  fails one is passed over.
+* If no proposal passes, `selected` is null.
+
+Three things to do by hand:
+
+* The IDs of moved rules change, as in `BuyItem.require.1` for `Limits.invariant.1`. Update
+  `cases.json` and anything else that names one.
+* Every digest changes, so finish open runs first and collect approvals again.
+* Replace old `.test` files that inject faults with Python tests.
+
+Compare the two versions of a policy with your `cases.json` before you deploy.
+
+## Let the project set a value
+
+A parameter is a constant that a project may change, within bounds that the policy
+sets.
+
+```text
+param ApprovalThreshold = $100 within [$0 .. $300]
+param QuoteLifetime = 15m within [1m .. 30m]
+```
+
+The default gives the type: `Bool`, `Text`, `Int64`, `Decimal`, `USD` or `Duration`.
+`within` is optional, includes both ends and works for types that have an order. The default and
+the bounds are written out, not worked out.
+
+Set a value in `yodel.toml`. Leave one out to use its default.
+
+```toml
+[parameters]
+ApprovalThreshold = "125"
+QuoteLifetime = "600000"
+```
+
+Amounts and counts are strings, durations are strings of milliseconds, and a Bool is
+`true` or `false`. The value is settled when the policy is compiled. A request, a
+model or the environment can't change it.
+
+Use a parameter anywhere a constant can go, including `expires`, `elapsed`, `suppress` and
+the age of a fact.
+
+Every value and bound is part of the digest, used or not. `yodel diff` shows the old and
+new value, where each came from and the rules it affects. Setting a value to its own
+default changes only where it came from.
+
+## Accept a fact from more than one source
+
+Join the sources with `or`. A `function` gives the rule a name:
+
+```text
+require fresh(Current(p.intent), QuoteLifetime) or fresh(Backup(p.intent), 5m)
+```
+
+| What a source said | Its side of the `or` |
+| --- | --- |
+| `CURRENT` | Holds |
+| `MISSING`, `STALE`, `FUTURE`, `NO_ROW` | Doesn't hold, but the other side can |
+| `ISSUER`, `UNTRUSTED`, `CONFLICTED`, `ERROR` | Stops the decision with `BLOCKED`, whatever the other side says |
+
+So a [faulty](#facts) backup can stop an order that the main source would allow.
+
+Once one side holds, `refreshes(result)` doesn't ask to look up what the other side lacked.
+If neither holds, it lists both, and either will do.
+
+See the [purchase example with two catalogs](examples/purchase-sources/README.md).
 
 ## Name rules and explain them
 
@@ -568,7 +729,7 @@ allow PlaceOrder as p {
 | `withinLimit:` | The rule's ID is `orders.BuyItem.PlaceOrder.withinLimit`, wherever it stands |
 | `because "..."` | What to tell a customer. It goes last, after any `when` |
 
-Both work on `require`, `invariant`, `prefer`, `confirm` and an action's `approval`, as
+Both work on `require`, `prefer`, a goal's `confirm` and an action's `approval`, as
 in `approval large: Buyer when p.total > $100 because "It costs a lot." { ... }`. Inside
 an `allow`, the ID has the action's name. Anywhere else it has the block's.
 
@@ -583,7 +744,7 @@ customers read them. A name is part of the program. Adding or changing one chang
 digest, so do it while few approvals are open.
 
 Once one rule has `because`, `yodel check --strict` asks for a name and words on every
-other `require` and `invariant` that can refuse an action.
+other `require` that can refuse an action.
 
 ### Help an agent recover from a refusal
 
@@ -690,15 +851,14 @@ allow BookLoad as d {
 Everything said about an action has to hold, so another block can only make it stricter. Use the
 same name for the proposal in each. An action has one block of its own at most.
 
-Actions can share clauses in the same way. A shared declaration leaves out `observes` and
-`confirm`, and each action still needs a declaration that has them:
+Actions can share clauses in the same way. A shared declaration leaves out `confirm`, and each
+action still needs a declaration that has it:
 
 ```text
 action PlaceBid, BookLoad for d: Deal {
-    authority Act
-    approval Driver { bind all expires 15m uses 1 }
+    approval Driver { expires 15m }
 }
-action PlaceBid for d: Deal observes b: Bid { acquire Bidding(d.load) confirm BidPlaced(d, b) }
+action PlaceBid for d: Deal { acquire Bidding(d.load) confirm BidPlaced }
 ```
 
 A `let` in the goal, before the first `allow`, can be used in every block.
@@ -715,12 +875,12 @@ follows, as in a list of arguments.
 ### Share a file
 
 ```text
-language 2.0
+language 2.1
 import deals.core
 include "../common.yodel"
 ```
 
-An included file can have constants, functions, facts, claims and evidence, and nothing else. They
+An included file can have constants, parameters, functions, facts, claims and evidence, and nothing else. They
 count as the module's own, and those it doesn't use are left out. The types they name have to be in the
 module's own package. The file has to be in the module's folder or the one above. Clients of
 `yodel-core` pass its text under `includes`, by the name in the module.
@@ -746,8 +906,6 @@ require near: post.deadhead <= t.maxDeadhead else limits.maxDeadhead else 200.0
 ```
 
 A function can use its parameters unchecked, and each rule that calls it is held to this.
-`present(x)` and `value(x)` still work. They are what `is known` and a checked name stand for. This isn't
-the same as `known(x)`, which asks whether something could be looked up at all.
 
 ## Do several things or none
 
@@ -860,8 +1018,7 @@ If several rows match, it uses the one with the candidate's `id`. A missing or
 untrusted row is `UNKNOWN`, and two different rows are `CONFLICTED`. Neither
 can satisfy a requirement.
 
-Reading a field doesn't check the row's age. Keep
-`require fresh(Current(p.intent), 60m)` as well.
+If the fact [says how old it may be](#facts), reading a field checks that too.
 
 ### Match every case
 
@@ -901,9 +1058,9 @@ the action. `all` over an empty list is true.
 
 ```yodel
 decision NextAction for s: ReservationState returns Command {
-    waits Wait until s.deadline => Release
     when s.status == New => Reserve
     when s.status == Pending and not s.lookedUp => Lookup
+    when s.status == Pending and s.lookedUp and s.waited >= 1h => Release
     when s.status == Pending => Wait
     when s.status == Reserved and size(s.votes) >= s.needed => Commit
     otherwise => Wait
@@ -911,15 +1068,12 @@ decision NextAction for s: ReservationState returns Command {
 ```
 
 The first row that matches wins. If a row can't be evaluated, later rows don't
-run. The table returns the waiting outcome or, without a `waits` clause, none.
-
-`waits` limits how long the table can hold. From the given instant on, `Release`
-replaces `Wait`. `returns` is optional and checks outcomes against an enum. Add
-`exclusive` before the brace to reject any overlap between rows.
+run and the table returns nothing. Give a table that waits a row that ends the wait, as
+`s.waited >= 1h` does here. `returns` is optional and checks outcomes against an enum.
 
 ```python
 step = yodel.decide("booking", "NextAction", state, instant=now, tenant=tenant)
-step["outcome"], step["rule"], step["finding"], step["expired"]
+step["outcome"], step["rule"], step["finding"]
 ```
 
 A decision plans the next step and grants nothing. Authorize the action it names
@@ -930,10 +1084,8 @@ they need there.
 | --- | --- | --- |
 | `DECISION_UNREACHABLE` | A row or `otherwise` can never be chosen | Error |
 | `DECISION_MISSING_CASE` | No row covers the state it prints | Error |
-| `DECISION_OVERLAP` | Two rows of an `exclusive` table match one state | Error |
 | `AMBIGUOUS_PRIORITY` | Two rows overlap, disagree and neither is a special case | Warning |
-| `UNBOUNDED_WAIT` | `Wait`, `Hold`, `Pending`, `Retry` or `Defer` has no `waits` clause | Warning |
-| `UNRESOLVED_INPUT` | A row may fail to evaluate and there is no `waits` clause | Warning |
+| `UNRESOLVED_INPUT` | A row may fail to evaluate, and then no row is chosen | Warning |
 | `OUTCOME_UNUSED` | The `returns` enum has a member the table never returns | Warning |
 | `DECISION_UNPROVEN` | Over 65,536 combinations, so the analysis was skipped | Warning |
 
@@ -944,41 +1096,36 @@ state your application never produces. It never calls a reachable row unreachabl
 
 ## Choose what an approval covers
 
-| Mode | Asks again when |
-| --- | --- |
-| `bind all` | Any field of the candidate changes, or anything in the program |
-| `bind material { ... }` | A listed term changes, or anything in the program |
-| `bind contract Name` | A listed term, the contract version, the action or the package changes |
+An approval covers the whole proposal and the whole program. If any field or rule changes,
+it asks again. Keep it that way unless you have a reason to leave a field out.
 
-Use `bind all` unless you have a reason to leave a field out.
-
-```text
-approval Principal when p.total > $250 {
-    bind material { p.item p.seller p.quote p.quantity p.total }
-    expires 30m uses 1
-}
-```
-
-To share terms, declare a contract and use `bind contract CheckoutTerms`. An
-approval then survives an edit to an unrelated rule. Raise the version to void
-outstanding approvals.
+To cover less, name the terms in a contract:
 
 ```yodel
 contract CheckoutTerms version 1 for p: DeliveredPrice {
-    p.item p.seller p.quote p.quantity p.total
+    p.id p.version p.item p.seller p.quote p.quantity p.total
 }
 ```
 
-Every mode also binds the principal, tenant, subject, claim keys, epoch, spending
-cap and deadline. An approval is good for one use, so `uses` is always 1.
+```text
+approval Principal when p.total > $250 { bind CheckoutTerms expires 30m }
+```
+
+It then asks again only if a listed term, the contract's version, the action or the package
+changes. An edit to an unrelated rule leaves it valid. Raise the version to void outstanding
+approvals. Several approvals can share a contract.
+
+Every approval also binds the principal, tenant, subject, claim keys, epoch, spending
+cap and deadline. An approval is good for one use.
 
 Approvals on one action share their terms. A change to a term that either lists
-voids both, so list each term once. If one approval uses `bind all`, all of them do.
+voids both, so list each term once. If one approval has no contract, all of them cover
+everything.
 
 `APPROVAL_MATERIAL` rejects terms that omit a field from:
 
 * the `when` condition of any approval on the action;
-* the `confirm` rules of the action's evidence;
+* the rules of the action's evidence, except the arguments of its claim;
 * the connector's `permittedFields` or `sums` totals; or
 * a field description with `uses [effect]`.
 
@@ -986,8 +1133,8 @@ The compiler can't infer other effects. If a field such as an action kind change
 what the provider does, mark it `effect`.
 
 An approval only answers whether the user agreed. YODEL still checks the current
-candidate against every requirement, budget and authority. The PostgreSQL host
-is stricter and approves one exact reviewed document in every mode.
+candidate against every requirement and budget. The PostgreSQL host
+is stricter and always approves one exact reviewed document.
 
 ### Tell the person who approves
 
@@ -996,7 +1143,7 @@ Some things don't rule an action out, but the person who agrees to it should kno
 ```text
 approval Driver {
     mention lowPrice: "That's below what this lane usually pays." when d.total < Usual(d.load).low
-    bind all expires 15m uses 1
+    expires 15m
 }
 ```
 
@@ -1036,10 +1183,7 @@ record Vote {
 | --- | --- | --- |
 | `description`, `unit` | Text | |
 | `unchecked` | Text that says why no rule reads the field | [A rule would do as well](#answer-what-the-compiler-asks), and none does |
-| `source` | An issuer | The issuer exists |
-| `trust` | `model` | The model wrote it, so it may only rank candidates |
-| `freshness` | A duration | An action whose rules read the field requires `fresh` within that time |
-| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model` | The field is used only as listed. Without `disclosure` it can't be sent |
+| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model` | The field is used only as listed. Without `disclosure` it can't be sent. List only `ranking` for one that a model wrote |
 | `example`, `counterexample` | Literals, repeatable | They have the field's type and don't overlap |
 
 Descriptions stay outside the program digest, so better wording doesn't void
@@ -1062,15 +1206,15 @@ Python, use `yodel.describe`.
 
 `yodel.builder` has a class for each block. `Action` needs only what the manifest
 can't supply. `approval` takes one `Approval` or several. There are also
-`Constant`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan`, `Step` and
+`Constant`, `Param`, `Function`, `Decision`, `Contract`, `Record`, `Field`, `Plan`, `Step` and
 `Workflow`, which writes a strategy that uses a standard workflow.
 `rule(test, name, because)` writes a named rule. `Approval` covers the whole candidate
-unless you pass `material` or `contract`. Each block takes `let`. `Field(unchecked=...)`
+unless you pass `contract`. Each block takes `let`. `Field(unchecked=...)`
 and `Action(unasked=...)` hold the [reasons](#answer-what-the-compiler-asks).
 
 ```python
 from yodel.builder import Approval, Function
 
 Function("cheap", ("p: DeliveredPrice",), "p.total <= $300 and p.newItem")
-Approval("Principal", "30m", material=("p.total", "p.quote"))
+Approval("Principal", "30m", when="p.total > $250", contract="CheckoutTerms")
 ```

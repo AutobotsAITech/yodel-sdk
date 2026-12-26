@@ -8,10 +8,6 @@
   "roles": [
     "Approver"
   ],
-  "authorities": [
-    "Act",
-    "Read"
-  ],
   "records": {
     "Request": {
       "item": "EntityRef<Item>",
@@ -52,7 +48,6 @@
       "maxAttempts": "1",
       "retries": "0",
       "onUnknown": "stop",
-      "authority": "Read",
       "cost": {
         "reads": "1",
         "steps": "1"
@@ -69,7 +64,6 @@
       "maxAttempts": "1",
       "retries": "0",
       "onUnknown": "stop",
-      "authority": "Read",
       "cost": {
         "reads": "1",
         "steps": "1"

@@ -98,7 +98,7 @@ Keys and passwords in the disposable lab are generated per invocation.
 | Component | Supported build |
 | --- | --- |
 | Distribution, Rust core and Python SDK | 0.1.0, Linux x86-64 glibc or macOS arm64, Python 3.12.8 |
-| Language and IR | 2.0 |
+| Language and IR | 2.1 |
 | Canonical codec | 1.0 |
 | Build | Rust 1.93.0, Cargo.lock, uv for bootstrap and clean tests |
 | PostgreSQL | 16.2 via pgserver 0.1.4, psycopg 3.2.9, migrations 001–005 |

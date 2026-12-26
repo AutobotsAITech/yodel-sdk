@@ -23,7 +23,6 @@ COUNTS = dict(
     contacts=("contact", "contacts"),
     disclosures=("disclosure", "disclosures"),
     interruptions=("question to a person", "questions to a person"),
-    replans=("change of plan", "changes of plan"),
 )
 # What each code means for the next step, for a rule without words of its own.
 NEEDED = dict(
@@ -45,6 +44,8 @@ REFUSED = dict(
     DECLINED="A person said no.",
     PAUSED="Work is paused.",
     CONFLICTED="Two sources disagree.",
+    ISSUER="A source isn't one the policy accepts.",
+    UNTRUSTED="A source couldn't be vouched for.",
 )
 FAILED = set(
     "invalid blocked expired declined conflict uncertain noEffect unsupported".split()
@@ -125,12 +126,11 @@ def brief(
     if "\n" in objective or len(objective) > 500:
         raise ValueError("OBJECTIVE One line of up to 500 characters")
     allowed = {words(a["action"]): a["action"] for a in goal["allow"]}
-    prohibited = {
-        words(a) for p in (goal, *map(decls.get, goal["apply"])) for a in p["prohibit"]
-    }
+    # The compiler refuses a goal that allows one of these.
+    prohibited = {words(a) for a in ex["excluded"]}
     offered: Data = {}
     for name in actions:
-        if name not in allowed or name in prohibited:
+        if name not in allowed:
             raise ValueError(f"NOT_ALLOWED {name}")
         shown, lost = marked(policy, decls[allowed[name]]["input"][1])
         offered[name] = {k: v.get("description", "") for k, v in shown.items()}

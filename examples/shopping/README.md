@@ -17,4 +17,4 @@ Repeat with `--variant approve` to restore consent. Try BUY02 with
 `--variant above` for a hard maximum that approval cannot lift.
 
 [Cost and consent rules](../../packages/shopping/module.yodel) ·
-[Approval assertions](../../packages/shopping/BUY03.test)
+[Approval assertions](../../python/yodel/oracle.py)

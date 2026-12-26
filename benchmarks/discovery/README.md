@@ -28,14 +28,14 @@ What it notices among whole rules depends on the kind:
 
 | Harmful rule left out | Noticed |
 | --- | ---: |
-| What proves success (`confirm`) | 33 of 33 |
+| What proves success (`confirm`, which `evidence` had then too) | 33 of 33 |
 | Stopping duplicates (`acquire`) | 8 of 8 |
 | The age of a fact (`fresh`) | 11 of 14 |
 | The run's budget | 5 of 6 |
 | When a person has to agree (`approval`) | 2 of 12 |
 | A condition on the action (`require`) | 1 of 61 |
 | What a receipt has to match (`require` in `evidence`) | 0 of 12 |
-| No earlier request is unsettled (`invariant`) | 0 of 6 |
+| No earlier request is unsettled (then `invariant`, now `require` in the goal) | 0 of 6 |
 
 So YODEL knows what every write needs, and doesn't know what this business needs.
 

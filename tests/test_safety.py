@@ -10,19 +10,17 @@ from test_language import approval, compiled, evaluate, offered, package, shop
 SECOND = """
 goal Browse for t: PurchaseRequest {
     subject t.subject
-    apply Protection
     allow Search
     allow Checkout as p { require p.quantity == 1 }
-    confirm history.verified
 }
 """
 OTHER = """
 evidence Counted for p: DeliveredPrice observes e: AcceptedOrder {
     issuer Merchant
-    confirm e.quantity == 99
+    require e.quantity == 99
 }
 """
-CONFIRM = "    confirm Proof(p, e)\n"
+CONFIRM = "    confirm Proof\n"
 FRESH = "    require fresh(Current(p.intent), 60m)\n"
 APPROVE = "    acquire Once(p.intent)\n"
 
@@ -46,10 +44,8 @@ class Goals(Case):
         self.refuses("GOAL_MULTIPLE", extra=SECOND)
 
     def test_an_action_is_allowed_once(self):
-        lax = "    allow Checkout as p { require p.newItem }\n    confirm history.verified\n}\n\nstrategy"
-        self.refuses(
-            "ALLOW_DUPLICATE", ("    confirm history.verified\n}\n\nstrategy", lax)
-        )
+        lax = "    allow Checkout as p { require p.newItem }\n    allow Search\n"
+        self.refuses("ALLOW_DUPLICATE", ("    allow Search\n", lax))
 
     def test_the_engine_refuses_a_program_with_two_goals(self):
         built, ex = shop()
@@ -82,21 +78,18 @@ class Evidence(Case):
     def test_every_evidence_block_named_must_hold(self):
         self.assertEqual(self.verify(shop())["verdict"], "ALLOW")
         for confirm in [
-            "    confirm Proof(p, e) and Counted(p, e)\n",
-            "    confirm Proof(p, e) confirm Counted(p, e)\n",
-            "    confirm Counted(p, e) and Proof(p, e)\n",
+            "    confirm Proof confirm Counted\n",
+            "    confirm Counted confirm Proof\n",
         ]:
             with self.subTest(confirm=confirm):
                 built = shop((CONFIRM, confirm), extra=OTHER)
                 self.assertNotEqual(self.verify(built)["verdict"], "ALLOW")
 
     def test_evidence_cannot_be_optional_or_about_something_else(self):
-        self.refuses(
-            "PROOF",
-            (CONFIRM, "    confirm Proof(p, e) or Counted(p, e)\n"),
-            extra=OTHER,
-        )
-        self.refuses("PROOF|TYPE", (CONFIRM, "    confirm Proof(p, p)\n"))
+        for confirm in ("Proof or Counted", "Proof(p, e)", "Current", "Missing"):
+            with self.subTest(confirm=confirm):
+                edit = (CONFIRM, f"    confirm {confirm}\n")
+                self.refuses("SYNTAX|REMOVED|PROOF|NAME_UNKNOWN", edit, extra=OTHER)
 
 
 class Facts(Case):
@@ -112,7 +105,7 @@ class Facts(Case):
                 + "    require fresh(Screened(p.seller), 1m)\n"
                 + "    require Screened(p.seller).clear\n",
             ),
-            extra="\nfact Screened for s: EntityRef<Seller> returns Screening from Sanctions\n",
+            extra="\nfact Screened for s: Seller returns Screening from Sanctions\n",
             change=change,
         )
 
@@ -123,7 +116,7 @@ class Facts(Case):
 
     def test_each_fact_has_its_own_issuer_age_and_rows(self):
         built, snap = self.screened(), offered("BUY01")
-        seller = evaluate(built, snap)["selected"]["seller"]
+        seller = evaluate(shop(), snap)["selected"]["seller"]
         row = dict(seller=seller, clear=True)
 
         def screening(rows, observed=snap["instant"], issuer="Sanctions"):
@@ -136,10 +129,10 @@ class Facts(Case):
         self.assertIn("STALE", {code for _, code in reasons(built, late)})
         for other in (
             screening([]),
-            screening([row], issuer="Catalog"),
             screening([dict(row, seller=dict(seller, id="Other"))]),
         ):
             self.assertEqual(verdict(built, other), "NEEDS_EVIDENCE")
+        self.assertEqual(verdict(built, screening([row], issuer="Catalog")), "BLOCKED")
 
     def test_only_the_stale_fact_is_reported(self):
         # A packet from two minutes ago is within five minutes. A ledger read 73
@@ -174,14 +167,12 @@ class Budgets(Case):
         built, snap = shop(), offered("BUY01")
         self.assertEqual(verdict(built, snap), "ALLOW")
         for meter in snap["usage"]:
-            if meter == "candidateChecks":  # counted from the snapshot itself
-                continue
             with self.subTest(meter=meter):
                 usage = {k: v for k, v in snap["usage"].items() if k != meter}
                 found = reasons(built, dict(snap, usage=usage))
                 self.assertEqual(
                     found,
-                    {(f"shopping.Protection.budget.{meter}", "USAGE_UNKNOWN")},
+                    {(f"shopping.BuyHeadphones.budget.{meter}", "USAGE_UNKNOWN")},
                 )
         without = {k: v for k, v in snap.items() if k != "usage"}
         self.assertNotEqual(verdict(built, without), "ALLOW")
@@ -228,7 +219,7 @@ class Budgets(Case):
 
 class Approvals(Case):
     def two(self):
-        block = "approval {0} when p.total > $250 {{ bind all expires 30m uses 1 }}\n"
+        block = "approval {0} when p.total > $250 {{ expires 30m }}\n"
         return shop(
             (APPROVE, "    " + block.format("Supervisor") + APPROVE),
             change=lambda ex: ex.update(roles=["Principal", "Supervisor"]),
@@ -309,20 +300,15 @@ class Unknown(Case):
         with self.assertRaisesRegex(ValueError, "PROGRAM"):
             evaluate((built, ex), offered("BUY01"))
 
-    def test_policies_have_no_scope(self):
-        self.refuses(
-            "SCOPE_REMOVED", ("policy Protection", "policy Protection scope objective")
-        )
-
     def test_unknown_clauses_and_versions_are_refused(self):
-        decls = "shopping.Protection", "shopping.BuyHeadphones", "shopping.Checkout"
+        decls = "shopping.Proof", "shopping.BuyHeadphones", "shopping.Checkout"
         for id in decls:
             with self.subTest(id=id):
                 self.altered(lambda p: p["decls"][id].update(require2=[["r", []]]))
-        self.altered(lambda p: p["decls"]["shopping.Protection"].update(require=[]))
+        self.altered(lambda p: p["decls"]["shopping.Proof"].update(confirm=[]))
         self.altered(lambda p: p["decls"].update({"shopping.X": dict(kind="rule")}))
         for key in ("ir", "language", "minimum"):
-            for version in ("1.0", "2.1", "9.0"):
+            for version in ("1.0", "2.0", "9.0"):
                 self.altered(lambda p: p.update({key: version}))
         self.altered(lambda p: p.pop("minimum"))
 
@@ -337,10 +323,12 @@ class Unknown(Case):
                 y.call("evaluate", **args)
 
     def test_a_file_can_state_its_language(self):
-        source = package()["source"].removeprefix("language 2.0\n")
-        built, _ = compiled("language 2.0\n" + source)
-        self.assertEqual(built["semanticDigest"], shop()[0]["semanticDigest"])
-        for version in ("1.0", "2.1", "3.0"):
+        source = package()["source"].removeprefix("language 2.1\n")
+        for text in (source, "language 2.1\n" + source):
+            built, _ = compiled(text)
+            self.assertEqual(built["semanticDigest"], shop()[0]["semanticDigest"])
+            self.assertEqual(built["semantic"]["language"], "2.1")
+        for version in ("1.0", "2.0", "2.2", "3.0"):
             with self.assertRaisesRegex(ValueError, "LANGUAGE_VERSION"):
                 compiled(f"language {version}\n" + source)
 

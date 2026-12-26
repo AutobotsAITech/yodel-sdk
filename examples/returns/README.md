@@ -17,4 +17,4 @@ cannot double the credit. Compare the distinct second payment with RET01's
 single posting. Replaying the original restores the simple history.
 
 [Payment evidence](../../packages/returns/module.yodel) ·
-[Delivery and posting assertions](../../packages/returns/RET01.test)
+[Delivery and posting assertions](../../python/yodel/oracle.py)

@@ -116,7 +116,7 @@ class Load(Case):
                 )
                 self.assertEqual(self.policy.verify(snap), y.verify("shopping", snap))
         self.assertEqual(self.policy.digest, y.compile("shopping")["semanticDigest"])
-        self.assertEqual(self.policy.warnings, [])
+        self.assertEqual([c["code"] for c in self.policy.warnings], ["UNREAD"])
 
     def test_threads_share_one_process(self):
         self.policy.authorize(self.snapshot)
@@ -240,12 +240,12 @@ class Errors(Case):
         for old, new, code, hint in [
             ("p.quantity == 1", "p.quantity = 1", "SYNTAX", "=="),
             ("acquire Once", "aquire Once", "SYNTAX", "acquire"),
-            ("require p.item", "requires p.item", "SYNTAX", "require"),
+            ("require p.item", "requires p.item", "REMOVED", "manifest"),
+            ("require p.item", "requir p.item", "SYNTAX", "require"),
             ("e.accepted and", "e.accepted &&", "TOKEN", "and"),
-            ("Current(p.intent), 15m", "Curent(p.intent), 15m", "NAME", "Current"),
-            ("    authority Buy\n", "", "MISSING_AUTHORITY", "authority"),
-            ("apply Limits", "apply Limit", "POLICY_MISSING", "Limit"),
-            ("policy Limits", "policy Limits scope objective", "SCOPE", "Write"),
+            ("== Current(p.intent)", "== Curent(p.intent)", "NAME", "Current"),
+            ("confirm Placed", "confirm Place", "NAME", "Placed"),
+            ("require history", "invariant history", "REMOVED", "require"),
             ("fact Current", "fact Shop", "SHADOW", "Shop"),
         ]:
             with self.subTest(new=new):
@@ -294,16 +294,22 @@ class Changes(Case):
             ("p.total > $100", "p.total > $99", "tighter"),
             ("p.total > $100", "p.total > $101", "looser"),
             ("expires 30m", "expires 31m", "looser"),
-            ("bind all", "bind material { p.item p.quantity p.total }", "looser"),
             ("suppress 24h", "suppress 1h", "looser"),
             ("prefer p.delivery <= 3d", "prefer p.delivery <= 4d", "unclear"),
             (" and e.charged == p.total", "", "looser"),
-            ("invariant history.clear", "invariant history.clear or history.verified", "looser"),
+            ("require history.clear", "require history.clear or history.verified", "looser"),
         ]:  # fmt: skip
             with self.subTest(new=new):
                 rows = self.rows((old, new))
                 self.assertEqual([r["effect"] for r in rows], [effect], rows)
                 self.assertNotEqual(rows[0]["old"], rows[0]["new"])
+
+    def test_a_yes_to_fewer_terms_is_looser(self):
+        with open(self.path / "module.yodel", "a") as out:
+            out.write("\ncontract Terms version 1 for p: Offer {\n")
+            out.write("    p.intent p.item p.quantity p.total\n}\n")
+        rows = self.rows(("expires 30m", "bind Terms expires 30m"))
+        self.assertEqual([r["effect"] for r in rows], ["looser"], rows)
 
     def test_a_changed_definition_is_shown_under_the_rules_that_use_it(self):
         self.edit(("p.total <= $300", "p.total <= Cap and small(p)"))
@@ -337,8 +343,8 @@ class Changes(Case):
 
     def test_wording_that_changes_nothing_is_not_a_change(self):
         for edit in [
-            ("// Limits on", "/* Limits */ // on"),
-            ("policy Limits {", "policy Limits{\n"),
+            ("// What the shop", "/* What */ // the shop"),
+            ("goal BuyItem for t: Request {", "goal BuyItem for t:Request{\n"),
         ]:
             self.assertEqual(self.rows(edit), [])
 
@@ -363,10 +369,6 @@ class Changes(Case):
                 with self.subTest(id=id, key=key):
                     new = json.loads(json.dumps(old))
                     new["semantic"]["decls"][id][key] = self.other(key, d[key])
-                    if key in ("approval",) and id.endswith("Protection"):
-                        new["semantic"]["decls"][id][key] = [
-                            ["a", "b", ["Bool", "path", "x"]]
-                        ]
                     rows = review.compare(
                         base, review.Side(new, source["source"], source["exports"])
                     )

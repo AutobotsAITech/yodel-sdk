@@ -49,7 +49,6 @@ def build():
     ex.update(
         nominalIds=["Id", "OperationId"],
         roles=["Accountant"],
-        authorities=["ReadAP", "VerifyAP", "CreateAPDraft", "FileException"],
         excluded=["InitiatePayment", "PostEntry", "ChangeBankDetails"],
     )
     ex["enums"].update(
@@ -170,51 +169,6 @@ def build():
         Catalog="PacketView", LedgerIndex="LedgerView", Ledger="Receipt"
     ).items():
         pkg.fact(issuer, ty)
-
-    def pred(name, args, *tests):
-        pkg.predicate(name, y.Expr(tuple(args.split()), tests))
-
-    pred("noConflictingDisposition", "History InvoiceRef", ("arg0.clear", True))
-    pred(
-        "dispositionVerified",
-        "History Request",
-        ("arg0.verified", True),
-        ("arg0.clear", True),
-        ("arg0.timely", True),
-    )
-    pred("scopedRead", "Query InvoiceRef", ("arg0.request.invoice", "arg1"))
-    pred(
-        "validSource",
-        "PacketView Query",
-        ("arg0.request", "arg1.request"),
-        ("arg0.complete", True),
-    )
-    pred("validIndex", "LedgerView Query", ("arg0.request", "arg1.request"))
-    pred(
-        "exactCandidate",
-        "Disposition",
-        ("arg0", "history.frozen"),
-        ("history.supported", True),
-    )
-    pred("vacant", "Disposition", ("history.vacant", True))
-    pred(
-        "verifiedMatch",
-        "Disposition",
-        ("history.matched", True),
-        ("arg0.kind", "arg0.payload.kind"),
-    )
-    pred(
-        "verifiedMismatch",
-        "Disposition",
-        ("history.matched", False),
-        ("arg0.kind", "arg0.payload.kind"),
-    )
-    pred(
-        "acceptedInWindow",
-        "Receipt Disposition",
-        ("arg0.operation", "arg1.operation"),
-        ("arg0.key", "arg1.key"),
-    )
     pkg.outcome("DispositionProof", ())
     for write in (False, True):
         bindings = (

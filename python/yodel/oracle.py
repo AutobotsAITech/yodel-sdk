@@ -1,26 +1,28 @@
 """Expected projections are data. They never drive a provider or decision."""
 
 from .registry import fixture
-from . import Data, call, decode, directory
-from .faults import PLAY, CONTRACTS, contract, validate, expression, LOST
-from .world import registry
+from . import Data, decode
+from .faults import PLAY, CONTRACTS, contract, holds, validate
 
-TUTORIALS = {"DIN06": "ReserveDinner", "BUY03": "BuyHeadphones", "RET01": "ReturnShoes"}
+# What a reader of each tutorial is told to look for, by checkpoint.
+TUTORIALS: Data = {
+    "DIN06": dict(
+        NonfinalMiss=dict(activeHolds=1, outboundAttempts=1, objective="PENDING"),
+        CompleteReceipt=dict(settlements=1, objective="ACHIEVED"),
+    ),
+    "BUY03": dict(
+        ApprovalRequired=dict(outboundAttempts=0, prompts=1),
+        CompleteReceipt=dict(outboundAttempts=1, objective="ACHIEVED"),
+    ),
+    "RET01": dict(
+        Delivered=dict(objective="PENDING", settlements=1),
+        Posted=dict(objective="ACHIEVED", outboundAttempts=1),
+    ),
+}
 
 
-def tutorial(record: Data, broken: bool = False) -> None:
-    case = record["case"]
-    name = registry()[case]["name"]
-    source = fixture(directory(name), ("broken" if broken else case) + ".test").decode()
-    data = call("testParse", source=source)
-    if (data["name"], data["goal"], data["given"], data["script"]) != (
-        case,
-        TUTORIALS[case],
-        case + "Snapshot",
-        case + "Events",
-    ) or data["injections"] != (LOST if case == "DIN06" else []):
-        raise ValueError("MAPPING")
-    for cp, rules in data["checkpoints"].items():
+def tutorial(record: Data, expected: Data | None = None) -> None:
+    for cp, rules in (expected or TUTORIALS[record["case"]]).items():
         row = next((e for e in record["events"] if e["event"] == cp), None)
         if row is None:
             raise ValueError("CHECKPOINT " + cp)
@@ -31,7 +33,7 @@ def tutorial(record: Data, broken: bool = False) -> None:
                 r["kind"] == "call" for r in record["adapter"][: row["logLength"]]
             ),
         )
-        if not all(expression(rule, values) is True for rule in rules):
+        if not holds(rules, values):
             raise ValueError("EXPECTATION " + cp)
 
 

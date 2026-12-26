@@ -13,11 +13,11 @@
       "writes": "1"
     },
     "proofs": [
-      "0116e1c189ca5f06ccb48bdc3e6c9c31df943cca26acb036e583f29f8f435c60",
       "05ee58a27eaec7f187f4f03d8d9badcdb89887b7019a0688e68a22bd678d1605",
       "2566259522c776ee18b18bcd3b05bf1b3dabde2b0fc0780e162f4980caed15bb",
-      "63a08cbd96e9d46ca96803755b57917888dcc15e16b686836c56afe1eb953dba",
+      "3fa7196c33a2bda10fbe7d0959d34aade857fd868764ac0e0f29ea5cdd2c5fef",
       "7ad655644774cca5381be3b4ce545e6f03e437237f43ec6d39522230e5ff5dce",
+      "cd4c37cd8a08098fa04522b22520e7c964fe7cc7dedd60737400e5ee915afcc2",
       "cfbdc3ddc122d1b19f6fd4fec90508cf8fca8498a420e8cbfc1e0962092687a2"
     ],
     "reasons": [
@@ -29,7 +29,7 @@
     "verdict": "NEEDS_APPROVAL"
   },
   "message": "A USD 80 refund on line L1 requires the principal's approval. No refund has been issued.",
-  "program": "bbbb24a5910418a68a601e9524672c6be47d30b5365e8fe1b44fc957151f13d7",
+  "program": "aff07ddcdf72b219731695f169e59e3f57b96627fbc64fd14aa0d13cc3d44139",
   "snapshot": {
     "candidates": [
       {

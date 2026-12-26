@@ -312,7 +312,7 @@
         "history.clear": false
       },
       "expect": "DENY",
-      "rule": "HouseRules.settled"
+      "rule": "BookTrip.settled"
     },
     {
       "name": "a flight that has already left is refused",

@@ -1,4 +1,4 @@
-language 2.0
+language 2.1
 import calendar.core
 
 function apart(s: Slot, b: Block) { b.ends <= s.starts or b.starts >= s.ends }
@@ -8,14 +8,10 @@ function fits(s: Slot, t: Request) {
         and any(w in t.windows, s.starts >= w.starts and s.ends <= w.ends)
 }
 
-policy HouseRules {
-    invariant settled: history.clear because "An earlier change to this event is still unsettled."
-    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h }
-}
-
 goal ArrangeTime for t: Request {
     subject t.event
-    apply HouseRules
+    require settled: history.clear because "An earlier change to this event is still unsettled."
+    budget { writes: 1 interruptions: 4 steps: 64 elapsed: 48h }
     allow AddEvent, MoveEvent as s {
         require sameEvent: s matches t on event, owner, title because "It's a different event."
         require sameGuests: s.guests == t.guests because "It has a different guest list."
@@ -33,14 +29,10 @@ goal ArrangeTime for t: Request {
         require free: all(b in Agenda(t.owner).blocks, b.event == s.id or apart(s, b))
             because "You're busy then."
     }
-    confirm history.verified
 }
 
 strategy Steps for ArrangeTime {
-    use LookAskAct version 1 {
-        look Agenda
-        act AddEvent, MoveEvent
-    }
+    use LookAskAct version 1
 }
 
 fact Agenda for person: Person returns Day from Calendar fresh 5m
@@ -49,29 +41,22 @@ fact Agenda for person: Person returns Day from Calendar fresh 5m
 claim OneChange(event: Event, starts: Instant) { suppress 5m }
 
 action AddEvent, MoveEvent for s: Slot {
-    authority Act
     acquire OneChange(s.event, s.starts)
 }
 
 // Adding something to your own calendar is easy to undo. Writing to guests isn't.
-action AddEvent for s: Slot observes e: Entry {
-    approval Owner when size(s.guests) > 0 {
-        bind all
-        expires 12h uses 1
-    }
-    confirm Saved(s, e)
+action AddEvent for s: Slot {
+    approval Owner when size(s.guests) > 0 { expires 12h }
+    confirm Saved
 }
 
-action MoveEvent for s: Slot observes e: Entry {
-    approval Owner {
-        bind all
-        expires 12h uses 1
-    }
-    confirm Saved(s, e)
+action MoveEvent for s: Slot {
+    approval Owner { expires 12h }
+    confirm Saved
 }
 
 evidence Saved for s: Slot observes e: Entry {
     issuer Events
     require e.event == s.event
-    confirm e.saved and (e matches s on starts, ends, guests)
+    require e.saved and (e matches s on starts, ends, guests)
 }
