@@ -1,0 +1,117 @@
+{
+  "module": "telecom.core",
+  "version": "1.0",
+  "entities": [
+    "Conversation",
+    "Customer",
+    "PhoneLine",
+    "Invoice",
+    "Proposal"
+  ],
+  "roles": [
+    "Customer"
+  ],
+  "enums": {
+    "BillStatus": [
+      "Unseen",
+      "Draft",
+      "Issued",
+      "Disputed",
+      "Paid",
+      "Overdue",
+      "AwaitingPayment"
+    ]
+  },
+  "records": {
+    "Request": {
+      "subject": "EntityRef<Conversation>",
+      "today": "Date"
+    },
+    "Call": {
+      "id": "Text",
+      "intent": "EntityRef<Proposal>",
+      "customer": "EntityRef<Customer>",
+      "line": "EntityRef<PhoneLine>",
+      "bill": "EntityRef<Invoice>",
+      "amount": "Decimal"
+    },
+    "AccountView": {
+      "customer": "EntityRef<Customer>",
+      "identified": "Bool",
+      "usersLineShown": "Bool",
+      "roamingOff": "Bool",
+      "overLimit": "Bool",
+      "bills": "List<BillStatus>"
+    },
+    "LineView": {
+      "line": "EntityRef<PhoneLine>",
+      "shown": "Bool",
+      "users": "Bool",
+      "byPhone": "Bool",
+      "contractEnd": "Optional<Date>"
+    },
+    "BillView": {
+      "bill": "EntityRef<Invoice>",
+      "status": "BillStatus",
+      "settled": "Bool"
+    },
+    "Receipt": {
+      "intent": "EntityRef<Proposal>",
+      "operation": "Text",
+      "ok": "Bool"
+    },
+    "History": {
+      "active": "Bool",
+      "verified": "Bool"
+    }
+  },
+  "issuers": {
+    "Accounts": "AccountView",
+    "Lines": "LineView",
+    "Bills": "BillView",
+    "Tools": "Receipt"
+  },
+  "connectors": {
+    "Tools": {
+      "profile": "SingleAttempt",
+      "effect": [
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "telecom.core.AtomicGuard",
+        "telecom.core.AuthoritativeProof",
+        "telecom.core.IntentCoverage",
+        "telecom.core.OperationLookup"
+      ],
+      "mode": "SIMULATION_ONLY",
+      "permittedFields": [
+        "customer",
+        "line",
+        "bill",
+        "amount"
+      ],
+      "costs": {},
+      "implementations": {
+        "ReadRecord": "telecom.ReadRecord",
+        "ReadBills": "telecom.ReadBills",
+        "ReadUsage": "telecom.ReadUsage",
+        "EnableRoaming": "telecom.EnableRoaming",
+        "DisableRoaming": "telecom.DisableRoaming",
+        "SuspendLine": "telecom.SuspendLine",
+        "ResumeLine": "telecom.ResumeLine",
+        "RequestPayment": "telecom.RequestPayment",
+        "Refuel": "telecom.Refuel",
+        "Transfer": "telecom.Transfer"
+      }
+    }
+  },
+  "outcomes": {
+    "Support": {
+      "order": [
+        "id"
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+id = "telecom"
+version = "1.0.0"
+modules = ["module.yodel"]
+features = []
+sdk = ">=0.1,<0.2"

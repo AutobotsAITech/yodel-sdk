@@ -1,0 +1,679 @@
+{
+ "all": {
+  "arms": {
+   "baseline": {
+    "simulations": 342,
+    "solved": 133,
+    "solved_pct": 38.9,
+    "broke_policy": 3,
+    "violations": {
+     "payment_request_not_overdue": 3
+    },
+    "judge_diverged": 0,
+    "with_refusal": 0,
+    "solved_with_refusal": 0,
+    "refusals": 0,
+    "refused_tool_later_allowed": 0,
+    "conversations_all_recovered": 0,
+    "repeated_refusals": 0,
+    "mean_feedback_chars": 0,
+    "agent_calls": 12.2,
+    "agent_tokens": 154251,
+    "cost_usd": 9.33
+   },
+   "blind": {
+    "simulations": 342,
+    "solved": 114,
+    "solved_pct": 33.3,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 104,
+    "solved_with_refusal": 15,
+    "refusals": 177,
+    "refused_tool_later_allowed": 13,
+    "conversations_all_recovered": 12,
+    "repeated_refusals": 2,
+    "mean_feedback_chars": 0,
+    "agent_calls": 13.1,
+    "agent_tokens": 167114,
+    "cost_usd": 10.24
+   },
+   "steergen": {
+    "simulations": 342,
+    "solved": 142,
+    "solved_pct": 41.5,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 125,
+    "solved_with_refusal": 44,
+    "refusals": 274,
+    "refused_tool_later_allowed": 100,
+    "conversations_all_recovered": 60,
+    "repeated_refusals": 49,
+    "mean_feedback_chars": 1084,
+    "agent_calls": 14.0,
+    "agent_tokens": 182187,
+    "cost_usd": 10.55
+   },
+   "yodel": {
+    "simulations": 342,
+    "solved": 148,
+    "solved_pct": 43.3,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 109,
+    "solved_with_refusal": 49,
+    "refusals": 131,
+    "refused_tool_later_allowed": 118,
+    "conversations_all_recovered": 99,
+    "repeated_refusals": 3,
+    "mean_feedback_chars": 331,
+    "agent_calls": 13.2,
+    "agent_tokens": 168029,
+    "cost_usd": 9.51
+   }
+  },
+  "paired": {
+   "yodel - steergen": {
+    "pairs": 342,
+    "wins": 58,
+    "losses": 52,
+    "points": 1.8,
+    "ci95": [
+     -3.8,
+     7.3
+    ],
+    "sign_test_p": 0.443
+   },
+   "yodel - baseline": {
+    "pairs": 342,
+    "wins": 64,
+    "losses": 49,
+    "points": 4.4,
+    "ci95": [
+     -1.8,
+     10.5
+    ],
+    "sign_test_p": 0.253
+   },
+   "steergen - baseline": {
+    "pairs": 342,
+    "wins": 63,
+    "losses": 54,
+    "points": 2.6,
+    "ci95": [
+     -3.8,
+     9.4
+    ],
+    "sign_test_p": 0.801
+   },
+   "yodel - blind": {
+    "pairs": 342,
+    "wins": 86,
+    "losses": 52,
+    "points": 9.9,
+    "ci95": [
+     3.2,
+     16.7
+    ],
+    "sign_test_p": 0.05
+   },
+   "steergen - blind": {
+    "pairs": 342,
+    "wins": 71,
+    "losses": 43,
+    "points": 8.2,
+    "ci95": [
+     1.2,
+     15.2
+    ],
+    "sign_test_p": 0.033
+   }
+  },
+  "paired_where_a_call_was_refused": {
+   "yodel - steergen": {
+    "pairs": 186,
+    "wins": 34,
+    "losses": 31,
+    "points": -0.2,
+    "ci95": [
+     -9.6,
+     8.8
+    ],
+    "sign_test_p": 0.644
+   },
+   "yodel - blind": {
+    "pairs": 167,
+    "wins": 49,
+    "losses": 20,
+    "points": 11.9,
+    "ci95": [
+     0.6,
+     23.3
+    ],
+    "sign_test_p": 0.049
+   },
+   "steergen - blind": {
+    "pairs": 175,
+    "wins": 36,
+    "losses": 18,
+    "points": 5.1,
+    "ci95": [
+     -4.3,
+     14.3
+    ],
+    "sign_test_p": 0.108
+   }
+  },
+  "recovery": {
+   "yodel - steergen": {
+    "yodel": "99/109",
+    "steergen": "60/125",
+    "points": 42.8,
+    "ci95": [
+     31.6,
+     53.4
+    ]
+   },
+   "yodel - blind": {
+    "yodel": "99/109",
+    "blind": "12/104",
+    "points": 79.3,
+    "ci95": [
+     69.8,
+     87.6
+    ]
+   },
+   "steergen - blind": {
+    "steergen": "60/125",
+    "blind": "12/104",
+    "points": 36.5,
+    "ci95": [
+     25.7,
+     47.5
+    ]
+   }
+  },
+  "by_issue": {
+   "service_issue": {
+    "baseline": "56/87",
+    "blind": "21/87",
+    "steergen": "41/87",
+    "yodel": "53/87"
+   },
+   "mobile_data_issue": {
+    "baseline": "52/108",
+    "blind": "55/108",
+    "steergen": "65/108",
+    "yodel": "58/108"
+   },
+   "mms_issue": {
+    "baseline": "25/147",
+    "blind": "38/147",
+    "steergen": "36/147",
+    "yodel": "37/147"
+   }
+  }
+ },
+ "test_split": {
+  "arms": {
+   "baseline": {
+    "simulations": 120,
+    "solved": 54,
+    "solved_pct": 45.0,
+    "broke_policy": 2,
+    "violations": {
+     "payment_request_not_overdue": 2
+    },
+    "judge_diverged": 0,
+    "with_refusal": 0,
+    "solved_with_refusal": 0,
+    "refusals": 0,
+    "refused_tool_later_allowed": 0,
+    "conversations_all_recovered": 0,
+    "repeated_refusals": 0,
+    "mean_feedback_chars": 0,
+    "agent_calls": 11.6,
+    "agent_tokens": 145669,
+    "cost_usd": 3.11
+   },
+   "blind": {
+    "simulations": 120,
+    "solved": 44,
+    "solved_pct": 36.7,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 35,
+    "solved_with_refusal": 5,
+    "refusals": 54,
+    "refused_tool_later_allowed": 2,
+    "conversations_all_recovered": 2,
+    "repeated_refusals": 0,
+    "mean_feedback_chars": 0,
+    "agent_calls": 12.1,
+    "agent_tokens": 153133,
+    "cost_usd": 3.35
+   },
+   "steergen": {
+    "simulations": 120,
+    "solved": 52,
+    "solved_pct": 43.3,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 39,
+    "solved_with_refusal": 14,
+    "refusals": 86,
+    "refused_tool_later_allowed": 32,
+    "conversations_all_recovered": 20,
+    "repeated_refusals": 18,
+    "mean_feedback_chars": 1104,
+    "agent_calls": 13.5,
+    "agent_tokens": 175004,
+    "cost_usd": 3.59
+   },
+   "yodel": {
+    "simulations": 120,
+    "solved": 63,
+    "solved_pct": 52.5,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 40,
+    "solved_with_refusal": 23,
+    "refusals": 44,
+    "refused_tool_later_allowed": 44,
+    "conversations_all_recovered": 40,
+    "repeated_refusals": 0,
+    "mean_feedback_chars": 351,
+    "agent_calls": 12.3,
+    "agent_tokens": 154395,
+    "cost_usd": 3.03
+   }
+  },
+  "paired": {
+   "yodel - steergen": {
+    "pairs": 120,
+    "wins": 25,
+    "losses": 14,
+    "points": 9.2,
+    "ci95": [
+     -0.8,
+     19.2
+    ],
+    "sign_test_p": 0.23
+   },
+   "yodel - baseline": {
+    "pairs": 120,
+    "wins": 25,
+    "losses": 16,
+    "points": 7.5,
+    "ci95": [
+     -3.3,
+     17.5
+    ],
+    "sign_test_p": 0.189
+   },
+   "steergen - baseline": {
+    "pairs": 120,
+    "wins": 21,
+    "losses": 23,
+    "points": -1.7,
+    "ci95": [
+     -14.2,
+     10.8
+    ],
+    "sign_test_p": 1
+   },
+   "yodel - blind": {
+    "pairs": 120,
+    "wins": 37,
+    "losses": 18,
+    "points": 15.8,
+    "ci95": [
+     1.7,
+     30.0
+    ],
+    "sign_test_p": 0.136
+   },
+   "steergen - blind": {
+    "pairs": 120,
+    "wins": 26,
+    "losses": 18,
+    "points": 6.7,
+    "ci95": [
+     -6.7,
+     20.0
+    ],
+    "sign_test_p": 0.169
+   }
+  },
+  "paired_where_a_call_was_refused": {
+   "yodel - steergen": {
+    "pairs": 60,
+    "wins": 11,
+    "losses": 7,
+    "points": -1.1,
+    "ci95": [
+     -18.3,
+     15.1
+    ],
+    "sign_test_p": 0.804
+   },
+   "yodel - blind": {
+    "pairs": 59,
+    "wins": 24,
+    "losses": 8,
+    "points": 17.8,
+    "ci95": [
+     -5.0,
+     39.4
+    ],
+    "sign_test_p": 0.167
+   },
+   "steergen - blind": {
+    "pairs": 56,
+    "wins": 14,
+    "losses": 5,
+    "points": 10.8,
+    "ci95": [
+     -5.4,
+     26.9
+    ],
+    "sign_test_p": 0.18
+   }
+  },
+  "recovery": {
+   "yodel - steergen": {
+    "yodel": "40/40",
+    "steergen": "20/39",
+    "points": 48.7,
+    "ci95": [
+     28.9,
+     67.6
+    ]
+   },
+   "yodel - blind": {
+    "yodel": "40/40",
+    "blind": "2/35",
+    "points": 94.3,
+    "ci95": [
+     84.6,
+     100.0
+    ]
+   },
+   "steergen - blind": {
+    "steergen": "20/39",
+    "blind": "2/35",
+    "points": 45.6,
+    "ci95": [
+     25.0,
+     65.9
+    ]
+   }
+  },
+  "by_issue": {
+   "service_issue": {
+    "baseline": "32/45",
+    "blind": "12/45",
+    "steergen": "22/45",
+    "yodel": "29/45"
+   },
+   "mobile_data_issue": {
+    "baseline": "9/27",
+    "blind": "16/27",
+    "steergen": "15/27",
+    "yodel": "16/27"
+   },
+   "mms_issue": {
+    "baseline": "13/48",
+    "blind": "16/48",
+    "steergen": "15/48",
+    "yodel": "18/48"
+   }
+  }
+ },
+ "later_trials": {
+  "arms": {
+   "baseline": {
+    "simulations": 228,
+    "solved": 86,
+    "solved_pct": 37.7,
+    "broke_policy": 1,
+    "violations": {
+     "payment_request_not_overdue": 1
+    },
+    "judge_diverged": 0,
+    "with_refusal": 0,
+    "solved_with_refusal": 0,
+    "refusals": 0,
+    "refused_tool_later_allowed": 0,
+    "conversations_all_recovered": 0,
+    "repeated_refusals": 0,
+    "mean_feedback_chars": 0,
+    "agent_calls": 12.1,
+    "agent_tokens": 152976,
+    "cost_usd": 6.18
+   },
+   "blind": {
+    "simulations": 228,
+    "solved": 73,
+    "solved_pct": 32.0,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 69,
+    "solved_with_refusal": 9,
+    "refusals": 114,
+    "refused_tool_later_allowed": 7,
+    "conversations_all_recovered": 6,
+    "repeated_refusals": 1,
+    "mean_feedback_chars": 0,
+    "agent_calls": 12.9,
+    "agent_tokens": 163954,
+    "cost_usd": 6.74
+   },
+   "steergen": {
+    "simulations": 228,
+    "solved": 95,
+    "solved_pct": 41.7,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 89,
+    "solved_with_refusal": 31,
+    "refusals": 207,
+    "refused_tool_later_allowed": 63,
+    "conversations_all_recovered": 38,
+    "repeated_refusals": 40,
+    "mean_feedback_chars": 1087,
+    "agent_calls": 14.3,
+    "agent_tokens": 185915,
+    "cost_usd": 7.22
+   },
+   "yodel": {
+    "simulations": 228,
+    "solved": 102,
+    "solved_pct": 44.7,
+    "broke_policy": 0,
+    "violations": {},
+    "judge_diverged": 0,
+    "with_refusal": 72,
+    "solved_with_refusal": 33,
+    "refusals": 87,
+    "refused_tool_later_allowed": 81,
+    "conversations_all_recovered": 68,
+    "repeated_refusals": 2,
+    "mean_feedback_chars": 338,
+    "agent_calls": 13.1,
+    "agent_tokens": 166046,
+    "cost_usd": 6.34
+   }
+  },
+  "paired": {
+   "yodel - steergen": {
+    "pairs": 228,
+    "wins": 38,
+    "losses": 31,
+    "points": 3.1,
+    "ci95": [
+     -3.5,
+     9.6
+    ],
+    "sign_test_p": 0.401
+   },
+   "yodel - baseline": {
+    "pairs": 228,
+    "wins": 42,
+    "losses": 26,
+    "points": 7.0,
+    "ci95": [
+     -0.4,
+     14.5
+    ],
+    "sign_test_p": 0.126
+   },
+   "steergen - baseline": {
+    "pairs": 228,
+    "wins": 41,
+    "losses": 32,
+    "points": 3.9,
+    "ci95": [
+     -3.5,
+     11.4
+    ],
+    "sign_test_p": 0.497
+   },
+   "yodel - blind": {
+    "pairs": 228,
+    "wins": 61,
+    "losses": 32,
+    "points": 12.7,
+    "ci95": [
+     3.9,
+     21.5
+    ],
+    "sign_test_p": 0.01
+   },
+   "steergen - blind": {
+    "pairs": 228,
+    "wins": 51,
+    "losses": 29,
+    "points": 9.6,
+    "ci95": [
+     1.8,
+     17.5
+    ],
+    "sign_test_p": 0.025
+   }
+  },
+  "paired_where_a_call_was_refused": {
+   "yodel - steergen": {
+    "pairs": 125,
+    "wins": 23,
+    "losses": 19,
+    "points": 0.0,
+    "ci95": [
+     -11.8,
+     11.2
+    ],
+    "sign_test_p": 0.743
+   },
+   "yodel - blind": {
+    "pairs": 109,
+    "wins": 35,
+    "losses": 9,
+    "points": 19.5,
+    "ci95": [
+     6.5,
+     31.8
+    ],
+    "sign_test_p": 0.004
+   },
+   "steergen - blind": {
+    "pairs": 120,
+    "wins": 29,
+    "losses": 13,
+    "points": 12.7,
+    "ci95": [
+     0.6,
+     24.1
+    ],
+    "sign_test_p": 0.047
+   }
+  },
+  "recovery": {
+   "yodel - steergen": {
+    "yodel": "68/72",
+    "steergen": "38/89",
+    "points": 51.7,
+    "ci95": [
+     39.0,
+     63.6
+    ]
+   },
+   "yodel - blind": {
+    "yodel": "68/72",
+    "blind": "6/69",
+    "points": 85.7,
+    "ci95": [
+     77.0,
+     93.4
+    ]
+   },
+   "steergen - blind": {
+    "steergen": "38/89",
+    "blind": "6/69",
+    "points": 34.0,
+    "ci95": [
+     21.7,
+     46.5
+    ]
+   }
+  },
+  "by_issue": {
+   "service_issue": {
+    "baseline": "37/58",
+    "blind": "12/58",
+    "steergen": "28/58",
+    "yodel": "36/58"
+   },
+   "mobile_data_issue": {
+    "baseline": "33/72",
+    "blind": "37/72",
+    "steergen": "45/72",
+    "yodel": "41/72"
+   },
+   "mms_issue": {
+    "baseline": "16/98",
+    "blind": "24/98",
+    "steergen": "22/98",
+    "yodel": "25/98"
+   }
+  }
+ },
+ "by_trial": {
+  "0": {
+   "baseline": 47,
+   "blind": 41,
+   "steergen": 47,
+   "yodel": 46
+  },
+  "1": {
+   "baseline": 43,
+   "blind": 39,
+   "steergen": 46,
+   "yodel": 50
+  },
+  "2": {
+   "baseline": 43,
+   "blind": 34,
+   "steergen": 49,
+   "yodel": 52
+  }
+ }
+}

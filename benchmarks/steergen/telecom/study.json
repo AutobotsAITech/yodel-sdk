@@ -1,0 +1,23 @@
+{
+ "model": "claude-haiku-5-5",
+ "user_model": "claude-sonnet-5-6",
+ "split": "base",
+ "arms": [
+  "baseline",
+  "blind",
+  "steergen",
+  "yodel"
+ ],
+ "retries": 2,
+ "max_steps": 200,
+ "max_errors": 10,
+ "steergen": "7b8053a6bb0e2d00d5cf17d96554f44657c57636",
+ "tau2": "5bfa7e37b36656b37dc6d022156be6563c1007f3",
+ "core": "203fde7ee61c92c789f725a0b1cdd548859307369059d3cd4bd198153a28d3dc",
+ "files": {
+  "guard.py": "5622203a83df2e5cfce29b9a0c79effcdbd700ce6fb2ae013a3c3578f34d3762",
+  "run.py": "c419fca6171a224a4d7101613c8746d33c1c3715e8884cb1a1312680fdfcb044",
+  "policy/module.yodel": "715fc80b2af30bbb587a52df8e9eaff8ebc774f58e6d4c04f4aca597f5b9f6de",
+  "policy/exports.json": "5aff66b28e0bd507cf3d349ea629629c847e9e8b9efae73d9e55bb9486d5df97"
+ }
+}

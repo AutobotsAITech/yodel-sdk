@@ -1,0 +1,79 @@
+language 2.1
+import telecom.core
+
+// tau2-bench telecom, written from main_policy.md and tech_support_manual.md.
+// Facts hold only what tool results have shown the agent in this conversation.
+
+const MaxRefuel = 2.0
+
+goal Support for t: Request {
+    subject t.subject
+    require active: history.active because "This conversation is closed."
+
+    // The host lets through tools that touch no customer's records, such as the lookups.
+    allow ReadRecord, ReadBills, ReadUsage, EnableRoaming, DisableRoaming, SuspendLine, ResumeLine, RequestPayment, Refuel, Transfer as p {
+        require identified: Account(p.customer).identified because "Identify this customer with a lookup first."
+    }
+    allow ReadUsage, EnableRoaming, Refuel as p {
+        require lineShown: Line(p.line).shown because "Read this line with get_details_by_id first."
+        require usersLine: Line(p.line).users or not Line(p.line).byPhone when Line(p.line).shown
+            because "Use the line that has the phone number the customer was found by."
+    }
+    allow Refuel as p {
+        require amount: p.amount > 0.0 and p.amount <= MaxRefuel because "Refuel more than 0 GB and at most 2 GB."
+    }
+    allow RequestPayment as p {
+        require overdue: Bill(p.bill).status == Overdue and not Bill(p.bill).settled
+            because "Request payment only for a bill last shown as Overdue, and only once."
+    }
+    allow ResumeLine as p {
+        require lineShown: Line(p.line).shown because "Read this line with get_details_by_id first."
+        require contract: Line(p.line).contractEnd is unknown or Line(p.line).contractEnd >= t.today
+            because "The line's contract end date is in the past, so its suspension can't be lifted even if every bill is paid."
+        require billsClear: all(b in Account(p.customer).bills, b in [Draft, Issued, Disputed, Paid])
+            because "Every bill of this customer must be shown as neither Overdue nor Awaiting Payment. A payment request is not a payment, so read the bills again after the user pays."
+    }
+    allow Transfer as p {
+        require lineShown: Account(p.customer).usersLineShown
+            because "Read the user's line with get_details_by_id before transferring."
+        require roaming: not Account(p.customer).roamingOff
+            because "The user's line has roaming off. Enable it before transferring."
+        require usage: not Account(p.customer).overLimit
+            because "The user's line is over its data limit. Refuel it before transferring."
+    }
+}
+
+fact Account for customer: Customer returns AccountView from Accounts fresh 1h
+fact Line for line: PhoneLine returns LineView from Lines fresh 1h
+fact Bill for bill: Invoice returns BillView from Bills fresh 1h
+
+claim Once(intent: Proposal) { suppress 1h }
+
+evidence Done for p: Call observes e: Receipt {
+    issuer Tools
+    require sameCall: e.intent == p.intent because "The result belongs to another call."
+    require ok: e.ok because "The tool returned an error."
+}
+
+action ReadRecord, ReadBills, ReadUsage, EnableRoaming, DisableRoaming, SuspendLine, ResumeLine, RequestPayment, Refuel, Transfer for p: Call {
+    approval none because "The domain policy asks for no second person. The customer agrees in the conversation."
+    acquire Once(p.intent)
+}
+action ReadRecord for p: Call { confirm Done }
+action ReadBills for p: Call { confirm Done }
+action ReadUsage for p: Call { confirm Done }
+action EnableRoaming for p: Call { confirm Done }
+action DisableRoaming for p: Call { confirm Done }
+action SuspendLine for p: Call { confirm Done }
+action ResumeLine for p: Call { confirm Done }
+action RequestPayment for p: Call { confirm Done }
+action Refuel for p: Call { confirm Done }
+action Transfer for p: Call { confirm Done }
+
+record Call {
+    intent unchecked "It only ties the call to its result."
+    customer unchecked "The key of Account, whose rules decide."
+    line unchecked "The key of Line. The tool itself refuses a line of another customer."
+    bill unchecked "The key of Bill. The tool itself refuses a bill of another customer."
+    amount unchecked "Only Refuel sends an amount, and its rule limits it."
+}
