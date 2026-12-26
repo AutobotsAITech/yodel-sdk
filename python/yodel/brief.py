@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from . import Data, digest
-from .describe import fields as described, model_context
+from .describe import model_context
 from .policy import Policy, stamp
 from .snapshot import declaration, limits
 
@@ -46,6 +46,7 @@ REFUSED = dict(
     CONFLICTED="Two sources disagree.",
     ISSUER="A source isn't one the policy accepts.",
     UNTRUSTED="A source couldn't be vouched for.",
+    NO_AUTHORITY="This action is outside the current authorization.",
 )
 FAILED = set(
     "invalid blocked expired declined conflict uncertain noEffect unsupported".split()
@@ -72,16 +73,7 @@ def words(name: str) -> str:
 
 def marked(policy: Policy, record: str) -> tuple[Data, list[str]]:
     """The fields of a record that say a model may see them, and the ones that don't."""
-    known = described(policy.bundle)
-    strict = {
-        r: {
-            f: dict(known.get(r, {}).get(f, {})) | dict(uses=uses)
-            for f in names
-            for uses in [known.get(r, {}).get(f, {}).get("uses", [])]
-        }
-        for r, names in policy.exports["records"].items()
-    }
-    schema = model_context(dict(fields=strict), policy.exports, record)
+    schema = model_context(policy.bundle, policy.exports, record)
     shown = schema["properties"]
     lost = [f for f in policy.exports["records"][record] if f not in shown]
     return shown, [f"{record}.{f} isn't marked for a model" for f in lost]
@@ -138,9 +130,19 @@ def brief(
 
     restrictions = [f"{a} is prohibited." for a in sorted(prohibited)]
     needed: list[str] = []
+    recovery = []
     for fact in (result or {}).get("facts", []):
-        if fact["status"] != "CURRENT":
-            needed.append(f"Look up {words(fact['fact'])} again.")
+        action = fact.get("action")
+        if not action:
+            continue
+        name = words(fact["fact"])
+        recovery.append(dict(fact=name, action=action))
+        if action == "REFRESH":
+            needed.append(f"Look up {name} again.")
+        elif action == "REPLAN":
+            needed.append(f"Choose a different proposal matching {name}.")
+        else:
+            needed.append(f"Stop and investigate the source of {name}.")
     decision = (result or {}).get("decision", {"reasons": []})
     for reason in policy.reasons(decision):
         code, because = reason["code"], reason["because"]
@@ -179,7 +181,7 @@ def brief(
                 needed.append(f"{verb[r['status']]} {name} again.")
         if "RENEW" in plan["consent"].values():
             needed.append("Ask for approval again, because the terms changed.")
-    data = dict(
+    data: Data = dict(
         objective=objective,
         actions=offered,
         restrictions=list(dict.fromkeys(restrictions)),
@@ -187,6 +189,8 @@ def brief(
         failures=history(graph, path) if graph else [],
         deadline=stamp(deadline) if deadline else None,
     )
+    if recovery:
+        data["recovery"] = recovery
     return Brief(data, sorted(set(withheld)))
 
 

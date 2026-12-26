@@ -45,6 +45,13 @@ fn run(r: &V) -> Res {
             Ok(found) => Ok(found),
             Err(p) => Ok(diagnose::report(r, &[p])),
         },
+        "expand" => {
+            let source = s(&r["source"]);
+            let expanded = syntax::expand(source)?;
+            Ok(
+                json!({"template":expanded.is_some(), "source":expanded.as_deref().unwrap_or(source)}),
+            )
+        }
         "compile" => compiler::compile(r),
         "verifyGraph" => compiler::verify(r),
         "compare" => decision::compare(r),

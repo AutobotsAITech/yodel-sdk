@@ -14,7 +14,56 @@ def fields(bundle: Data) -> Data:
 
 def visible(field: Data) -> bool:
     """Whether a model may see this field at all."""
-    return "uses" not in field or "model" in field["uses"]
+    return "model" in field.get("uses", ())
+
+
+def model_fields(**records: list[str]) -> Data:
+    """Explicit projection for a standalone Agent turn without a policy."""
+    return {
+        "fields": {
+            name: {f: {"uses": ["model"]} for f in names}
+            for name, names in records.items()
+        }
+    }
+
+
+def model_view(
+    bundle: Data, exports: Data, record: str, value: Data, *, tenant: str
+) -> Data:
+    """Project a closed, tenant-checked value using the same rules as the schema."""
+    return record_view(bundle, exports, record, value, tenant=tenant, audience="model")
+
+
+def record_view(
+    bundle: Data, exports: Data, record: str, value: Data, *, tenant: str, audience: str
+) -> Data:
+    """Filter a closed record for one destination. Internal permissions never suffice."""
+    if audience not in ("model", "reviewer", "log", "export"):
+        raise ValueError("AUDIENCE")
+    from .snapshot import check_value
+    from copy import deepcopy
+
+    check_value(value, record, exports, tenant)
+    known = fields(bundle)
+
+    def project(ty: str, raw: Any) -> Any:
+        ty = expand(ty, exports)
+        if ty.startswith("Optional<"):
+            return None if raw is None else project(ty[9:-1], raw)
+        if ty.startswith("List<"):
+            return [project(ty[5:-1], v) for v in raw]
+        if ty in exports["records"]:
+            return {
+                name: project(inner, raw[name])
+                for name, inner in exports["records"][ty].items()
+                if audience in known.get(ty, {}).get(name, {}).get("uses", ())
+            }
+        return deepcopy(raw)
+
+    if record not in exports["records"]:
+        raise ValueError("RECORD")
+    result: Data = project(record, value)
+    return result
 
 
 def documentation(bundle: Data) -> str:

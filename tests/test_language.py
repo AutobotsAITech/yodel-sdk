@@ -22,6 +22,8 @@ from yodel.sdk import pin
 from yodel.snapshot import trusted_decide, trusted_parameters
 
 SHOP = y.inputs("shopping")
+# These mutation tests supply their own descriptions or intentionally omit them.
+SHOP["source"] = SHOP["source"].partition("\nrecord DeliveredPrice {")[0]
 RULES = SHOP["source"][
     SHOP["source"].index("require p.newItem") : SHOP["source"].index("prefer p.brand")
 ]
@@ -557,9 +559,9 @@ class Binding(Case):
 
 VOTE = """
 record Vote {{
-    yes: Bool description "Agreed to the booking" example true
+    yes: Bool description "Agreed to the booking" example true uses [model, policy]
     weight: Int64
-        description "Seats this | vote speaks for" unit "seats" example 2 counterexample 0
+        description "Seats this | vote speaks for" unit "seats" example 2 counterexample 0 uses [model]
     cost: USD description "Internal margin" {}
 }}
 """
@@ -609,7 +611,7 @@ class Fields(Case):
                 yes=dict(type="Bool", description="Agreed"),
             ),
         )
-        self.assertIn("cost", describe.model_context(*built, "Vote")["properties"])
+        self.assertEqual({}, describe.model_context(*built, "Vote")["properties"])
 
     def test_completions_list_every_standard_function(self):
         found = describe.completions(*compiled())
@@ -803,9 +805,7 @@ class CommandLine(unittest.TestCase):
         )
         self.assertEqual([c["label"] for c in found], ["round"])
         self.assertIn("refund", self.run_cli("check", "refund", "--strict"))
-        with self.assertRaises(subprocess.CalledProcessError) as caught:
-            self.run_cli("check", "shopping", "--strict")
-        self.assertIn("UNREAD", caught.exception.stderr + caught.exception.stdout)
+        self.assertIn("shopping", self.run_cli("check", "shopping", "--strict"))
 
 
 if __name__ == "__main__":

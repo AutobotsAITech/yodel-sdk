@@ -50,7 +50,7 @@ says, a person has to find out and call `Concierge.settle`.
 2. Each task follows a [standard workflow](../../LANGUAGE.md#standard-workflows): look,
    choose, review, ask, look again, act and prove. `yodel verify
    examples/concierge/trip` checks every path of it.
-3. The model sees only offers that already pass the rules. It can pick among those
+3. The model sees fields marked `model` on offers that pass the rules. It can pick among those
    and nothing else. It can't approve anything. Only a bare yes to a question that
    shows the terms does that. Orders the policies allow without asking still go
    through, so a misread message could buy something small.

@@ -160,6 +160,35 @@ provisional and no check has passed yet.
 Limits count input and output together. The input is reserved at one token for each
 byte, so allow well over what you expect to use.
 
+### Select fields for each recipient
+
+Fields without a `uses` list are hidden from models, structured reviewer
+questions, log views and export views. This changes the previous model schema
+default. Use `yodel.describe.model_view` to project typed values with the same
+permissions as `model_context`. Use `record_view` with `audience="reviewer"`,
+`"log"` or `"export"` for the other destinations. All validate the closed record
+and its tenant before projecting optional records, lists and child fields.
+
+Pass the compiled `bundle=policy.bundle` to `yodel.turn.run`. It rejects
+an agent whose typed input, output or tool record contains any hidden field.
+Give the agent a narrower record or explicitly allow the required fields.
+For standalone turns without a policy, supply a reviewed projection as in
+the [invoice evaluation](evals/invoice-reconciliation/driver.py).
+
+```python
+from yodel.describe import model_fields
+
+permissions = model_fields(
+    DocumentView=["pages"],
+    Invoice=["number", "vendor", "po", "quantity", "price", "amount"],
+)
+run(..., bundle=permissions)
+```
+
+These projections apply to typed values. The host must separately review
+free text, prompts, evidence, trace recipients and adapter-specific messages.
+Keep the full run state and raw evaluator results inside the trusted host.
+
 ### Generate its context
 
 `yodel.brief.brief` describes the current state from the policy and the run, so the
@@ -183,7 +212,32 @@ run(..., context=str(now))
 It shows a rule only in the words of its `because`, and a field only if its `uses` list
 includes `model`. Money limits are left out, because a planner could stay just under
 them. `now.withheld` tells you what was left out and why. A brief grants nothing. The
-gateway decides as before.
+gateway decides as before. Use `now.data.get("recovery", [])` for the fact
+and next action. Refresh only on `REFRESH`. On `REPLAN`, find a different
+proposal. On `INVESTIGATE`, stop and resolve the source problem first.
+
+### Compare proposals
+
+`policy.assess(snapshot)` accepts up to 256 proposals and reports their
+zero-based input positions, verdicts and reason IDs. The ranking includes the
+preference booleans for each passing offer, with `tieBreak` giving the
+manifest fields. `ALLOW` and `NEEDS_APPROVAL` are distinct. A batch-wide
+block gives no choices. The assessment contains no proposal values and
+cannot substitute for authorization. Recheck the exact selected proposal
+against current grants, facts, approvals and usage before reserving it.
+
+### Activation
+
+`yodel.activate` accepts synthetic providers. It checks compiler warnings,
+providers and the graph, then asks a trusted host to verify runtime evidence
+for `privacy` and `composition`. Supply `accept_control(program_digest, row)`
+as a keyword callback. It must check evidence for this build, graph, property
+and deployment and return exactly `True` to accept it. An absent callback
+fails closed for runtime and external controls. Add required properties with
+`required=frozenset({"..."})`. Missing, bounded or unchecked required
+properties and counterexamples block activation. Test a custom deployment
+path separately. The verifier cannot authenticate grants or inspect a live
+provider's actual payload.
 
 ### Measure it
 

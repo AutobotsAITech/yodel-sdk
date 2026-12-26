@@ -71,6 +71,51 @@ can't show that a stage behaves like the real provider.
 
 A policy with a budget the runner can't count, such as `contacts`, is refused.
 
+## Delegating a request
+
+`by` identifies the principal. Omit `actor` for direct work. For delegated
+work authenticate both identities, supply `actor` to `start` or `preview`,
+and configure a trusted callback on the runner.
+
+```python
+def grants(principal, actor, subject, action):
+    return directory.current_grants(principal, actor, subject, action)
+
+runner = Runner(policy, application, grants=grants)
+run = runner.start(request, "refund-12", by="ana", actor="desk")
+```
+
+The callback returns an ordered list of one to eight current grants. A
+single grant for the refund example has the following shape.
+
+```python
+dict(
+    grantor="ana", grantee="desk", subject=request["line"],
+    tenant=request["line"]["tenant"], actions=["refunds.IssueRefund"],
+    expires="2027-04-01T00:00:00.000Z", revoked=False,
+)
+```
+
+Every grant must cover the action, subject and tenant. The chain starts at the
+principal and ends at the actor. A later link may narrow actions or shorten
+expiry. Cycles, expired or revoked grants and unknown fields are refused.
+The evaluator binds approvals to the chain. Store the identities and fetch
+the grants again on each check. Never accept grant data from the assistant.
+
+The runner checks authority before lookup and rechecks it before committing
+the operation for dispatch. A committed operation may already have reached
+the provider. Reconcile it even if authority later expires. Custom adapters
+must enforce revocation at their own dispatch boundary.
+
+## Sending only permitted fields
+
+A trusted `Application` may need the full proposal locally for pricing or
+receipt checks. Send only `order.payload` as proposal data and use
+`order.operation` for idempotency. Never serialize the entire order.
+`Question.proposal` includes only fields marked `reviewer`. The trusted
+`describe` callback still receives the original proposal. Its text must
+explain material terms without revealing private data to that reviewer.
+
 ## Purpose
 
 `yodel.Runner` carries one request from proposal to proven outcome. The policy decides, the

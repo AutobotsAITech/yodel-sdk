@@ -116,7 +116,7 @@ class Load(Case):
                 )
                 self.assertEqual(self.policy.verify(snap), y.verify("shopping", snap))
         self.assertEqual(self.policy.digest, y.compile("shopping")["semanticDigest"])
-        self.assertEqual([c["code"] for c in self.policy.warnings], ["UNREAD"])
+        self.assertEqual(self.policy.warnings, [])
 
     def test_threads_share_one_process(self):
         self.policy.authorize(self.snapshot)

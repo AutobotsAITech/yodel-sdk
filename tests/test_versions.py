@@ -41,7 +41,7 @@ class Versions(Case):
         for version in ("2.0", "2.2"):
             with self.assertRaisesRegex(ValueError, "LANGUAGE_VERSION") as caught:
                 build(change(SOURCE, ("language 2.1", f"language {version}")))
-        with self.assertRaisesRegex(ValueError, "yodel fmt"):
+        with self.assertRaisesRegex(ValueError, "yodel migrate"):
             build(change(SOURCE, ("language 2.1", "language 2.0")))
         self.assertIn("2.2", str(caught.exception))
 

@@ -8,7 +8,7 @@ from host.sandbox import credential
 from yodel.models import NotRun
 from yodel.sdk import Limits
 from gateway_cases import LabCase
-from test_turn import PAGE, PROMPT, TEXT, Script, agent, bind, exports, finish
+from test_turn import MODEL, PAGE, PROMPT, TEXT, Script, agent, bind, exports, finish
 
 
 def registered(binding, tenant):
@@ -45,6 +45,7 @@ class Attempts(LabCase):
                 view=dict(pages=["page1"]),
                 evidence=dict(page1=PAGE),
                 exports=exports(),
+                bundle=MODEL,
             )
             | more,
         )
@@ -101,6 +102,7 @@ class Attempts(LabCase):
             view=dict(pages=["page1"]),
             evidence=dict(page1=PAGE),
             exports=exports(),
+            bundle=MODEL,
         )
 
     def test_a_refused_request_releases_its_reservation_and_falls_back(self):

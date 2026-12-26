@@ -2,6 +2,8 @@ use crate::*;
 use chrono::{NaiveDate, NaiveDateTime};
 use regex::Regex;
 use std::sync::LazyLock;
+mod purchase;
+pub use purchase::expand;
 mod suite;
 pub use suite::suite;
 
@@ -96,7 +98,7 @@ pub const LANGUAGE: &str = "2.1";
 /// Words that start a declaration.
 const DECLARATIONS: &str =
     "goal plan strategy fact claim function const param record contract decision evidence action";
-/// Words that older files use, and what to write instead. `yodel fmt` rewrites them.
+/// Words that older files use, and what to write instead. `yodel migrate` rewrites them.
 pub const REMOVED: [(&str, &str); 33] = [
     ("policy", "Put its rules and its budget in the goal."),
     (
@@ -1508,7 +1510,8 @@ fn unread(module: &str, e: &str) -> Problem {
 }
 /// `library` has the text of each file the module may include.
 pub fn parse(module: &str, source: &str, file: &str, library: &V) -> Result<V, Vec<Problem>> {
-    parser(module, source, file, false)
+    let expanded = expand(source).map_err(|e| vec![unread(module, &e)])?;
+    parser(module, expanded.as_deref().unwrap_or(source), file, false)
         .map_err(|e| vec![unread(module, &e)])?
         .module(module, library)
 }

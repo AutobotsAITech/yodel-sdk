@@ -1,5 +1,5 @@
 from yodel import Package, Declaration
-from yodel.builder import Goal, Action, Approval, Allow, Evidence
+from yodel.builder import Field, Record, Goal, Action, Approval, Allow, Evidence
 
 package = Package(
     "dinner",
@@ -76,6 +76,17 @@ package = Package(
             ),
             acquire="Once(p.intent)",
             confirm="Proof",
+        ),
+        Record(
+            "TableOffer",
+            {
+                "restaurant": Field(
+                    unchecked="Any restaurant satisfying the dinner constraints is eligible."
+                ),
+                "slot": Field(
+                    unchecked="The policy checks the slot time and the receipt identifies the offer."
+                ),
+            },
         ),
     ),
 )

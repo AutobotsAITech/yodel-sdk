@@ -148,16 +148,25 @@ decision Disruption for s: FlightStatus returns Response {
 }
 
 record Fare {
+    id uses [policy, approval, model]
+    stops uses [policy, approval, ranking, model]
+    departs uses [policy, approval, model]
+    arrives uses [policy, approval, model]
     flight
         description "Airline and flight number"
         unchecked "Any flight on the right day will do. The traveler sees which one it is."
         uses [approval, disclosure, model, policy]
-    total description "Price for everyone, with fees" unit "US dollars"
-    refundable description "The full price comes back if you cancel"
+    total description "Price for everyone, with fees" unit "US dollars" uses [policy, approval, model]
+    refundable description "The full price comes back if you cancel" uses [policy, approval, ranking, model]
 }
 
 record Room {
+    id uses [policy, approval, model]
+    total uses [policy, approval, model]
+    refundable uses [policy, approval, ranking, model]
+    rating uses [policy, approval, ranking, model]
     hotel unchecked "Any hotel in the right city will do. The traveler sees which one it is."
+        uses [policy, approval, model, disclosure]
 }
 
 record Reversal {

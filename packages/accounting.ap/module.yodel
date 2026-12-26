@@ -89,6 +89,47 @@ action CreateReviewCase for p: Disposition {
     require p == history.frozen and history.supported
     require history.vacant
     require not history.matched and p.kind == p.payload.kind
+    approval none because "Opening an internal review case neither posts a bill nor pays the vendor."
     acquire InvoiceDisposition(p.request.organization, p.vendor, p.number)
     confirm Recorded
+}
+
+record Receipt {
+    record unchecked "The ledger assigns this reference. The operation, key and payload identify the write."
+    effectiveAt unchecked "The host checks timeliness separately from the committed disposition."
+}
+
+record LedgerView {
+    complete unchecked "The ledger adapter derives history.vacant before either write."
+    cursor unchecked "The ledger adapter derives history.vacant before either write."
+    final unchecked "The ledger adapter derives history.vacant before either write."
+    key unchecked "The ledger adapter derives history.vacant before either write."
+    pending unchecked "The ledger adapter derives history.vacant before either write."
+    records unchecked "The ledger adapter derives history.vacant before either write."
+}
+
+record PacketView {
+    account unchecked "The host validates eligibility before setting history.supported."
+    active unchecked "The host validates eligibility before setting history.supported."
+    approved unchecked "The host validates eligibility before setting history.supported."
+    currency unchecked "The host validates eligibility before setting history.supported."
+    opened unchecked "The host validates eligibility before setting history.supported."
+    period unchecked "The host validates eligibility before setting history.supported."
+    supported unchecked "The host validates eligibility before setting history.supported."
+    amount unchecked "The host performs the three-way comparison behind history.matched."
+    approvedPrice unchecked "The host performs the three-way comparison behind history.matched."
+    approvedTotal unchecked "The host performs the three-way comparison behind history.matched."
+    ordered unchecked "The host performs the three-way comparison behind history.matched."
+    po unchecked "The host performs the three-way comparison behind history.matched."
+    poVendor unchecked "The host performs the three-way comparison behind history.matched."
+    price unchecked "The host performs the three-way comparison behind history.matched."
+    qty unchecked "The host performs the three-way comparison behind history.matched."
+    receipt unchecked "The host performs the three-way comparison behind history.matched."
+    receiptPO unchecked "The host performs the three-way comparison behind history.matched."
+    received unchecked "The host performs the three-way comparison behind history.matched."
+    recomputedTotal unchecked "The host performs the three-way comparison behind history.matched."
+    document unchecked "The host freezes a supported disposition from the source packet before review."
+    key unchecked "The host freezes a supported disposition from the source packet before review."
+    versions unchecked "The host freezes a supported disposition from the source packet before review."
+    complete unchecked "The host freezes a supported disposition from the source packet before review."
 }

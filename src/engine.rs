@@ -975,7 +975,7 @@ const FEATURES: &str = "claims graph graphContracts typedEvidence expressions ap
 const PROGRAM: &str = "language ir minimum features packages decls graphs parameters";
 /// Snapshot fields that affect a decision. A misspelled one is refused, because
 /// ignoring `prohibited` would allow what the host meant to stop.
-const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";
+const SNAPSHOT: &str = "request subject tenant history candidates instant cutoff observed trusted principal actor delegation epoch deadline evidence action guardMissing spendCap facts usage coverage remaining receipt issuer approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit vendor query search admission selection";
 
 fn listed(words: &str, word: &str) -> bool {
     words.split_whitespace().any(|w| w == word)
@@ -1058,27 +1058,77 @@ fn budgets<'a>(decls: &'a V, allow: usize) -> Result<Vec<(String, &'a str, &'a V
 fn spend(
     ctx: &mut Context,
     dec: &mut Decision,
-    limits: Vec<(String, &str, &V)>,
+    limits: &[(String, &str, &V)],
     cost: impl Fn(&str) -> Option<V>,
 ) {
     let snap = ctx.snap;
-    for (rule, meter, limit) in limits {
+    for &(ref rule, meter, limit) in limits {
         let ty = s(&limit[0]);
         let Some(used) = snap["usage"].get(meter) else {
-            dec.reason(3, &rule, "USAGE_UNKNOWN");
+            dec.reason(3, rule, "USAGE_UNKNOWN");
             continue;
         };
         let next = cost(meter).and_then(|c| arithmetic::apply("+", used, ty, &c, ty));
         match (next, ctx.expr(limit)) {
             (Some(next), Ok(limit)) => {
                 if compare(&next, &limit, ty).map_or(true, Ordering::is_gt) {
-                    dec.reason(5, &rule, "BUDGET_EXHAUSTED")
+                    dec.reason(5, rule, "BUDGET_EXHAUSTED")
                 }
             }
-            _ => dec.reason(0, &rule, "ERROR"),
+            _ => dec.reason(0, rule, "ERROR"),
         }
     }
 }
+/// The host authenticates both the actor and the current grants. A chain can
+/// narrow one principal's rights, never change its tenant or subject.
+fn delegated(snap: &V, action: &str, decls: &V) -> bool {
+    let Some(actor) = snap.get("actor") else {
+        return snap.get("delegation").is_none();
+    };
+    let mut owner = s(&snap["principal"]);
+    if owner.is_empty() || s(actor).is_empty() {
+        return false;
+    }
+    let Some(chain) = snap.get("delegation") else {
+        return s(actor) == owner;
+    };
+    if !chain.is_array() || !(1..=8).contains(&arr(chain).len()) {
+        return false;
+    }
+    let mut seen = BTreeSet::from([owner]);
+    let mut until = None;
+    let mut parent: Option<BTreeSet<&str>> = None;
+    for grant in arr(chain) {
+        let next = s(&grant["grantee"]);
+        let expires = s(&grant["expires"]);
+        let actions: BTreeSet<_> = arr(&grant["actions"]).iter().map(s).collect();
+        if !grant.is_object()
+            || obj(grant).len() != 7
+            || grant["grantor"] != owner
+            || next.is_empty()
+            || !seen.insert(next)
+            || grant.get("tenant") != snap.get("tenant")
+            || s(&snap["tenant"]).is_empty()
+            || grant.get("subject") != snap.get("subject")
+            || snap["subject"].is_null()
+            || grant["revoked"] != false
+            || !types::valid("Instant", &grant["expires"])
+            || expires <= s(&snap["instant"])
+            || until.is_some_and(|t| expires > t)
+            || !actions.contains(action)
+            || actions.len() != arr(&grant["actions"]).len()
+            || actions.iter().any(|id| decls[*id]["kind"] != "action")
+            || parent.as_ref().is_some_and(|p| !actions.is_subset(p))
+        {
+            return false;
+        }
+        parent = Some(actions);
+        until = Some(expires);
+        owner = next;
+    }
+    owner == s(actor)
+}
+
 fn decide(r: &V) -> Res {
     let program = &r["program"];
     let decls = &program["decls"];
@@ -1156,6 +1206,11 @@ fn decide(r: &V) -> Res {
         ..Context::new(decls, exports, names(&[asked]))
     };
     let mut dec = Decision::default();
+    if r["op"] != "verify" && !delegated(snap, action_id, decls) {
+        dec.reason(1, "delegation.scope", "NO_AUTHORITY");
+        return Ok(json!({"decision":dec.finish(&json!({})), "selected":null,
+            "operation":null, "fingerprint":"", "approvalRequired":false, "evidence":[] }));
+    }
     for (k, priority, code) in [
         ("missingPolicy", 0, "POLICY_MISSING"),
         ("conflict", 0, "CONFLICTED"),
@@ -1225,7 +1280,7 @@ fn decide(r: &V) -> Res {
         // A search has no candidate, so only the objective's own limits apply.
         ctx.vars = names(&[asked]);
         let limits = budgets(decls, usize::MAX)?;
-        spend(&mut ctx, &mut dec, limits, |m| {
+        spend(&mut ctx, &mut dec, &limits, |m| {
             Some(json!(if matches!(m, "reads" | "steps") {
                 "1"
             } else {
@@ -1240,13 +1295,15 @@ fn decide(r: &V) -> Res {
         );
     }
     let amount = |meter: &str| manifest["amounts"][meter].as_str();
+    let limits = budgets(decls, position)?;
+    let writes = arr(&action["effect"]).iter().any(|e| e == "write");
     let mut candidates = Vec::new();
     let mut rejected = vec![];
     // Report the facts behind the chosen candidate, or behind every refusal.
     let shared = std::mem::take(&mut ctx.sights);
     let mut refused = shared.clone();
     let mut faulty = refused.values().any(Sight::faulty);
-    for candidate in arr(&snap["candidates"]) {
+    for (index, candidate) in arr(&snap["candidates"]).iter().enumerate() {
         ctx.sights = shared.clone();
         ctx.candidate = candidate.clone();
         let mut test = Decision::default();
@@ -1260,6 +1317,22 @@ fn decide(r: &V) -> Res {
         {
             test.reason(1, "principal.spendCap", "LIMIT_EXCEEDED");
         }
+        // Only rank offers the remaining budget can cover. Verification checks
+        // a past effect, so never charge the same operation a second time.
+        if !ctx.verifying && test.reasons.is_empty() {
+            spend(&mut ctx, &mut test, &limits, |m| {
+                if let Some(field) = amount(m) {
+                    return candidate.get(field).cloned();
+                }
+                let fixed = if m == "reads" {
+                    &manifest["verificationReads"]
+                } else {
+                    &manifest["costs"][m]
+                };
+                let least = if m == "writes" && writes { "1" } else { "0" };
+                Some(json!(fixed.as_str().unwrap_or(least)))
+            });
+        }
         let mut prefs: Vec<bool> = vec![];
         if test.reasons.is_empty() {
             for p in arr(&allow["prefer"]) {
@@ -1272,7 +1345,7 @@ fn decide(r: &V) -> Res {
         let sights = std::mem::take(&mut ctx.sights);
         faulty |= sights.values().any(Sight::faulty);
         if test.reasons.is_empty() {
-            candidates.push((prefs, candidate, test, sights));
+            candidates.push((prefs, candidate, test, sights, index));
         } else {
             rejected.push(test);
             gather(&mut refused, sights)
@@ -1306,7 +1379,14 @@ fn decide(r: &V) -> Res {
     let mut costs = json!({});
     let mut required = false;
     let mut mentions: Vec<V> = vec![];
-    if let Some((_, p, test, sights)) = candidates.into_iter().next() {
+    // Keep positions, never proposal values, in the advisory ranking.
+    let ranking = (r["op"] == "assess").then(|| {
+        candidates
+            .iter()
+            .map(|(prefs, _, _, _, index)| json!({"index": index, "preferences": prefs}))
+            .collect::<Vec<_>>()
+    });
+    if let Some((_, p, test, sights, _)) = candidates.into_iter().next() {
         ctx.sights = sights;
         selected = p.clone();
         dec.proofs.extend(test.proofs);
@@ -1336,6 +1416,11 @@ fn decide(r: &V) -> Res {
                 String::new()
             }
         };
+        if let Some(chain) = snap.get("delegation")
+            && !fingerprint.is_empty()
+        {
+            fingerprint = digest(&json!([fingerprint, "delegation", chain]));
+        }
         // A yes covers what the person was told, so another warning needs another yes.
         // Only an approval that is asked for tells anybody anything.
         let mentioning = arr(&action["approval"])
@@ -1466,20 +1551,6 @@ fn decide(r: &V) -> Res {
             if let Some(c) = manifest.get("costs") {
                 costs = c.clone()
             }
-            let writes = arr(&action["effect"]).iter().any(|e| e == "write");
-            ctx.vars = names(&[asked, (&allow["alias"], p)]);
-            spend(&mut ctx, &mut dec, budgets(decls, position)?, |m| {
-                if let Some(field) = amount(m) {
-                    return p.get(field).cloned();
-                }
-                let fixed = if m == "reads" {
-                    &manifest["verificationReads"]
-                } else {
-                    &manifest["costs"][m]
-                };
-                let least = if m == "writes" && writes { "1" } else { "0" };
-                Some(json!(fixed.as_str().unwrap_or(least)))
-            });
         }
     } else {
         ctx.sights = refused;
@@ -1496,6 +1567,10 @@ fn decide(r: &V) -> Res {
     }
     let operation = operation_id(program, snap, &selected);
     let mut out = json!({"decision":dec.finish(&costs),"selected":selected,"operation":operation,"fingerprint":fingerprint,"approvalRequired":required,"evidence":snap["evidence"]});
+    if let Some(ranking) = ranking {
+        out["ranking"] = json!(ranking);
+        out["tieBreak"] = order.clone();
+    }
     if !mentions.is_empty() {
         out["mentions"] = json!(mentions);
     }
@@ -1520,7 +1595,17 @@ fn decide(r: &V) -> Res {
 
 pub fn run(r: &V) -> Res {
     match s(&r["op"]) {
-        "authorize" | "evaluate" | "verify" => decide(r),
+        "authorize" | "evaluate" | "verify" | "assess" => decide(r),
+        "checkDelegation" => {
+            let snap = &r["snapshot"];
+            let decls = &r["program"]["decls"];
+            let action = s(&snap["action"]);
+            let authorized = types::valid("Instant", &snap["instant"])
+                && decls[action]["kind"] == "action"
+                && snap.get("delegation").is_some()
+                && delegated(snap, action, decls);
+            Ok(json!({"authorized":authorized}))
+        }
         "resolve" => {
             let mut matches = BTreeSet::new();
             for a in arr(&r["catalog"]) {

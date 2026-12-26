@@ -8,16 +8,12 @@ language 2.0. The defects and missing syntax were reproduced with the compiler.
 
 These are defects, not features.
 
-1. **`sums` is read from one connector only.** `python/yodel/snapshot.py` takes the
-   first connector in the package. When `BookStay` declared
-   `"sums": {"total": ["base", "fees"]}`, a room whose total didn't add up came back
-   `ALLOW`. When `BookFlight` declared it, the check ran on rooms too. Use the manifest
-   of the action being judged. The example checks its totals in the policy instead.
+1. **Fixed in the SDK.** The snapshot checker now reads `sums` from the
+   connector bound to the action being evaluated.
 2. **Dependencies don't share types.** The language guide says to share a package by
    listing it under `dependencies`. The lock covers it, but the compiler reads only the
    root package, so `home.core.Cash` is `TYPE_UNKNOWN`.
-3. **`yodel describe` can't open a project.** It fails with `PATH_ESCAPE` on any folder
-   outside `packages/`, including `examples/purchase`.
+3. **Fixed in the SDK.** `yodel describe` now accepts a project folder.
 4. **One misleading error.** Using the goal's input inside an action reports
    `NAME_UNKNOWN enum`. It should say that an action can't see `t`.
 
@@ -116,7 +112,7 @@ and a money type that carries its currency.
 | Scenarios in `yodel test` | `cases.json` tests one decision. Price changes, late replies and restarts needed Python. Changing a quoted price also means editing the proposal and its fact |
 | Derived facts for several actions | Leaving `facts` out of a case fails with `CLOSED_RECORD` if a module's actions take different records |
 | `present(x) and value(x)` in the table checks | The guard is ignored, so a safe row still warns `UNRESOLVED_INPUT` and fails `--strict` |
-| Sensitivity labels and delegation | `yodel verify` already reports both as `NOT_CHECKED`. A passport and a guest list need the first, a family account the second |
+| Sensitivity labels and delegation | The verifier identifies field projection and grant checks as runtime duties. Test the host’s identity and disclosure controls separately. |
 
 ## What worked well
 

@@ -32,6 +32,8 @@ class Side:
         self.unasked: Data = bundle.get("unasked", {})
         self.parameters: Data = bundle["semantic"].get("parameters", {})
         self.origins: Data = bundle.get("parameterSources", {})
+        if "SingleItemPurchase" in source:
+            source = call("expand", source=source)["source"]
         self.source = source.encode()
         self.includes = {k: v.encode() for k, v in (includes or {}).items()}
         self.exports = exports

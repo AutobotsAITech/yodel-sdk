@@ -8,6 +8,7 @@ import unittest
 
 import yodel as y
 from yodel import recover
+from yodel.describe import model_fields
 from yodel.models import (
     Answer,
     Binding,
@@ -123,6 +124,13 @@ def bind(script, *ids):
     return Binding(tuple(Model(i, price, script) for i in ids or ("small",)))
 
 
+MODEL = model_fields(
+    DocumentView=["pages"],
+    Extraction=["number", "quantity", "price", "amount"],
+    Draft=["number"],
+)
+
+
 def turn(script, spec=None, ledger=None, models=("small",), **more):
     ex = exports()
     spec = spec or agent()
@@ -135,6 +143,7 @@ def turn(script, spec=None, ledger=None, models=("small",), **more):
             view=dict(pages=["page1"]),
             evidence=dict(page1=PAGE),
             exports=ex,
+            bundle=MODEL,
             binding=bind(script, *models),
             ledger=ledger or MemoryLedger(100_000, 10_000_000),
             tenant="t",
@@ -403,7 +412,10 @@ class Turns(unittest.TestCase):
         self.assertEqual(script.asked, [])
 
     def test_a_private_field_inside_another_record_does_not_go_out(self):
-        private = dict(fields=dict(Page=dict(internal=dict(uses=["policy"]))))
+        permitted = model_fields(Page=["text", "internal"], Folder=["page"])
+        permitted["fields"].update(MODEL["fields"])
+        private = copy.deepcopy(permitted)
+        private["fields"]["Page"]["internal"]["uses"] = ["policy"]
         page = dict(text="x", internal="secret")
         for ty, value in [
             ("Page", page),
@@ -423,7 +435,9 @@ class Turns(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PROJECTION Page.internal"):
                 turn(script, bundle=private, **more)
             self.assertEqual(script.asked, [])
-            self.assertEqual(turn(script, **more).status, "finished", ty)
+            self.assertEqual(
+                turn(script, bundle=permitted, **more).status, "finished", ty
+            )
 
     def test_text_is_provisional_and_a_watcher_cannot_change_the_result(self):
         seen = []

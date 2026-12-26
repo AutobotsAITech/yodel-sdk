@@ -101,14 +101,16 @@ class Fields(unittest.TestCase):
         self.assertEqual(warned(PURCHASE), {})
 
     def test_fields_that_no_rule_ever_read_are_asked_about(self):
-        # `track` used to hide these. Their owners haven't answered yet.
+        # Removing the documented exception should restore each warning.
         for name, action, fields in [
             ("dinner", "ReserveTable", "restaurant, slot of TableOffer"),
             ("shopping", "Checkout", "item, quote, seller, stock of DeliveredPrice"),
             ("returns", "OpenReturn", "order of ReturnOption"),
         ]:
             with self.subTest(name=name):
-                checks = y.compile(name)["checks"]
+                y.require_clean(y.compile(name))
+                original = y.inputs(name)["source"].partition("\nrecord ")[0]
+                checks = y.compile(name, original)["checks"]
                 asked = [c for c in checks if c["result"] == "WARNING"]
                 self.assertEqual([c["rule"] for c in asked], [f"{name}.{action}"])
                 self.assertIn(f"No rule reads {fields}.", asked[0]["detail"])

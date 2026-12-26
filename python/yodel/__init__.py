@@ -1,5 +1,6 @@
 """Offline bindings. Building descriptors is a separate trusted authoring step."""
 
+from collections.abc import Callable
 import copy
 import hashlib
 import json
@@ -117,7 +118,7 @@ def parse_exports(raw: bytes) -> Data:
         or not re.fullmatch(r"\d{1,9}(\.\d{1,9}){1,2}", str(ex["version"]), re.ASCII)
     ):
         old = isinstance(ex, dict) and "authorities" in ex
-        hint = " `authorities` is gone. Run `yodel fmt`" if old else ""
+        hint = " `authorities` is gone. Run `yodel migrate`" if old else ""
         raise ValueError("UNSUPPORTED_EXPORTS" + hint)
     return copy.deepcopy(EXPORTS) | ex
 
@@ -274,14 +275,58 @@ def load_bundle(name: str, wire: bytes) -> Data:
     return value
 
 
-def activate(name: str, providers: set[str], *, live: bool = False) -> Data:
+def require_clean(bundle: Data) -> None:
+    """The same warning gate for release, activation and strict CLI checks."""
+    warnings = [c for c in bundle["checks"] if c["result"] == "WARNING"]
+    if warnings:
+        raise ValueError(
+            "\n".join(f"{c['code']} {c['rule']} {c['detail']}" for c in warnings)
+        )
+
+
+def activate(
+    name: str,
+    providers: set[str],
+    *,
+    live: bool = False,
+    accept_control: Callable[[str, Data], bool] | None = None,
+    required: frozenset[str] = frozenset(),
+) -> Data:
+    """Ask a trusted host to verify evidence for every required runtime control."""
+    from . import explorer
+
     bundle = compile(name)
+    require_clean(bundle)
     exports, _ = closure(directory(name))
     if live:
         raise ValueError("SIMULATION_ONLY")
     missing = sorted(set(exports["issuers"]) - providers)
     if missing:
         raise ValueError(f"PROVIDER_MISSING {missing}")
+    report = explorer.verify(directory(name))
+    if report.get("program") != bundle["semanticDigest"] or explorer.found(report):
+        raise ValueError("CONTROL_VERIFICATION")
+    controls = required | {"privacy", "composition"}
+    for graph in report["graphs"]:
+        for control in sorted(controls):
+            rows = [
+                p
+                for p in report["properties"]
+                if p["graph"] == graph["graph"] and p["property"] == control
+            ]
+            if not rows:
+                raise ValueError(f"CONTROL_MISSING {control}")
+            for row in rows:
+                if row["verdict"] == "PROVEN":
+                    continue
+                if (
+                    row["verdict"] not in ("RUNTIME_CHECK", "EXTERNAL")
+                    or not accept_control
+                    or accept_control(report["program"], copy.deepcopy(row)) is not True
+                ):
+                    raise ValueError(f"CONTROL_UNVERIFIED {control}")
+    if not report["graphs"]:
+        raise ValueError("CONTROL_MISSING graph")
     return {
         "profile": "Simulation",
         "semanticDigest": bundle["semanticDigest"],

@@ -1,5 +1,5 @@
 from yodel import Package, Declaration
-from yodel.builder import Goal, Action, Approval, Allow, Evidence
+from yodel.builder import Field, Record, Goal, Action, Approval, Allow, Evidence
 
 package = Package(
     "shopping",
@@ -78,6 +78,23 @@ package = Package(
             ),
             acquire="Once(p.intent)",
             confirm="Proof",
+        ),
+        Record(
+            "DeliveredPrice",
+            {
+                "item": Field(
+                    unchecked="This goal accepts any approved noise-canceling headphones."
+                ),
+                "seller": Field(
+                    unchecked="The catalog supplies the approved offer. No seller preference applies."
+                ),
+                "quote": Field(
+                    unchecked="The current catalog row and its version pin the quote."
+                ),
+                "stock": Field(
+                    unchecked="The inStock flag determines availability for this single unit."
+                ),
+            },
         ),
     ),
 )

@@ -1145,7 +1145,9 @@ impl Env<'_> {
             if let Some(uses) = f.get_mut("uses") {
                 set(uses)?;
                 let known = |w: &V| {
-                    let mut all = "policy approval ranking disclosure effect model".split(' ');
+                    let mut all =
+                        "policy approval ranking disclosure effect model reviewer log export"
+                            .split(' ');
                     all.any(|k| w == k)
                 };
                 ensure(
@@ -1623,6 +1625,27 @@ fn build(
     let ex = full.as_ref().unwrap_or(own);
     let written = ast["decls"].clone();
     defaults(&mut ast["decls"], ex, module)?;
+    if syntax::expand(s(&r["source"]))?.is_some() {
+        let shop = engine::manifest(&format!("{module}.PlaceOrder"), &ast["decls"], ex)?;
+        let fields = arr(&shop["permittedFields"]);
+        ensure(
+            shop["amounts"]["spend"] == "total"
+                && shop["costs"]["writes"] == "1"
+                && arr(&shop["effect"]).iter().any(|x| x == "write")
+                && fields.len() == 2
+                && fields.contains(&json!("item"))
+                && fields.contains(&json!("quantity"))
+                && [
+                    "AtomicGuard",
+                    "AuthoritativeProof",
+                    "IntentCoverage",
+                    "OperationLookup",
+                ]
+                .iter()
+                .all(|cap| arr(&shop["requires"]).contains(&json!(format!("{pkg}.{cap}")))),
+            "PURCHASE_MANIFEST",
+        )?;
+    }
     let mut decls = ast["decls"].clone();
     let mut env = Env {
         ex,

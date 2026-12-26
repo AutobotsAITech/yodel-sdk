@@ -1,4 +1,4 @@
-"""`yodel fmt` brings a language 2.0 policy up to date, or says what its author must decide."""
+"""`yodel migrate` brings a language 2.0 policy up to date, or says what its author must decide."""
 
 import contextlib
 import hashlib
@@ -285,8 +285,14 @@ class Projects(unittest.TestCase):
         before = self.files()
         self.assertNotEqual(self.cli("fmt", "--check").returncode, 0)
         self.assertEqual(self.files(), before)
-        self.assertIn("yodel fmt", self.cli("check").stderr)
-        done = self.cli("fmt")
+        self.assertIn("yodel migrate", self.cli("check").stderr)
+        self.assertNotEqual(self.cli("fmt").returncode, 0)
+        preview = self.cli("migrate")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        for name in ("module.yodel", "exports.json", "yodel.lock"):
+            self.assertIn(name, preview.stdout)
+        self.assertEqual(self.files(), before)
+        done = self.cli("migrate", "--apply")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("lookups", done.stdout)
         source = (self.root / "module.yodel").read_text()
@@ -314,7 +320,7 @@ class Projects(unittest.TestCase):
             path.read_text().replace("onUnknown reconcile", "onUnknown hold")
         )
         before = self.files()
-        done = self.cli("fmt")
+        done = self.cli("migrate", "--apply")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("MIGRATE", done.stderr)
         self.assertEqual(self.files(), before)

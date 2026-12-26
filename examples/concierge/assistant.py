@@ -9,6 +9,7 @@ from typing import Any
 import yodel as y
 from yodel import Accepted, Data, Final, NotSeen, Order, Question, Refused, Request
 from yodel.plan import Plan
+from yodel.describe import model_view
 from yodel.policy import stamp
 
 from areas import AREAS, TASKS, Area, key, money
@@ -65,7 +66,7 @@ class Desktop(y.Application):
         if self.area.policy not in ("trip", "shopping") or "booking" in request.context:
             return None
         # The policy's own favourite stands if the reply is no use.
-        offers = {c["id"]: self.describe(c) for c in passing}
+        offers = self.shared.offers(self.area.policy, request.action, passing)
         id = self.shared.planner.pick(request.context["wish"], offers)
         return next((c for c in passing if c["id"] == id), None)
 
@@ -118,6 +119,23 @@ class Shared:
             for name, area in AREAS.items()
         }
         self.jobs: dict[str, Job] = {}
+
+    def offers(self, policy: str, action: str, passing: list[Data]) -> dict[str, str]:
+        """The model gets approved fields only. The person reviews the full terms."""
+        runner = self.runners[policy]
+        key = next(k for k, name in runner.actions.items() if name == action)
+        record = runner.decls[key]["input"][1]
+        shown = {}
+        for proposal in passing:
+            view = model_view(
+                runner.policy.bundle,
+                runner.policy.exports,
+                record,
+                proposal,
+                tenant=TENANT,
+            )
+            shown[view.pop("id")] = y.canonical(view).decode()
+        return shown
 
     # The `Book` that areas look things up in.
 

@@ -165,6 +165,46 @@ class Policy:
         """`authorize`, plus the chosen proposal, its operation and fingerprint."""
         return self.check("evaluate", snapshot)
 
+    def assess(self, snapshot: Data) -> Data:
+        """Rank once and explain each proposal without returning its contents.
+
+        This advisory view cannot authorize a dispatch. Recheck the selected
+        proposal on fresh state. A batch-wide source fault blocks every choice.
+        """
+        offers = snapshot["candidates"]
+        if len(offers) > 256 or snapshot.get("search"):
+            raise ValueError("ASSESS_PROPOSALS")
+        batch = self.check("assess", snapshot)
+        decision = batch["decision"]
+        ranking = batch.get("ranking", [])
+        allowed = ("ALLOW", "NEEDS_APPROVAL")
+        rows = []
+        # The core checks claims and approval fingerprints on the winner.
+        # Evaluate each other offer in isolation with exactly the same facts.
+        blocked = decision["verdict"] == "BLOCKED" or any(
+            r[0] == "delegation.scope" for r in decision["reasons"]
+        )
+        for i, proposal in enumerate(offers):
+            judged = decision
+            if not blocked and (len(offers) > 1 and proposal != batch["selected"]):
+                judged = self.authorize(dict(snapshot, candidates=[proposal]))
+            rows.append(
+                dict(index=i, verdict=judged["verdict"], reasons=judged["reasons"])
+            )
+        # Never substitute another proposal for a refusal or unknown outcome.
+        passing = (
+            [row for row in ranking if rows[row["index"]]["verdict"] in allowed]
+            if decision["verdict"] in allowed
+            else []
+        )
+        return dict(
+            verdict=decision["verdict"],
+            reasons=decision["reasons"],
+            candidates=rows,
+            ranking=passing,
+            tieBreak=batch.get("tieBreak") or [],
+        )
+
     def verify(self, snapshot: Data) -> Data:
         """Does the receipt prove the action succeeded?"""
         return self.check("verify", snapshot)

@@ -17,12 +17,13 @@ from decimal import Decimal
 from typing import Any, NoReturn, final
 
 from . import Data, canonical, digest
+from .describe import record_view
 from .flow import Flow
 from .plan import Plan
 from .policy import Policy, stamp
 from .primitives import valid
 from .runs import Conflict, MemoryStore, Record, Store
-from .snapshot import declaration, declarations, limits
+from .snapshot import declaration, declarations, limits, provider_payload
 
 log = logging.getLogger("yodel.runner")
 
@@ -126,7 +127,7 @@ class Question:
 
 @dataclass(frozen=True)
 class Order:
-    """Exactly what was checked and saved. Send this and nothing else.
+    """The full proposal is for the trusted adapter. Only payload goes on the wire.
 
     Give the provider `operation` as its idempotency key.
     """
@@ -136,6 +137,7 @@ class Order:
     proposal: Data
     key: str
     by: str
+    payload: Data
 
 
 class Application:
@@ -252,8 +254,10 @@ class Runner:
         clock: Callable[[], datetime] = utcnow,
         pace: tuple[timedelta, ...] = PACE,
         lease: float = 120,
+        grants: Callable[[str, str, Data, str], list[Data]] | None = None,
     ):
         self.policy, self.application = policy, application
+        self.grants = grants
         self.store: Store = MemoryStore() if store is None else store
         self.clock, self.pace, self.seconds = clock, pace, lease
         self.goal = declaration(policy.bundle, "goal")
@@ -307,6 +311,7 @@ class Runner:
         key: str,
         *,
         by: str,
+        actor: str | None = None,
         action: str | None = None,
         context: Data | None = None,
         deadline: datetime | str | None = None,
@@ -317,11 +322,12 @@ class Runner:
     ) -> Run:
         """Take a request on. The same key returns the same run and starts nothing.
 
-        `by` is who asks. `key` is the application's own name for this piece of work.
+        `by` is the principal. For a delegate, supply its authenticated `actor`
+        and configure the runner's trusted `grants` callback. `key` is the application's own name for this piece of work.
         `spent` counts against the policy's `spend`. For a step of a plan somebody has
         agreed to, give the plan and the step, and `undo` to take that step back.
         """
-        found = self._begin(request, key, by, action, context, deadline, spent)
+        found = self._begin(request, key, by, action, context, deadline, spent, actor)
         if plan:
             if step not in plan.undoes or not plan.state["consent"]:
                 refuse("RUNNER_PLAN", "Name a step of a plan somebody has agreed to")
@@ -331,8 +337,8 @@ class Runner:
             if not undo:
                 found.state["given"] = plan.approvals(step or "")
         kept = self.store.add(found)
-        same = ("request", "action", "by")
-        if any(kept.state[k] != found.state[k] for k in same):
+        same = ("request", "action", "by", "actor")
+        if any(kept.state.get(k) != found.state.get(k) for k in same):
             refuse("KEY_REUSED", f"{key} is already another request")
         return self._view(kept)
 
@@ -341,6 +347,7 @@ class Runner:
         request: Data,
         *,
         by: str,
+        actor: str | None = None,
         key: str = "preview",
         action: str | None = None,
         context: Data | None = None,
@@ -351,7 +358,7 @@ class Runner:
 
         The application sees `key` in its `propose`, as it would after `start`.
         """
-        record = self._begin(request, key, by, action, context, deadline, spent)
+        record = self._begin(request, key, by, action, context, deadline, spent, actor)
         job = _Job(self, record, "")
         values = job.look_up()
         proposals = job.proposals(values)
@@ -506,6 +513,7 @@ class Runner:
         context: Data | None,
         deadline: datetime | str | None,
         spent: str,
+        actor: str | None,
     ) -> Record:
         request = deepcopy(request)
         field = self.goal["subject"].split(".")[1]
@@ -521,6 +529,8 @@ class Runner:
             action = next(iter(self.actions))
         if action not in names:
             refuse("ACTION", f"Name one of {sorted(self.actions.values())}")
+        if actor is not None and (not actor or not isinstance(actor, str)):
+            refuse("ACTOR", "An authenticated actor is required")
         if not key or not by:
             refuse("REQUEST", "It needs a key and somebody who asks")
         if not valid("USD", spent) or spent.startswith("-"):
@@ -561,6 +571,10 @@ class Runner:
             failures=0,
             history=[],
         )
+        if actor is not None and actor != by:
+            state["actor"] = actor
+            if not self._authorized(state):
+                refuse("NO_AUTHORITY", "The current grants do not cover this request")
         # Fill in the workflow's own fields, so that every record has them.
         Flow(self.graph, self.policy.digest, state, call=self._ask)
         return Record(
@@ -570,6 +584,35 @@ class Runner:
             state=state,
             due=stamp(now),
         )
+
+    def _authority(self, state: Data) -> Data:
+        if "actor" not in state:
+            return {}
+        subject = state["request"][self.goal["subject"].split(".")[1]]
+        chain = (
+            self.grants(state["by"], state["actor"], deepcopy(subject), state["action"])
+            if self.grants
+            else []
+        )
+        return dict(actor=state["actor"], delegation=deepcopy(chain))
+
+    def _authorized(self, state: Data) -> bool:
+        if "actor" not in state:
+            return True
+        subject = state["request"][self.goal["subject"].split(".")[1]]
+        current = self._authority(state)
+        check = self.policy.ask(
+            "checkDelegation",
+            snapshot=dict(
+                principal=state["by"],
+                subject=subject,
+                tenant=subject["tenant"],
+                instant=self._now(),
+                action=state["action"],
+                **current,
+            ),
+        )
+        return bool(check["authorized"])
 
     def _ask(self, op: str, **fields: Any) -> Data:
         return self.policy.core.send(canonical(dict(op=op, **fields)) + b"\n")
@@ -674,13 +717,21 @@ class Runner:
         )
 
     def _ask_about(self, s: Data, q: Data) -> Question:
+        subject = s["request"][self.goal["subject"].split(".")[1]]
         return Question(
             id=q["id"],
             key=s["key"],
             role=q["role"],
             action=self.actions[s["action"]],
             text=q["text"],
-            proposal=deepcopy(q["proposal"]),
+            proposal=record_view(
+                self.policy.bundle,
+                self.policy.exports,
+                self.decls[s["action"]]["input"][1],
+                q["proposal"],
+                tenant=subject["tenant"],
+                audience="reviewer",
+            ),
             asked=q["asked"],
         )
 
@@ -836,6 +887,7 @@ class _Job:
                 usage=s["usage"],
                 approvals=self.approvals(),
                 action=s["action"],
+                **(self.runner._authority(s) if "receipt" not in more else {}),
                 **more,
             )
         )
@@ -871,22 +923,22 @@ class _Job:
         self, values: Data, proposals: list[Data]
     ) -> tuple[list[Data], list[Data]]:
         """Those the policy accepts, best first, and why it refused the others."""
-        passing, refused, words = [], Counter[tuple[str, str]](), {}
-        for p in proposals:
-            decision = self.judge(values, [p])["decision"]
-            if decision["verdict"] in PASSING:
-                passing.append(p)
+        if not proposals:
+            return [], []
+        try:
+            report = self.policy.assess(self.snapshot(values, proposals))
+        except ValueError as error:
+            return [], self.explained(dict(reasons=[["", str(error).split()[0]]]))
+        passing = [proposals[row["index"]] for row in report["ranking"]]
+        refused, words = Counter[tuple[str, str]](), {}
+        for row in report["candidates"]:
+            if row["verdict"] in PASSING:
                 continue
-            for r in self.explained(decision):
+            for r in self.explained(row):
                 refused[r["rule"], r["code"]] += 1
                 words[r["rule"], r["code"]] = r
-        ranked = []
-        while len(passing) > 1:
-            best = self.judge(values, passing)["selected"]
-            ranked.append(best)
-            passing.remove(best)
         reasons = [dict(words[k], count=n) for k, n in refused.most_common()]
-        return ranked + passing, reasons
+        return passing, reasons
 
     # Moving along the workflow.
 
@@ -910,6 +962,9 @@ class _Job:
         self.state["reasons"] = [dict(rule="", code=code, because=because, count=1)]
 
     def look(self) -> None:
+        if not self.runner._authorized(self.state):
+            self.why("NO_AUTHORITY")
+            return self.commit("nothing")
         values = self.look_up()
         if any(values.values()):
             return self.commit("found", values)
@@ -918,6 +973,9 @@ class _Job:
 
     def choose(self) -> None:
         s, values = self.state, self.flow.inputs()
+        if not self.runner._authorized(s):
+            self.why("NO_AUTHORITY")
+            return self.commit("none")
         if not s["again"] and self.flow.reuse():
             return self.save(due=self.runner._now())
         proposals = self.proposals(values)
@@ -1013,6 +1071,9 @@ class _Job:
     def refresh(self) -> None:
         """Look again just before sending, and decide on what is true now."""
         s, now = self.state, self.runner._now
+        if not self.runner._authorized(s):
+            self.why("NO_AUTHORITY")
+            return self.commit("blocked", seen=self.values)
         seen = self.look_up()
         if s["again"] or self.flow.journal.changed(seen):
             return self.restart(seen)
@@ -1031,7 +1092,17 @@ class _Job:
             self.why("ALREADY_DONE")
             return self.commit("blocked", seen=seen)
         # From here on the request may have gone out, whatever happens next.
-        s["order"] = dict(operation=operation, proposal=self.choice, at=now())
+        subject = s["request"][self.runner.goal["subject"].split(".")[1]]
+        payload = provider_payload(
+            self.policy.bundle,
+            self.policy.exports,
+            s["action"],
+            self.choice,
+            tenant=subject["tenant"],
+        )
+        s["order"] = dict(
+            operation=operation, proposal=self.choice, payload=payload, at=now()
+        )
         s["reasons"] = []
         self.flow.commit("same", seen=seen)
         self.add("writes")

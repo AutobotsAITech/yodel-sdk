@@ -50,3 +50,10 @@ action Checkout for p: DeliveredPrice {
     acquire Once(p.intent)
     confirm Proof
 }
+
+record DeliveredPrice {
+    item unchecked "This goal accepts any approved noise-canceling headphones."
+    seller unchecked "The catalog supplies the approved offer. No seller preference applies."
+    quote unchecked "The current catalog row and its version pin the quote."
+    stock unchecked "The inStock flag determines availability for this single unit."
+}

@@ -1,5 +1,5 @@
 from yodel import Package, Declaration
-from yodel.builder import Goal, Action, Approval, Allow, Evidence
+from yodel.builder import Field, Record, Goal, Action, Approval, Allow, Evidence
 
 package = Package(
     "returns",
@@ -73,6 +73,14 @@ package = Package(
             ),
             acquire="Once(p.intent)",
             confirm="Proof",
+        ),
+        Record(
+            "ReturnOption",
+            {
+                "order": Field(
+                    unchecked="The subject identifies the return and the receipt must match the line and payment."
+                ),
+            },
         ),
     ),
 )
