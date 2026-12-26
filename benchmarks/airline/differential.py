@@ -84,7 +84,6 @@ def snapshot(case, t, approval=None):
         kind="book",
         party=str(case.party),
         version=str(case.version),
-        credit="0",
         subject=subject,
         requested="book",
         exhausted=False,
@@ -169,7 +168,8 @@ def yodel_decide(core, case, t=100, approval=None):
     result = core.call("authorize", snapshot=snapshot(case, t, approval))
     verdict = result["decision"]["verdict"]
     selected = result.get("selected")
-    # A DENY still reports the best candidate. Only ALLOW or NEEDS_APPROVAL selects it.
+    # When only a goal rule fails, a DENY still reports the best candidate. Only ALLOW
+    # or NEEDS_APPROVAL selects it.
     chosen = selected["id"] if selected and verdict != "DENY" else None
     return verdict, chosen, result
 
