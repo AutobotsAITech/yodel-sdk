@@ -187,7 +187,8 @@ class Policy:
         for i, proposal in enumerate(offers):
             judged = decision
             if not blocked and (len(offers) > 1 and proposal != batch["selected"]):
-                judged = self.authorize(dict(snapshot, candidates=[proposal]))
+                single = dict(snapshot, candidates=[proposal])
+                judged = self.check("assess", single)["decision"]
             rows.append(
                 dict(index=i, verdict=judged["verdict"], reasons=judged["reasons"])
             )

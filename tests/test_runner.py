@@ -214,6 +214,31 @@ class Outcomes(Desk):
         self.go(self.start())
         self.assertEqual(self.shop.sent[0].proposal["amount"], "90")
 
+    def test_a_malformed_proposal_does_not_discard_valid_alternatives(self):
+        self.shop.amount = ["80", "invalid", "70", "invalid"]
+        preview = self.runner.preview(
+            dict(line=ref("Line", "L1"), customer=ref("Customer", "ana")), by="ana"
+        )
+        self.assertEqual([p["amount"] for p in preview.passing], ["70", "80"])
+        self.assertEqual(preview.reasons[0]["code"], "TYPE USD")
+        self.assertEqual(preview.reasons[0]["count"], 2)
+        self.go(self.start())
+        self.assertEqual(self.shop.sent[0].proposal["amount"], "70")
+
+    def test_filtering_malformed_offers_does_not_ignore_conflicting_facts(self):
+        self.shop.amount = ["80", "invalid", "70"]
+        look = self.shop.look
+
+        def conflicting(fact, key):
+            (row,) = look(fact, key)
+            return [row, dict(row, paid="450")]
+
+        self.shop.look = conflicting
+        run = self.go(self.start())
+        self.assertEqual(run.status, "STOPPED")
+        self.assertIn("CONFLICTED", {reason["code"] for reason in run.reasons})
+        self.assertEqual(self.shop.sent, [])
+
     def test_the_best_proposal_the_policy_accepts_is_used(self):
         self.shop.amount = ["450", "80", "70"]
         self.go(self.start())
@@ -818,6 +843,27 @@ class Trips(unittest.TestCase):
                 ("2027-04-12", "LIS", "NYC"),
             ]
         ]
+
+    def test_delegated_approval_is_specific_to_the_action(self):
+        self.booked = "booking"
+        preview = self.runner.preview(self.request, by="ana", action="CancelFlight")
+        snap = preview.snapshot(preview.passing[0])
+        grant = dict(
+            grantor="ana",
+            grantee="desk",
+            subject=snap["subject"],
+            tenant=snap["tenant"],
+            actions=["trip.CancelFlight", "trip.CancelStay"],
+            expires="2027-04-01T00:00:00.000Z",
+            revoked=False,
+        )
+        snap.update(actor="desk", delegation=[grant])
+        found = self.policy.evaluate(snap)
+        self.assertEqual(found["decision"]["verdict"], "NEEDS_APPROVAL")
+        snap["approvals"] = [self.policy.approval(found, "Traveler", at=self.now)]
+        self.assertEqual(self.policy.authorize(snap)["verdict"], "ALLOW")
+        snap["action"] = "trip.CancelStay"
+        self.assertEqual(self.policy.authorize(snap)["verdict"], "NEEDS_APPROVAL")
 
     def test_one_yes_covers_the_steps_and_taking_one_back(self):
         deadline = self.now + timedelta(days=2)

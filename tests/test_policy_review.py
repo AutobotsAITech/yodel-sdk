@@ -1,6 +1,7 @@
 """Regressions for purchase authoring, authority, information flow and ranking."""
 
 from copy import deepcopy
+from datetime import timedelta
 from unittest.mock import patch
 import json
 from pathlib import Path
@@ -168,6 +169,21 @@ class Purchase(unittest.TestCase):
         self.assertTrue(
             all(row["verdict"] == "BLOCKED" for row in blocked["candidates"])
         )
+
+    def test_shared_budget_exhaustion_prevents_approval_and_ranking(self):
+        offer = self.base["candidates"][0]
+        offers = [dict(offer, total="110"), dict(offer, id="B", total="120")]
+        snap = cases.prepare(self.p, dict(self.base, candidates=offers), [])
+        self.assertEqual(self.p.assess(snap)["verdict"], "NEEDS_APPROVAL")
+        for limits in (dict(remaining={"writes": "0"}), dict(exhausted=True)):
+            with self.subTest(limits=limits):
+                report = self.p.assess(snap | limits)
+                self.assertEqual(report["ranking"], [])
+                self.assertEqual(report["verdict"], "BUDGET_EXHAUSTED")
+                self.assertEqual(
+                    [row["verdict"] for row in report["candidates"]],
+                    ["BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED"],
+                )
 
     def test_structured_recovery(self):
         for path, value, action, words in [
@@ -418,6 +434,28 @@ class DelegatedRunner(Desk):
         result = self.go(run)
         self.assertEqual(result.status, "STOPPED")
         self.assertEqual(result.reasons[0]["code"], "NO_AUTHORITY")
+
+    def test_grant_expires_during_final_lookup(self):
+        self.chain[0]["expires"] = policy.stamp(self.shop.now + timedelta(seconds=1))
+        looks = 0
+
+        def before(what):
+            nonlocal looks
+            if what == "look":
+                looks += 1
+
+        def grants(*args):
+            if looks == 2:  # The refresh has just reloaded the order.
+                self.shop.now += timedelta(seconds=2)
+            return self.chain
+
+        self.shop.before = before
+        self.runner = self.make(grants=grants)
+        run = self.go(self.runner.start(self.request, "a", by="ana", actor="desk"))
+        self.assertEqual(looks, 2)
+        self.assertEqual(self.shop.sent, [])
+        self.assertEqual(run.status, "STOPPED")
+        self.assertEqual(run.reasons[0]["code"], "NO_AUTHORITY")
 
     def test_revocation_while_waiting_blocks_dispatch(self):
         self.shop.amount = "300"

@@ -99,8 +99,9 @@ dict(
 Every grant must cover the action, subject and tenant. The chain starts at the
 principal and ends at the actor. A later link may narrow actions or shorten
 expiry. Cycles, expired or revoked grants and unknown fields are refused.
-The evaluator binds approvals to the chain. Store the identities and fetch
-the grants again on each check. Never accept grant data from the assistant.
+The evaluator binds delegated approvals to the chain and the specific action,
+even when a grant covers several actions. Store the identities and fetch the
+grants again on each check. Never accept grant data from the assistant.
 
 The runner checks authority before lookup and rechecks it before committing
 the operation for dispatch. A committed operation may already have reached
@@ -166,7 +167,9 @@ host for now.
 ## Life of a run
 
 1. **Look** up the facts the policy names.
-2. **Choose** the best proposal the policy accepts.
+2. **Choose** the best proposal the policy accepts. The runner rejects malformed
+   proposals individually and ranks the rest together. A shared source fault
+   blocks the whole batch.
 3. **Review** it, and **ask** if an approval is due. The run is saved while it waits.
 4. **Refresh:** look everything up again and evaluate again. If the facts or terms changed,
    go back to step 1.

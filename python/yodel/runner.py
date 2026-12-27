@@ -23,7 +23,14 @@ from .plan import Plan
 from .policy import Policy, stamp
 from .primitives import valid
 from .runs import Conflict, MemoryStore, Record, Store
-from .snapshot import declaration, declarations, limits, provider_payload
+from .snapshot import (
+    check_candidate,
+    connector,
+    declaration,
+    declarations,
+    limits,
+    provider_payload,
+)
 
 log = logging.getLogger("yodel.runner")
 
@@ -863,6 +870,9 @@ class _Job:
 
     def snapshot(self, values: Data, candidates: list[Data], **more: Any) -> Data:
         s = self.state
+        # A grant can expire while the directory is responding. Sample time
+        # and elapsed usage only after the lookup completes.
+        authority = self.runner._authority(s) if "receipt" not in more else {}
         self.count()
         facts = {
             fact: [
@@ -888,7 +898,7 @@ class _Job:
                 usage=s["usage"],
                 approvals=self.approvals(),
                 action=s["action"],
-                **(self.runner._authority(s) if "receipt" not in more else {}),
+                **authority,
                 **more,
             )
         )
@@ -926,18 +936,41 @@ class _Job:
         """Those the policy accepts, best first, and why it refused the others."""
         if not proposals:
             return [], []
-        try:
-            report = self.policy.assess(self.snapshot(values, proposals))
-        except ValueError as error:
-            return [], self.explained(dict(reasons=[["", str(error).split()[0]]]))
-        passing = [proposals[row["index"]] for row in report["ranking"]]
         refused, words = Counter[tuple[str, str]](), {}
-        for row in report["candidates"]:
-            if row["verdict"] in PASSING:
-                continue
+
+        def reject(row: Data) -> None:
             for r in self.explained(row):
                 refused[r["rule"], r["code"]] += 1
                 words[r["rule"], r["code"]] = r
+
+        # Reject malformed proposals before building the snapshot. Assess all
+        # remaining offers together so a faulty source still blocks the batch.
+        s = self.state
+        action = s["action"]
+        record = self.runner.decls[action]["input"][1]
+        subject = s["request"][self.runner.goal["subject"].split(".")[1]]
+        ex = self.policy.exports
+        contract = connector(self.policy.bundle, ex, action)
+        checked = []
+        for proposal in proposals:
+            try:
+                check_candidate(proposal, record, ex, subject["tenant"], contract)
+            except ValueError as error:
+                reject(dict(reasons=[["", str(error)]]))
+            else:
+                checked.append(proposal)
+
+        passing = []
+        if checked:
+            try:
+                report = self.policy.assess(self.snapshot(values, checked))
+            except ValueError as error:
+                reject(dict(reasons=[["", str(error).split()[0]]]))
+            else:
+                passing = [checked[row["index"]] for row in report["ranking"]]
+                for row in report["candidates"]:
+                    if row["verdict"] not in PASSING:
+                        reject(row)
         reasons = [dict(words[k], count=n) for k, n in refused.most_common()]
         return passing, reasons
 

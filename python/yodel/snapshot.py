@@ -196,6 +196,19 @@ def parameters(name: str, snapshot: Data) -> Data:
     return trusted_parameters(bundle, ex, snapshot)
 
 
+def check_candidate(
+    candidate: Data, record: str, ex: Data, tenant: str, contract: Data
+) -> None:
+    """Check one proposal independently of the shared facts and other offers."""
+    check_value(candidate, record, ex, tenant)
+    with localcontext() as ctx:
+        ctx.prec = 80
+        for total, parts in contract.get("sums", {}).items():
+            values = [Decimal(candidate[k]) for k in parts]
+            if min(values) < 0 or sum(values) != Decimal(candidate[total]):
+                raise ValueError("AMOUNT_MISMATCH")
+
+
 def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     required = set(
         "request subject tenant history candidates instant cutoff trusted principal epoch deadline evidence".split()
@@ -257,18 +270,13 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     if snapshot["subject"] != snapshot["request"][goal["subject"].split(".")[1]]:
         raise ValueError("SUBJECT")
     check_value(snapshot["history"], "History", ex, tenant)
-    check_value(snapshot["candidates"], "List<" + action["input"][1] + ">", ex, tenant)
-    # Verify arithmetic declared by the catalog before ranking, even if a
-    # proposal contains a plausible but incorrect delivered total.
+    record = action["input"][1]
+    if not isinstance(snapshot["candidates"], list):
+        raise ValueError(f"TYPE List<{record}>")
     action_id = snapshot.get("action") or next(iter(declarations(bundle, "action")))
     contract = connector(bundle, ex, action_id)
     for candidate in snapshot["candidates"]:
-        with localcontext() as ctx:
-            ctx.prec = 80
-            for total, parts in contract.get("sums", {}).items():
-                values = [Decimal(candidate[k]) for k in parts]
-                if min(values) < 0 or sum(values) != Decimal(candidate[total]):
-                    raise ValueError("AMOUNT_MISMATCH")
+        check_candidate(candidate, record, ex, tenant, contract)
     if snapshot.get("receipt") is not None:
         check_value(snapshot["receipt"], action["observes"][1], ex, tenant)
     if not isinstance(snapshot.get("approvals", []), list):

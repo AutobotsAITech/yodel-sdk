@@ -1310,6 +1310,9 @@ fn decide(r: &V) -> Res {
     let amount = |meter: &str| manifest["amounts"][meter].as_str();
     let limits = budgets(decls, position)?;
     let writes = arr(&action["effect"]).iter().any(|e| e == "write");
+    // Preserve the selected offer in historical refusals. An assessment
+    // cannot offer any choice once a tenant or platform budget is exhausted.
+    let exhausted = r["op"] == "assess" && dec.reasons.iter().any(|r| r.3 == "BUDGET_EXHAUSTED");
     let mut candidates = Vec::new();
     let mut rejected = vec![];
     // Report the facts behind the chosen candidate, or behind every refusal.
@@ -1357,7 +1360,7 @@ fn decide(r: &V) -> Res {
         }
         let sights = std::mem::take(&mut ctx.sights);
         faulty |= sights.values().any(Sight::faulty);
-        if test.reasons.is_empty() {
+        if !exhausted && test.reasons.is_empty() {
             candidates.push((prefs, candidate, test, sights, index));
         } else {
             rejected.push(test);
@@ -1432,7 +1435,8 @@ fn decide(r: &V) -> Res {
         if let Some(chain) = snap.get("delegation")
             && !fingerprint.is_empty()
         {
-            fingerprint = digest(&json!([fingerprint, "delegation", chain]));
+            // A single chain may cover several actions with the same input.
+            fingerprint = digest(&json!([fingerprint, "delegation", action_id, chain]));
         }
         // A yes covers what the person was told, so another warning needs another yes.
         // Only an approval that is asked for tells anybody anything.
