@@ -1,13 +1,15 @@
 # YODEL
 
-**Give AI agents explicit limits on what they can do and require evidence that they succeeded.**
+**Set limits on what an AI agent can do and define what counts as success.**
 
-The model proposes an action. A compiled policy decides whether the action
-is allowed, needs approval, or must be rejected. Your application controls
-the credentials and checks the outcome against evidence from the provider.
+YODEL is a Python SDK and runtime for agents that use tools on a user's
+behalf. The agent proposes an action. YODEL checks it against a compiled
+policy and tells your application whether to proceed, ask for approval,
+or reject the proposal. After the action runs, YODEL checks the provider's
+evidence against the same policy.
 
-Use the Python SDK to check proposals from an existing agent, or run a
-workflow with the PostgreSQL and Temporal sandbox.
+You can add these checks to an existing agent or use the SDK to build a
+workflow from scratch.
 
 **v0.1 ships with synthetic providers only.** The demos cannot place real
 orders, book tables, or move money. APIs may change before v1.0.
@@ -17,22 +19,27 @@ orders, book tables, or move money. APIs may change before v1.0.
 
 ## What happens when an order changes?
 
-A buyer wants one pair of noise-canceling headphones. They will spend up to
-$300 including shipping and want to approve any total above $250.
+Suppose a buyer asks your agent to find noise-canceling headphones.
+“Spend up to $300 including shipping, and ask me first if it's over $250.”
 
-| What happens | What the shopping workflow does |
+The [shopping workflow](examples/shopping/README.md) shows how a single
+cent can change the decision and why the agent still needs a receipt.
+
+| What changes | How the workflow responds |
 | --- | --- |
-| An eligible order totals $250 | Checkout can proceed without a prompt. |
-| Shipping adds one cent | The buyer must approve $250.01 before checkout. |
-| The order changes after approval | The original approval no longer covers the changed order. |
-| The total reaches $300.01 | The hard limit rules out the offer even with approval. |
-| The merchant accepts but the reply disappears | The gateway reconciles the original operation. The host needs a matching receipt to report success. |
+| The agent finds an eligible pair for $250 delivered. | Checkout can proceed without asking the buyer. |
+| Shipping brings the total to $250.01. | Checkout pauses for approval. |
+| The order changes after the buyer approves it. | The previous approval no longer applies, so the host checks the new terms. |
+| The total rises to $300.01. | The policy rejects the offer even if the buyer approves it. |
+| The merchant accepts the order but the reply gets lost. | The gateway looks up the original order. The host waits for a matching receipt before reporting success. |
 
 ## Quickstart
 
-Install Git, Make, [rustup](https://rustup.rs/) and [uv](https://docs.astral.sh/uv/).
-The first build downloads pinned dependencies and uses Python 3.12.8.
-After that, the demo runs offline without a database, model key or merchant account.
+Run the $250.01 example locally. You'll need Git, Make,
+[rustup](https://rustup.rs/) and [uv](https://docs.astral.sh/uv/).
+The first build downloads pinned dependencies and sets up Python 3.12.8.
+Once the build finishes, the demo runs offline without a database, model
+API key or merchant account.
 
 ```sh
 git clone https://github.com/AutobotsAITech/yodel-sdk.git
@@ -41,27 +48,34 @@ make bootstrap
 ./yodel demo shopping --case BUY03 --seed 1729 --step
 ```
 
-Look for `ApprovalRequired` in the JSON. The verdict is `NEEDS_APPROVAL`
-and the empty `adapter` log shows that nothing went to the merchant.
-Replace `RUN_ID` with the value of `run` in the output.
+The demo pauses at `ApprovalRequired`. In the JSON output, look for the
+`NEEDS_APPROVAL` verdict and an empty `adapter` log. Together they show
+that the agent asked for permission before sending anything to the merchant.
+
+To simulate the buyer saying yes, replace `RUN_ID` below with the value
+of `run` from the output.
 
 ```sh
 ./yodel step --run RUN_ID
 ./yodel inspect --run RUN_ID
 ```
 
-The script supplies approval. Look for `CompleteReceipt` and one $250.01
-order. Compare that result with a refusal and an over-budget offer.
+The next step supplies the buyer's approval. Inspect the history for
+`CompleteReceipt` and a single $250.01 order.
+
+Now try two cases where checkout stops. In the first, the buyer declines.
+In the second, the $300.01 total exceeds the buyer's limit.
 
 ```sh
 ./yodel demo shopping --case BUY03 --variant decline
 ./yodel explain --fixture BUY02 --variant above
 ```
 
-The first ends with no checkout request. The second rules out the $300.01
-offer. See [all shopping scenarios](examples/shopping/README.md).
-
 ## How it works
+
+The demo makes two separate decisions. Before checkout, the evaluator
+checks whether the buyer has authorized the purchase. After checkout, it
+checks whether the merchant's receipt proves the order went through.
 
 ```mermaid
 flowchart TD
@@ -80,10 +94,21 @@ flowchart TD
     V -->|Insufficient proof| W[Keep pending or escalate]
 ```
 
-**An `ALLOW` decision is not a dispatch grant.** Keep tool credentials
-in the gateway. A model with independent access to the provider can bypass
-the checks. The host must authenticate the principal, obtain authoritative
-facts, record genuine approvals and enforce the result.
+**`ALLOW` means the proposal passed the policy checks.** In the sandbox, only
+the gateway can send the request. Keep provider credentials there so the agent cannot
+bypass the checks. Your application (the host) authenticates the user,
+looks up current facts, records approvals and enforces each decision.
+
+For a purchase that spans several providers, a [plan](LANGUAGE.md#do-several-things-or-none)
+can cover multiple actions with one approval. You can specify how to undo
+earlier steps if a later one fails. Each provider commits independently,
+so a cancellation may still fail or cost money.
+
+### Choose an integration
+
+If your application already runs an agent, start with the evaluator.
+Use the SDK to define how agents work together, or try the sandbox to
+see how a workflow recovers after a crash.
 
 | Choose | What it provides | What you supply |
 | --- | --- | --- |
@@ -91,20 +116,16 @@ facts, record genuine approvals and enforce the result.
 | [Agent SDK](SDK.md#run-an-agent) | Typed inputs and outputs, validation, recovery rules and handoffs | Model configuration and a host for your workflow |
 | [Durable sandbox](ops/playground.md#run-durable-workflows-on-postgresql-and-temporal) | A gateway for reservations and dispatch, plus workflows that recover across restarts | PostgreSQL and, for durable workflows, Temporal |
 
-A [plan](LANGUAGE.md#do-several-things-or-none) can group actions under
-one approval and specify compensating actions if a step fails. Separate
-providers can still commit independently. Undo operations can fail or incur costs.
-
 ## Why a policy language?
 
-You can implement the same checks in Python. A `.yodel` file makes the
-rules available to the compiler, test runner and reviewer without running
-the planner. For example, a reviewer can see which change raises a spending
-limit and which change only affects a preference.
+You can write these checks in Python. Putting them in a `.yodel` file
+lets you compile, review and test the rules without running the agent.
+It also makes it easier to see which edits change what the agent may do.
 
-The [shopping module](packages/shopping/module.yodel) separates the goal's
-constraints from the conditions for checkout. Inside the goal, these rules
-make the quantity and total mandatory while leaving the brand negotiable.
+For example, the [shopping policy](packages/shopping/module.yodel) uses
+`require` for the buyer's hard limits and `prefer` to rank eligible offers.
+The agent can choose another brand, but it must buy exactly one pair
+within budget.
 
 ```text
 require p.quantity == 1
@@ -112,8 +133,10 @@ require p.total <= $300
 prefer p.brand in ["Sony","Bose"]
 ```
 
-The action ties together price freshness, approval, duplicate suppression
-and evidence. These declarations come from the same module.
+Once the agent picks an offer, the `Checkout` action determines whether
+it can proceed. It draws on three declarations in the same file.
+`Once` prevents repeat purchases for the same intent, `Current` identifies
+the catalog as the price source, and `Proof` defines a valid receipt.
 
 ```text
 claim Once (intent: Intent) {
@@ -141,16 +164,18 @@ action Checkout for p: DeliveredPrice {
 }
 ```
 
-The catalog price must be at most an hour old. Above $250, a single-use
-approval covers the exact order for 30 minutes. The gateway uses the claim
-to suppress duplicates for two hours. A merchant receipt must match the
-intent, version, order ID, quantity and total.
+At checkout, the catalog price must be no more than an hour old.
+Above $250, the buyer's approval covers that exact order once and expires
+after 30 minutes. The gateway suppresses duplicate attempts for two hours.
+To confirm success, the merchant's receipt must match the purchase intent,
+version, order ID, quantity and total.
 
 ## Check a proposal in Python
 
-To try your own rules, create a **separate starter project**. This
-[purchase template](examples/purchase/README.md) asks above **$100** and
-caps spending at $300. Run everything from the repository root.
+Now try the same approval flow with your own project. The
+[purchase template](examples/purchase/README.md) keeps the $300 limit
+but asks for approval above **$100**. From the repository root, create
+the project, check its rules and run its tests.
 
 ```sh
 ./yodel init orders --template purchase
@@ -158,9 +183,10 @@ caps spending at $300. Run everything from the repository root.
 ./yodel test orders
 ```
 
-Here the agent selects an offer ID. The host looks up the price in a
-synthetic catalog and supplies the identity, clock, usage and history.
-The example checks a $120 kettle before and after simulated consent.
+In this example, the agent selects a $120 kettle by ID. The host looks
+up the price in its own catalog and supplies the buyer's identity, the
+current time, resource usage and purchase history. Run the following
+from the same directory to see how the verdict changes when Ana approves.
 
 ```sh
 PYTHONPATH=python .venv/bin/python - <<'PY'
@@ -199,33 +225,37 @@ with yodel.load("orders") as policy:
 PY
 ```
 
-Expect `NEEDS_APPROVAL` followed by `ALLOW`. No order is sent.
-In an application, pause for authenticated consent before recording approval.
-Refresh the facts and recheck the terms before dispatch. Use
-`policy.verify` to evaluate evidence afterwards. See the
-[gateway example](examples/protect.py) for reservation and dispatch.
+The script prints `NEEDS_APPROVAL`, then `ALLOW`. It simulates Ana's
+consent and stops before placing an order.
+
+In your application, wait for the authenticated buyer to approve the
+exact terms. Refresh the facts and recheck those terms before the
+[gateway reserves and sends the order](examples/protect.py). When the
+receipt arrives, pass the updated snapshot to `policy.verify`.
 
 ### Review policy changes in CI
 
-Copy `orders/module.yodel` to `orders/candidate.yodel` and raise the
-maximum from $300 to $400 in the copy. Run the comparison against the
-original project.
+What if a policy edit lets the agent spend an extra $100? Copy
+`orders/module.yodel` to `orders/candidate.yodel` and raise the maximum
+from $300 to $400 in the copy. Compare it with the original policy.
 
 ```sh
 ./yodel diff orders candidate.yodel --fail-on looser
 ```
 
-The command reports the expanded authority and exits with an error.
-Use `--fail-on unclear` to flag changes the evaluator cannot prove are
-tighter as well. See [policy tests](LANGUAGE.md#test-what-a-policy-decides)
-for writing cases that exercise the boundary.
+The command flags the higher limit and exits with an error so CI can
+block the change. Use `--fail-on unclear` if you also want to flag changes
+that YODEL cannot classify as tighter. Add [policy tests](LANGUAGE.md#test-what-a-policy-decides)
+to check what happens at the limit and one cent above it.
 
 ## Evaluation
 
-The [draft evaluation report](benchmarks/REPORT.md) compares three ways
-to handle 830 eligible objectives in ten synthetic airline disruption
-worlds with Claude Haiku 4.5. In the Python and YODEL arms, the model
-proposes a plan and a separate executor controls the tools.
+How much does it help to separate planning from enforcement? The
+[draft evaluation report](benchmarks/REPORT.md) compares three approaches
+across 830 eligible objectives in ten simulated airline disruption scenarios
+using Claude Haiku 4.5. In the prompt-only setup, the model reads the rules
+and calls the tools directly. In the other two, the model proposes a plan
+and a separate executor enforces the rules using Python or YODEL.
 
 | Reported result | Prompt only | Handwritten Python | YODEL |
 | --- | ---: | ---: | ---: |
@@ -234,12 +264,16 @@ proposes a plan and a separate executor controls the tools.
 | False success reports | 193 | 0 | 0 |
 | Model API cost | $52.79 | $1.27 | $1.27 |
 
-Both independent executors avoided unauthorized actions in this study.
-The results give stronger evidence for separating planning from enforcement
-than for choosing one implementation. Stronger prompt-only models closed
-the completion gap on ordinary workloads. The retail study found no
-statistically significant difference in task success, and 40 of 79 policy
-mutations survived the mutation suite. These tests leave gaps in coverage.
+Neither executor recorded an unauthorized action in these runs. The clearest
+finding is that separating planning from enforcement helped this model.
+The comparison offers less evidence for choosing YODEL over handwritten
+Python.
+
+The benefit also varied by model and workload. Stronger models closed the
+completion gap on ordinary tasks with prompting alone. A separate retail
+study found no statistically significant difference in task success.
+The mutation tests also exposed gaps in coverage, missing 40 of 79
+deliberate policy changes.
 
 See the [airline experiments](benchmarks/airline/README.md) and
 [workflow authoring benchmark](benchmarks/workflows/README.md) for methods
@@ -256,18 +290,16 @@ and reproduction instructions.
 | Install a wheel, debug runs or operate the sandbox | [Playground and operations guide](ops/playground.md) |
 | Build and qualify a release | [Release guide](ops/RELEASE.md) · [Qualification runbook](ops/README.md) |
 
-## Where to contribute next
+## Contributing
 
-Potential improvements include prebuilt wheels for more platforms, examples
-for existing agent frameworks and tests for the surviving policy mutations.
-These are open areas for exploration, with no committed release dates.
+Good places to start include adding examples for existing agent frameworks,
+building wheels for more platforms, or writing a test that catches one of
+the policy changes the mutation suite missed.
 
-### Contributing
-
-For a new failure scenario or a policy change, include the
-expected decision and provider effects so reviewers can reproduce the case.
-See [authoring and diagnostics](ops/playground.md#author-and-diagnose)
-and run `make test` after bootstrap.
+When adding a failure scenario or changing a rule, describe the decision
+you expect and what the provider should receive. That gives reviewers a
+way to reproduce the case. See [authoring and diagnostics](ops/playground.md#author-and-diagnose)
+and run `make test` after `make bootstrap`.
 
 Follow the [security policy](SECURITY.md) to report vulnerabilities.
 YODEL is licensed under the [Apache License 2.0](LICENSE).
