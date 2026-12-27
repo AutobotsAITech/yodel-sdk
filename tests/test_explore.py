@@ -68,7 +68,8 @@ class Verdicts(unittest.TestCase):
             self.assertTrue(report["complete"])
             # Nothing is claimed about what the model doesn't cover.
             for property in ("privacy", "composition"):
-                self.assertEqual(rows(report, property)[0]["verdict"], "NOT_CHECKED")
+                self.assertEqual(rows(report, property)[0]["verdict"], "RUNTIME_CHECK")
+                self.assertTrue(rows(report, property)[0]["guard"])
 
     def test_skipped_approval_names_an_amount_and_the_guard_that_stops_it(self):
         report = judged("accounting.ap")

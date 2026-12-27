@@ -89,10 +89,10 @@ fn explain(text: &str, r: &V, names: &V) -> Option<String> {
         "DUPLICATE" if words.len() == 2 => format!("Something else is already called {second}."),
         "REMOVED" => {
             let (_, instead) = syntax::REMOVED.iter().find(|(word, _)| *word == second)?;
-            format!("{instead} `yodel fmt` rewrites older files.")
+            format!("{instead} `yodel migrate` rewrites older files.")
         }
         "ACTION_EXCLUDED" => format!("exports.json lists {second} under `excluded`, so no goal may allow it."),
-        "LANGUAGE_VERSION" => format!("This compiler reads language {}. `yodel fmt` rewrites older files.", syntax::LANGUAGE),
+        "LANGUAGE_VERSION" => format!("This compiler reads language {}. `yodel migrate` rewrites older files.", syntax::LANGUAGE),
         "PARAM_LITERAL" => "A default or a bound is written out, as in $100, 15m or 3. It can't be worked out from something else.".into(),
         "PARAM_TYPE" if second == "expected" => format!("This parameter is {}, and the value is {last}.", words.get(2)?),
         "PARAM_TYPE" if last == "table" => "Write `[parameters]` in yodel.toml, with one line for each value.".into(),

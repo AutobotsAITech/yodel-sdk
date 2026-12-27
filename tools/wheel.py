@@ -28,6 +28,16 @@ def build():
 
 
 def assemble(folder, tracked):
+    # Enforce the release gate even when invoked outside the Makefile.
+    for key in sorted(tracked):
+        path = Path(key)
+        if path.name == "module.yodel" and path.parts[0] in (
+            "packages",
+            "examples",
+            "fixtures",
+        ):
+            with y.load(y.ROOT / path.parent) as policy:
+                y.require_clean(policy.bundle)
     platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
     if platform.startswith("macosx_"):
         platform = "macosx_11_0_" + machine.machine()

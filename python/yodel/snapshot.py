@@ -53,6 +53,58 @@ def declaration(bundle: Data, kind: str) -> Data:
     return next(iter(declarations(bundle, kind).values()))
 
 
+def connector(bundle: Data, ex: Data, action: str) -> Data:
+    """Resolve the action's own locked manifest, including multi-action projects."""
+    decls = bundle["semantic"]["decls"]
+    module, _, name = action.rpartition(".")
+    binding = decls[f"{module}.binding.{name}"]
+    manifest = decls[binding["connector"]]["manifest"].rsplit(".", 1)[1]
+    found: Data = ex["connectors"][manifest]
+    return found
+
+
+def provider_payload(
+    bundle: Data, ex: Data, action: str, proposal: Data, *, tenant: str
+) -> Data:
+    """Project a typed proposal. Synthetic gateway-only fields need a trusted adapter."""
+    from copy import deepcopy
+
+    record = bundle["semantic"]["decls"][action]["input"][1]
+    check_value(proposal, record, ex, tenant)
+    permitted = connector(bundle, ex, action).get("permittedFields", [])
+    if not isinstance(permitted, list) or not all(
+        type(k) is str and k in proposal for k in permitted
+    ):
+        raise ValueError("PAYLOAD_MAPPING")
+
+    def allowed(ty: str, name: str, nested: bool) -> None:
+        # A manifest grants only the named top-level fields. An embedded
+        # record needs explicit disclosure permission for every child.
+        uses = bundle.get("fields", {}).get(ty, {}).get(name, {}).get("uses")
+        if (nested or uses is not None) and "disclosure" not in (uses or []):
+            raise ValueError(f"FIELD_DISCLOSURE {ty}.{name}")
+
+    def project(ty: str, value: Any) -> Any:
+        ty = expand(ty, ex)
+        if ty.startswith("Optional<"):
+            return None if value is None else project(ty[9:-1], value)
+        if ty.startswith("List<"):
+            return [project(ty[5:-1], v) for v in value]
+        if ty in ex["records"]:
+            out = {}
+            for name, inner in ex["records"][ty].items():
+                allowed(ty, name, True)
+                out[name] = project(inner, value[name])
+            return out
+        return deepcopy(value)
+
+    result = {}
+    for name in permitted:
+        allowed(record, name, False)
+        result[name] = project(ex["records"][record][name], proposal[name])
+    return result
+
+
 def limits(bundle: Data, ex: Data, action: str | None = None) -> dict[str, str]:
     """The lowest limit the policy sets on each meter, for one action or for all."""
     goal = declaration(bundle, "goal")
@@ -144,12 +196,25 @@ def parameters(name: str, snapshot: Data) -> Data:
     return trusted_parameters(bundle, ex, snapshot)
 
 
+def check_candidate(
+    candidate: Data, record: str, ex: Data, tenant: str, contract: Data
+) -> None:
+    """Check one proposal independently of the shared facts and other offers."""
+    check_value(candidate, record, ex, tenant)
+    with localcontext() as ctx:
+        ctx.prec = 80
+        for total, parts in contract.get("sums", {}).items():
+            values = [Decimal(candidate[k]) for k in parts]
+            if min(values) < 0 or sum(values) != Decimal(candidate[total]):
+                raise ValueError("AMOUNT_MISMATCH")
+
+
 def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     required = set(
         "request subject tenant history candidates instant cutoff trusted principal epoch deadline evidence".split()
     )
     optional = set(
-        "action guardMissing spendCap facts usage coverage remaining receipt issuer observed approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit".split()
+        "actor delegation action guardMissing spendCap facts usage coverage remaining receipt issuer observed approvals closed missingPolicy conflict paused prohibited unentitled ambiguous incomplete exhausted stepLimit".split()
     )
     # The compatibility pilot accepts extra catalog fields. TODO: let packages
     # declare snapshot extensions instead of matching the module name.
@@ -205,17 +270,13 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     if snapshot["subject"] != snapshot["request"][goal["subject"].split(".")[1]]:
         raise ValueError("SUBJECT")
     check_value(snapshot["history"], "History", ex, tenant)
-    check_value(snapshot["candidates"], "List<" + action["input"][1] + ">", ex, tenant)
-    # Verify arithmetic declared by the catalog before ranking, even if a
-    # proposal contains a plausible but incorrect delivered total.
-    contract = next(iter(ex["connectors"].values()))
+    record = action["input"][1]
+    if not isinstance(snapshot["candidates"], list):
+        raise ValueError(f"TYPE List<{record}>")
+    action_id = snapshot.get("action") or next(iter(declarations(bundle, "action")))
+    contract = connector(bundle, ex, action_id)
     for candidate in snapshot["candidates"]:
-        with localcontext() as ctx:
-            ctx.prec = 80
-            for total, parts in contract.get("sums", {}).items():
-                values = [Decimal(candidate[k]) for k in parts]
-                if min(values) < 0 or sum(values) != Decimal(candidate[total]):
-                    raise ValueError("AMOUNT_MISMATCH")
+        check_candidate(candidate, record, ex, tenant, contract)
     if snapshot.get("receipt") is not None:
         check_value(snapshot["receipt"], action["observes"][1], ex, tenant)
     if not isinstance(snapshot.get("approvals", []), list):

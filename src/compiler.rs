@@ -1145,7 +1145,9 @@ impl Env<'_> {
             if let Some(uses) = f.get_mut("uses") {
                 set(uses)?;
                 let known = |w: &V| {
-                    let mut all = "policy approval ranking disclosure effect model".split(' ');
+                    let mut all =
+                        "policy approval ranking disclosure effect model reviewer log export"
+                            .split(' ');
                     all.any(|k| w == k)
                 };
                 ensure(
@@ -1623,6 +1625,27 @@ fn build(
     let ex = full.as_ref().unwrap_or(own);
     let written = ast["decls"].clone();
     defaults(&mut ast["decls"], ex, module)?;
+    if syntax::expand(s(&r["source"]))?.is_some() {
+        let shop = engine::manifest(&format!("{module}.PlaceOrder"), &ast["decls"], ex)?;
+        let fields = arr(&shop["permittedFields"]);
+        ensure(
+            shop["amounts"]["spend"] == "total"
+                && shop["costs"]["writes"] == "1"
+                && arr(&shop["effect"]).iter().any(|x| x == "write")
+                && fields.len() == 2
+                && fields.contains(&json!("item"))
+                && fields.contains(&json!("quantity"))
+                && [
+                    "AtomicGuard",
+                    "AuthoritativeProof",
+                    "IntentCoverage",
+                    "OperationLookup",
+                ]
+                .iter()
+                .all(|cap| arr(&shop["requires"]).contains(&json!(format!("{pkg}.{cap}")))),
+            "PURCHASE_MANIFEST",
+        )?;
+    }
     let mut decls = ast["decls"].clone();
     let mut env = Env {
         ex,
@@ -1780,13 +1803,13 @@ fn build(
     checks.extend(lint::review(&written, &decls, ex, module)?);
     checks.extend(lint::unexplained(&messages, &decls));
     checks.extend(lint::mixed(&ast["mixed"]));
-    checks.extend(lint::unanswered(
-        &decls,
-        ex,
-        &env.fields,
-        &ast["unasked"],
-        module,
-    ));
+    let mut unasked = ast["unasked"].clone();
+    if let Some(review) = r.get("review")
+        && review["sourceDigest"] == digest(&r["source"])
+    {
+        lint::answers(review, ex, &decls, &mut env.fields, &mut unasked)?;
+    }
+    checks.extend(lint::unanswered(&decls, ex, &env.fields, &unasked, module));
     let language = syntax::LANGUAGE;
     let mut program = json!({"language":language,"ir":language,"minimum":language,"features":features,"packages":{(pkg):digest(own)},"decls":decls,"graphs":graphs});
     let mut sources = V::Null;
@@ -1815,8 +1838,8 @@ fn build(
     if !sources.is_null() {
         bundle["parameterSources"] = sources;
     }
-    if ast["unasked"].is_object() {
-        bundle["unasked"] = ast["unasked"].clone();
+    if unasked.is_object() {
+        bundle["unasked"] = unasked;
     }
     Ok((bundle, full))
 }

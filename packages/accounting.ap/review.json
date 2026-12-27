@@ -1,0 +1,45 @@
+{
+  "sourceDigest": "e298500b9533052b215d82fe4f6a858d5ad7e84bc71228657525c07a6d1685a3",
+  "unasked": {
+    "accounting.ap.CreateReviewCase": "Opening an internal review case neither posts a bill nor pays the vendor."
+  },
+  "unchecked": {
+    "LedgerView": {
+      "complete": "The ledger adapter derives history.vacant before either write.",
+      "cursor": "The ledger adapter derives history.vacant before either write.",
+      "final": "The ledger adapter derives history.vacant before either write.",
+      "key": "The ledger adapter derives history.vacant before either write.",
+      "pending": "The ledger adapter derives history.vacant before either write.",
+      "records": "The ledger adapter derives history.vacant before either write."
+    },
+    "PacketView": {
+      "account": "The host validates eligibility before setting history.supported.",
+      "active": "The host validates eligibility before setting history.supported.",
+      "amount": "The host performs the three-way comparison behind history.matched.",
+      "approved": "The host validates eligibility before setting history.supported.",
+      "approvedPrice": "The host performs the three-way comparison behind history.matched.",
+      "approvedTotal": "The host performs the three-way comparison behind history.matched.",
+      "complete": "The host freezes a supported disposition from the source packet before review.",
+      "currency": "The host validates eligibility before setting history.supported.",
+      "document": "The host freezes a supported disposition from the source packet before review.",
+      "key": "The host freezes a supported disposition from the source packet before review.",
+      "opened": "The host validates eligibility before setting history.supported.",
+      "ordered": "The host performs the three-way comparison behind history.matched.",
+      "period": "The host validates eligibility before setting history.supported.",
+      "po": "The host performs the three-way comparison behind history.matched.",
+      "poVendor": "The host performs the three-way comparison behind history.matched.",
+      "price": "The host performs the three-way comparison behind history.matched.",
+      "qty": "The host performs the three-way comparison behind history.matched.",
+      "receipt": "The host performs the three-way comparison behind history.matched.",
+      "receiptPO": "The host performs the three-way comparison behind history.matched.",
+      "received": "The host performs the three-way comparison behind history.matched.",
+      "recomputedTotal": "The host performs the three-way comparison behind history.matched.",
+      "supported": "The host validates eligibility before setting history.supported.",
+      "versions": "The host freezes a supported disposition from the source packet before review."
+    },
+    "Receipt": {
+      "effectiveAt": "The host checks timeliness separately from the committed disposition.",
+      "record": "The ledger assigns this reference. The operation, key and payload identify the write."
+    }
+  }
+}

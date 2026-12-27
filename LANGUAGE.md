@@ -24,6 +24,45 @@ algorithms in Python.
 * [Choose what an approval covers](#choose-what-an-approval-covers)
 * [Describe fields](#describe-fields)
 
+## Start with a single item
+
+`yodel init orders --template simple` installs the purchase connector, its lock,
+eight examples and a short policy. The repository example uses the following module.
+
+```text
+language 2.1
+import purchase.core
+
+goal BuyItem for request: Request {
+    use SingleItemPurchase version 1 {
+        item request.item
+        maximum $300
+        ask Buyer above $100
+        prefer delivery within 3d
+    }
+}
+```
+
+Version 1 accepts these four clauses in order in a standalone goal. Supply
+a field of the request, literal USD limits with the approval threshold between
+zero and the cap, a declared buyer role and a positive duration. The goal checks
+the order total and cumulative spend against the same maximum. It requires a
+matching item, a single unit, one write, a matching current quote, one-use approval
+above the threshold and an accepted receipt at the quoted price. The purchase
+manifest must cover the write, count the total, provide the required guarantees
+and permit exactly item and quantity. An incompatible connector fails compilation.
+
+`yodel review orders` shows the resulting rules and links to numbered case
+expectations where available. Those expectations are inputs to `yodel test`.
+Its fixture helper can synthesize matching quotes. Also test an independent stale,
+contradictory or wrong-issuer quote. The receipt in this template omits quantity.
+
+`yodel expand orders` prints the ordinary declarations with the same semantics,
+including the 15-minute quote age, 30-minute approval and 24-hour duplicate claim.
+Line numbers marked `expanded` refer to that output. To add exceptions, save
+the output separately, review it and replace the module with that file.
+The compiler rejects extra declarations mixed into the shorthand.
+
 ## The parts of a policy
 
 ```text
@@ -97,11 +136,16 @@ before any is chosen. So the place doesn't change which proposal wins:
 * Put what every use of the action needs in `action`.
 * Put what holds for the whole goal, such as `history.clear`, in `goal`.
 
-If the favourite proposal fails a rule, the next one is tried. That includes one whose
-fact is out of date. `facts` still says what to look up again if none passes.
+Rules and remaining budgets filter each candidate before ranking. With $80 left,
+a $70 slower offer beats a $90 fast offer. A stale quote can exclude one option.
+A source fault that requires investigation blocks the batch. The first differing
+`prefer` wins, followed by the manifest's outcome order and a deterministic
+comparison of the proposal. A host chooser may pick another passing option.
+Make a binding condition a `require`.
 
-All of them are judged again when the receipt comes in, except how old each fact is. By
-then every fact is old. An age that `evidence` asks for does count.
+Verify only the proposal that was authorized. Verification checks the terms again
+without charging the completed operation twice. Quote age at dispatch and an age
+required by the receipt evidence are separate checks.
 
 ### What the compiler fills in
 
@@ -236,6 +280,7 @@ check off.
 | Field | Contents |
 | --- | --- |
 | `request`, `subject`, `tenant`, `principal` | What was asked, about what, and for whom |
+| `actor`, `delegation` | Optional authenticated delegate and ordered grants from the principal. See [delegation](RUNNER.md#delegating-a-request) |
 | `candidates` | The proposals to choose from |
 | `action` | The full name of the action, required if the module declares several |
 | `facts` | For each fact, its `issuer`, when it was `observed` and its `rows` |
@@ -284,7 +329,15 @@ In Python, `CompileError.diagnostics` has the same details as data, with `line`,
 `column` and `hint`.
 
 Warnings mark rules that compile but may not say what you meant. They appear
-under `checks`, and `yodel check --strict` fails on them.
+under `checks`, and `yodel check --strict` fails on them. The SDK also applies
+this gate on activation and to reference projects when building its wheel.
+
+A sealed package can keep explanations in [review.json](packages/accounting.ap/review.json)
+to preserve the exact policy source for cross-version replay. The SDK requires
+the same `sourceDigest` as the sealed outcome. The file accepts only
+`unchecked` field reasons and `unasked` reasons for writes without approvals.
+The compiler checks these answers for relevance. They cannot grant field
+permissions or change the program. They are part of the activation bundle.
 
 | Warning | Meaning |
 | --- | --- |
@@ -535,6 +588,10 @@ yodel verify accounting.ap
 | `NOT_CHECKED` | Nothing is known, because the policy can't express it yet |
 | `PROVEN` | It holds on every path |
 
+Privacy and delegation are runtime checks. The graph cannot prove what a
+custom adapter sends or who authenticated the actor. A host must verify
+the controls for its deployed version. See [activation](SDK.md#activation).
+
 A proof assumes that each result means what the graph says, and that the host commits
 each one through the transition check.
 
@@ -623,9 +680,12 @@ they [bind a contract](#choose-what-an-approval-covers).
 
 ## Move from language 2.0
 
-`yodel fmt` rewrites a policy, its `exports.json` and its lock. It says what it did, and
-stops with `MIGRATE` where you have to decide. The compiler names the replacement of each word
-that is gone.
+`yodel fmt` only wraps lines and checks that the parsed policy is unchanged.
+`yodel fmt --check` checks layout without writing. Run `yodel migrate` to
+preview the changes to a legacy policy, its exports and lock. Run
+`yodel migrate --apply` to write them. If a choice needs human review, the
+command stops with `MIGRATE`. Keep the previous revision and replay cases
+against both versions before moving traffic. Pin `language 2.1` in release files.
 
 | Before | Now |
 | --- | --- |
@@ -1183,7 +1243,7 @@ record Vote {
 | --- | --- | --- |
 | `description`, `unit` | Text | |
 | `unchecked` | Text that says why no rule reads the field | [A rule would do as well](#answer-what-the-compiler-asks), and none does |
-| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model` | The field is used only as listed. Without `disclosure` it can't be sent. List only `ranking` for one that a model wrote |
+| `uses` | `policy`, `approval`, `ranking`, `disclosure`, `effect`, `model`, `reviewer`, `log`, `export` | A list restricts each use. A field with a list must include `disclosure` to go to a provider. |
 | `example`, `counterexample` | Literals, repeatable | They have the field's type and don't overlap |
 
 Descriptions stay outside the program digest, so better wording doesn't void
@@ -1198,9 +1258,17 @@ yodel describe shopping --format model --record DeliveredPrice
 
 `docs` prints Markdown tables. `cases` lists examples, counterexamples and the
 values on each side of every limit in the rules. `completions` lists names and
-types for an editor. `model` prints a JSON Schema for a prompt. It leaves out
-fields whose `uses` omits `model`, so give every private field a `uses` list. In
-Python, use `yodel.describe`.
+types for an editor. `model` prints a JSON Schema for a prompt. A field is
+hidden unless its `uses` explicitly includes `model`. This applies at every
+level, including inside optional records and lists. The brief follows the
+same rule. `reviewer`, `log` and `export` each grant separate access.
+`approval` allows a field to affect the approval decision and binding.
+Only `reviewer` includes it in the structured question sent for review.
+
+A connector grants access to top-level fields via its locked `permittedFields`.
+A local `uses` list can further restrict that grant. Every nested child needs
+explicit `disclosure`. A provider cannot receive a field solely because it has
+`uses [disclosure]`. The connector must allow it too.
 
 ## Write it from Python
 

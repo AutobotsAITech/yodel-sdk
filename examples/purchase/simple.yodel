@@ -1,0 +1,11 @@
+language 2.1
+import purchase.core
+
+goal BuyItem for request: Request {
+    use SingleItemPurchase version 1 {
+        item request.item
+        maximum $300
+        ask Buyer above $100
+        prefer delivery within 3d
+    }
+}

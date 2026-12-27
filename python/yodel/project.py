@@ -33,7 +33,7 @@ def create(root: Path, files: dict[str, bytes]) -> None:
                 f.write(content)
 
 
-TEMPLATES = {"purchase": "examples/purchase"}
+TEMPLATES = {"purchase": "examples/purchase", "simple": "examples/purchase"}
 
 
 def start(name: str, template: str) -> Data:
@@ -44,9 +44,10 @@ def start(name: str, template: str) -> Data:
         raise ValueError("PATH_ESCAPE")
     files = {}
     for file in ("yodel.toml", "module.yodel", "exports.json", "cases.json"):
-        text = read(source, file).decode()
-        text = text.replace(f"{template}.core", f"{name}.core")
-        text = text.replace(f'id = "{template}"', f'id = "{name}"')
+        short = template == "simple" and file == "module.yodel"
+        text = read(source, "simple.yodel" if short else file).decode()
+        text = text.replace(f"{source.name}.core", f"{name}.core")
+        text = text.replace(f'id = "{source.name}"', f'id = "{name}"')
         files[file] = text.encode()
     files["yodel.lock"] = canonical(pins(files.__getitem__)) + b"\n"
     root.mkdir(exist_ok=True)

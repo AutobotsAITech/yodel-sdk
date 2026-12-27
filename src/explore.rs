@@ -765,25 +765,20 @@ fn judge(name: &str, g: &V, ex: &V, decls: &V, map: Map) -> Result<Vec<V>, Strin
             report.row("compensation", verdict, claim, more);
         }
     }
-    for (property, claim, detail) in [
-        (
-            "privacy",
-            "Sensitive values stay with those allowed to see them",
-            "Fields have no sensitivity labels yet",
-        ),
-        (
-            "composition",
-            "Delegation never adds authority",
-            "The language has no delegation yet",
-        ),
-    ] {
-        report.row(
-            property,
-            "NOT_CHECKED",
-            claim.into(),
-            json!({"detail":detail}),
-        );
-    }
+    // These boundaries are enforced outside graph traversal. Never report
+    // either as proven by reachability alone.
+    report.row(
+        "privacy",
+        "RUNTIME_CHECK",
+        "Only permitted fields reach models and providers".into(),
+        json!({"guard":"Use model projections and enforce the bound connector’s permittedFields at handoff. Custom adapters must enforce the same boundary."}),
+    );
+    report.row(
+        "composition",
+        "RUNTIME_CHECK",
+        "Delegation never adds authority".into(),
+        json!({"guard":"Authenticate the actor and reload grants before dispatch. The evaluator checks each link, action, subject, tenant, expiry and revocation."}),
+    );
     Ok(report.rows)
 }
 fn writes<'a>(m: &Model<'a>, g: &'a V, decls: &'a V) -> Vec<Write<'a>> {

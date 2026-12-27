@@ -71,14 +71,6 @@ def summary(record: Data, run: str, index: int | None = None) -> Data:
     )
 
 
-def strict(args: argparse.Namespace, bundle: Data) -> None:
-    warnings = [c for c in bundle["checks"] if c["result"] == "WARNING"]
-    if args.strict and warnings:
-        raise ValueError(
-            "\n".join(f"{c['code']} {c['rule']} {c['detail']}" for c in warnings)
-        )
-
-
 def compare(args: argparse.Namespace) -> Any:
     """Compare a package with another version of its rules."""
     from yodel import project
@@ -117,29 +109,47 @@ def compare(args: argparse.Namespace) -> Any:
 
 
 def arrange(args: argparse.Namespace) -> Any:
-    """Bring a module up to date and wrap its long lines, or say that it needs it."""
+    """Wrap lines, or preview an explicit migration before applying it."""
+    from difflib import unified_diff
     from yodel import migrate, project
 
     root = project.locate(args.package)
     path = root / "module.yodel"
     old = yodel.read(root, path.name).decode()
-    exported = migrate.exports(root)
-    ex = exported[0] if exported else yodel.read(root, "exports.json")
-    current, notes = migrate.rewrite(old, yodel.parse_exports(ex))
+    current = old
+    notes: list[str] = []
+    updates: dict[str, bytes] = {}
+    if args.command == "migrate":
+        exported = migrate.exports(root)
+        ex = exported[0] if exported else yodel.read(root, "exports.json")
+        current, notes = migrate.rewrite(old, yodel.parse_exports(ex))
+        if exported:
+            updates.update(zip(("exports.json", "yodel.lock"), exported))
     new = layout.tidy(current)
-    changed = new != old or exported is not None
-    if changed and args.check:
-        raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
+    parts = dict(module=root.name, file=path.name)
+    includes = yodel.included(root, current)
+    layout.check(dict(parts, source=current, includes=includes), new)
     if new != old:
-        # An older file doesn't parse as it is, so compare from where it was rewritten.
-        parts = dict(module=root.name, file=path.name)
-        includes = yodel.included(root, current)
-        layout.check(dict(parts, source=current, includes=includes), new)
-        path.write_text(new)
-    if exported:
-        for name, content in zip(("exports.json", "yodel.lock"), exported):
-            (root / name).write_bytes(content)
-    return dict(file=str(path), changed=changed, notes=notes)
+        updates[path.name] = new.encode()
+    changes = {k: v for k, v in updates.items() if yodel.read(root, k) != v}
+    if args.command == "migrate" and not args.apply:
+        preview = "".join(
+            "".join(
+                unified_diff(
+                    yodel.read(root, k).decode().splitlines(True),
+                    v.decode().splitlines(True),
+                    fromfile=k,
+                    tofile=k,
+                )
+            )
+            for k, v in changes.items()
+        )
+        return dict(preview=preview, notes=notes, changed=False)
+    if changes and args.command == "fmt" and args.check:
+        raise ValueError(f"LAYOUT Run yodel fmt {args.package or ''}".rstrip())
+    for name, content in changes.items():
+        (root / name).write_bytes(content)
+    return dict(file=str(path), changed=bool(changes), notes=notes)
 
 
 def examine(root: Path, title: str | None) -> Data:
@@ -236,9 +246,15 @@ def execute(args: argparse.Namespace) -> Any:
         return project.init(args.name)
     if cmd == "generate":
         return project.generate(args.kind, args.name)
+    if cmd in ("review", "expand"):
+        from yodel.summary import expand, summary as policy_summary
+
+        root = project.locate(args.package)
+        return (policy_summary if cmd == "review" else expand)(root)
     if cmd == "describe":
-        bundle = yodel.compile(args.package)
-        exports, _ = yodel.closure(yodel.directory(args.package))
+        found = policy.sources(project.locate(args.package))
+        exports = found["exports"]
+        bundle = yodel.call("compile", **found)
         return {
             "docs": lambda: describe.documentation(bundle),
             "completions": lambda: describe.completions(bundle, exports, args.prefix),
@@ -259,7 +275,8 @@ def execute(args: argparse.Namespace) -> Any:
             found = policy.sources(project.locate(name))
             bundle = yodel.call("compile", **found)
             name = found["module"]
-            strict(args, bundle)
+            if args.strict:
+                yodel.require_clean(bundle)
             result[name] = (
                 bundle
                 if args.full
@@ -270,7 +287,7 @@ def execute(args: argparse.Namespace) -> Any:
         return measure(args)
     if cmd == "diff":
         return compare(args)
-    if cmd == "fmt":
+    if cmd in ("fmt", "migrate"):
         return arrange(args)
     if cmd == "verify":
         return judge(args)
@@ -437,7 +454,10 @@ def main() -> None:
     p.add_argument("package", nargs="?")
     p.add_argument("--full", action="store_true")
     p.add_argument("--strict", action="store_true", help="fail on compiler warnings")
-    p = sub.add_parser("fmt", help="update older syntax and wrap long lines")
+    p = sub.add_parser("migrate", help="preview a migration to language 2.1")
+    p.add_argument("package", nargs="?")
+    p.add_argument("--apply", action="store_true", help="write the migration")
+    p = sub.add_parser("fmt", help="wrap long lines without migrating")
     p.add_argument("package", nargs="?")
     p.add_argument("--check", action="store_true", help="fail instead of writing")
     p = sub.add_parser("verify", help="judge every path of a workflow graph")
@@ -447,6 +467,12 @@ def main() -> None:
         "--save", action="store_true", help="keep each counterexample as a test"
     )
     p.add_argument("--states", type=int, default=8192, help="stop after this many")
+    for name, purpose in [
+        ("review", "show effective rules, effects, approvals and proof"),
+        ("expand", "print the checked, expanded source"),
+    ]:
+        p = sub.add_parser(name, help=purpose)
+        p.add_argument("package", nargs="?")
     p = sub.add_parser("describe")
     p.add_argument("package")
     p.add_argument(

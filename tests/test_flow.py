@@ -147,7 +147,10 @@ class Flows(unittest.TestCase):
 
         def buy(offer):
             """Search, review and ask. Says whether a person had to answer."""
-            now = dict(snap, candidates=[offer])
+            # The fixture is post-purchase. This is a new pre-dispatch review.
+            now = dict(
+                snap, candidates=[offer], usage=dict.fromkeys(snap["usage"], "0")
+            )
             now["facts"] = dict(Current=dict(snap["facts"]["Current"], rows=[offer]))
             result = y.call("evaluate", **trusted_parameters(built, exports, now))
             self.assertTrue(current(result))

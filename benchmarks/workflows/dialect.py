@@ -2,7 +2,7 @@
 
 Prompts and recorded answers stay byte for byte as they were, so their scores can
 be reproduced. This rewrites the forms the language has since dropped into
-their exact equivalents. `yodel fmt` does the same for a project that is older than
+their exact equivalents. `yodel migrate` does the same for a project that is older than
 language 2.1. Any other difference still fails to compile.
 """
 

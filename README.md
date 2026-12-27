@@ -23,6 +23,24 @@ in the PostgreSQL and Temporal sandbox. Neither environment can place real
 orders, book tables, or move money. The API may change before v1.0.
 YODEL is licensed under the [Apache License 2.0](LICENSE).
 
+## Start with one purchase
+
+Use the [short form](examples/purchase/simple.yodel) to specify the item, spending
+limit, approval threshold and delivery preference. From a built checkout, run
+
+```sh
+./yodel init orders --template simple
+./yodel check orders --strict
+./yodel review orders
+./yodel test orders
+./yodel expand orders > orders/expanded.yodel
+```
+
+The review shows what the buyer must approve, what the shop receives, which
+receipt counts and what the host must enforce. The expanded file is an ordinary
+policy. Compare it with `module.yodel` before adopting it for custom rules.
+The installed CLI uses `yodel` in place of `./yodel`.
+
 ## How YODEL fits into your application
 
 1. **Define the workflow in Python.** Use the SDK to describe agents, their

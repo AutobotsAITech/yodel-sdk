@@ -267,14 +267,19 @@ class Scene:
 
     def say(self, yes: bool = True, key: str = "a") -> tuple[Question, ...]:
         """Answer every open question about a request."""
-        questions = self.run(key).questions
+        run = self.run(key)
+        questions = run.questions
         if not questions:
             raise Failed("Nobody was asked, although this request needs a yes")
         self.later(timedelta(seconds=1))
         for q in questions:
             self.stage.person(q, yes)
             if yes:
-                self.agreed.setdefault(key, []).append(q.proposal)
+                # Compare dispatch against the exact terms in trusted run state.
+                # A reviewer receives only its permitted fields.
+                if run.proposal is None:
+                    raise Failed("An approval needs a proposal")
+                self.agreed.setdefault(key, []).append(run.proposal)
         self.later(timedelta(seconds=1))
         return questions
 
@@ -327,7 +332,7 @@ class Scene:
             if got.fields != checked:
                 raise Failed(
                     f"The provider got {got.fields}, but {checked} was checked. "
-                    "Send what is in `order.proposal`"
+                    "Send what is in `order.payload`"
                 )
             asked = any(h["what"] in ("yes", "no") for h in run.history)
             terms = [{f: p[f] for f in fields} for p in self.agreed.get(key, [])]

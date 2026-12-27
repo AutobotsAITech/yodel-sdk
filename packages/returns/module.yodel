@@ -45,3 +45,7 @@ action OpenReturn for p: ReturnOption {
     acquire Once(p.intent)
     confirm Proof
 }
+
+record ReturnOption {
+    order unchecked "The subject identifies the return and the receipt must match the line and payment."
+}

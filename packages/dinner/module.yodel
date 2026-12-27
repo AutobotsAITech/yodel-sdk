@@ -49,3 +49,8 @@ action ReserveTable for p: TableOffer {
     acquire Once(p.intent)
     confirm Proof
 }
+
+record TableOffer {
+    restaurant unchecked "Any restaurant satisfying the dinner constraints is eligible."
+    slot unchecked "The policy checks the slot time and the receipt identifies the offer."
+}

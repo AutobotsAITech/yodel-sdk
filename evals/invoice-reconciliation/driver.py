@@ -16,6 +16,7 @@ from yodel import recover
 from yodel.brief import brief
 from yodel.facts import current
 from yodel.flow import Flow
+from yodel.describe import model_fields
 from yodel.turn import MemoryLedger, run
 from yodel.world import instant
 
@@ -173,6 +174,10 @@ class Job:
             view=dict(pages=["page1"]),
             evidence=dict(page1=text),
             exports=self.ex,
+            bundle=model_fields(
+                DocumentView=["pages"],
+                Invoice=["number", "vendor", "po", "quantity", "price", "amount"],
+            ),
             binding=self.binding,
             ledger=self.turns,
             tenant="eval",

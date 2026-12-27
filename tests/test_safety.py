@@ -186,7 +186,8 @@ class Budgets(Case):
             ("elapsedSeconds", "7200", "ALLOW"),
             ("elapsedSeconds", "7201", "BUDGET_EXHAUSTED"),
             ("spend", "50", "ALLOW"),
-            ("spend", "50.01", "BUDGET_EXHAUSTED"),
+            ("spend", "50.01", "ALLOW"),  # The $230 alternative fits.
+            ("spend", "70.01", "BUDGET_EXHAUSTED"),
         ]:
             with self.subTest(meter=meter, used=used):
                 usage = dict(snap["usage"], **{meter: used})

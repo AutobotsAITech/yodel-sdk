@@ -58,5 +58,17 @@ evidence Placed for c: Cart observes o: Order {
 }
 
 record Cart {
+    id uses [policy, approval, model]
+    total uses [policy, approval, model]
+    known uses [policy, approval, ranking, model]
+    arrives uses [policy, approval, model]
+    rating uses [policy, approval, model]
     seller unchecked "Any shop will do if its rating is good enough. A new one is always asked about."
+}
+
+// The shop needs each line to fulfill the order. No line goes to a model by default.
+record Line {
+    item uses [policy, approval, disclosure]
+    price uses [policy, approval, disclosure]
+    quantity uses [policy, approval, disclosure]
 }

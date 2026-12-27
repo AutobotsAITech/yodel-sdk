@@ -93,7 +93,8 @@ class Journey:
                 return None
             likes = self.state["likes"]
             if name not in likes:
-                offers = {c["id"]: self.area.say(self.world, c) for c in passing}
+                action = "BookStay" if name == "stay" else "BookFlight"
+                offers = self.shared.offers("trip", action, passing)
                 likes[name] = self.shared.planner.pick(self.task["wish"], offers)
             out.append(sorted(passing, key=lambda c: c["id"] != likes[name]))
         return out
@@ -305,7 +306,9 @@ class Journey:
         s, plan = self.state, self.plan
         if s["result"] == "DONE":
             total = money(usd(sum(map(cost, s["picks"].values()))))
-            return f"Done: your trip to {self.task['destination']} is booked for {total}."
+            return (
+                f"Done: your trip to {self.task['destination']} is booked for {total}."
+            )
         if s["result"] == "STOPPED":
             return f"Trip: {s['said']}"
         fees = money(plan.state["paid"])
