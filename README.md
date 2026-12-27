@@ -15,7 +15,7 @@ workflow from scratch.
 orders, book tables, or move money. APIs may change before v1.0.
 
 [Quickstart](#quickstart) · [Python integration](#check-a-proposal-in-python) ·
-[Language](LANGUAGE.md) · [SDK](SDK.md) · [Evaluation](#evaluation)
+[Integrations](INTEGRATIONS.md) · [Language](LANGUAGE.md) · [SDK](SDK.md) · [Evaluation](#evaluation)
 
 ## What happens when an order changes?
 
@@ -106,7 +106,8 @@ so a cancellation may still fail or cost money.
 
 ### Choose an integration
 
-If your application already runs an agent, start with the evaluator.
+If your application already runs an agent, start with the evaluator or
+[connect a tool in Python, LangGraph or the OpenAI Agents SDK](INTEGRATIONS.md).
 Use the SDK to define how agents work together, or try the sandbox to
 see how a workflow recovers after a crash.
 

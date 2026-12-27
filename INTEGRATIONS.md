@@ -1,115 +1,201 @@
-# Use YODEL with an existing agent framework
+# Use YODEL with an existing agent
 
-Keep your agent's planner and put YODEL where the framework would normally
-call a tool. In these examples the agent proposes `checkout(quote_id="QuoteA")`.
-The host looks up the order, asks the buyer to review a $250.01 purchase and
-checks the merchant's receipt before returning `ACHIEVED`.
+Keep your planner and intercept the tool call before it reaches the provider.
+The agent proposes `checkout(quote_id="QuoteA")`. Your application looks up
+the order and asks YODEL two questions at different points in the workflow.
 
-| Framework | Where to add YODEL | How to pause for review |
+- **May we buy it?** The [shopping policy](packages/shopping/module.yodel)
+  allows up to $300 delivered. Above $250, the buyer must approve the exact order.
+- **Did we buy it?** The merchant must provide a matching receipt. A successful
+  tool call alone cannot establish that the buyer's goal was achieved.
+
+Start with [plain Python](#run-a-checkout), [LangGraph](#langgraph) or the
+[OpenAI Agents SDK](#openai-agents-sdk). All three run the same scenarios
+with the Rust evaluator and an in-memory merchant. They use scripted buyer
+responses and make no model calls. **YODEL v0.1 ships with synthetic providers
+only.** No example places a real order.
+
+## Choose where to integrate
+
+| What you need | Where YODEL fits | What your application owns |
 | --- | --- | --- |
-| [LangGraph](#langgraph) | In a node between the planner and the tool | Call `interrupt` and resume the same thread with `Command`. |
-| [OpenAI Agents SDK](#openai-agents-sdk) | In a function tool and its `needs_approval` callback | Inspect the interrupted call, record a decision and resume the run state. |
+| Evaluate proposals | Call [`policy.evaluate`](#build-a-trusted-snapshot) before a tool runs | Identity, current facts, usage and the decision to stop |
+| Enforce consent | Wrap the tool and [pause for review](#how-the-checkout-works) | Displaying the order, authenticating the buyer and recording their answer |
+| Recover across restarts | Use the [sandbox gateway](#connect-the-gateway) for reservation, dispatch and reconciliation | Stable command IDs, durable workflow state and a trusted worker |
 
-**What runs locally.** Both examples use the actual framework and YODEL's Rust
-evaluator. The [BUY03 shopping scenario](examples/shopping/README.md) supplies
-the order, scripted consent and synthetic receipt. There is no model API call,
-database or live purchase. The examples replay an existing outcome. For a
-worker that sends requests, see [Connect the gateway](#connect-the-gateway).
+The first two paths can run without a database. The third adds a durable
+boundary between a policy decision and a provider request.
 
-## Set up the examples
+```mermaid
+flowchart TD
+    A[Agent proposes a quote ID] --> H[Host resolves trusted facts]
+    H --> E[Evaluate proposal]
+    E -->|DENY| S[Stop or replan]
+    E -->|NEEDS_APPROVAL| R[Show the saved terms]
+    R -->|Declined| D[End this checkout]
+    R -->|Approved| C[Record consent for those terms]
+    C --> H
+    E -->|ALLOW| G[Gateway rechecks and reserves]
+    G -->|RESERVED| W[Worker checks and dispatches]
+    W -->|Receipt| V[Verify evidence]
+    W -->|Reply lost| L[Look up original operation]
+    L --> V
+    V -->|Matching proof| F[Report success]
+    V -->|Missing or conflicting proof| P[Keep pending or escalate]
+```
 
-Run the examples from the repository root. Follow the
-[build prerequisites](README.md#try-the-offline-playground) and run
-`make bootstrap` once to build YODEL. Each script declares its own framework
-dependency. On the first run, `uv` downloads that dependency into a separate
-environment. You can run either example independently.
+## Run a checkout
 
-| Script | Run from the repository root |
+From the repository root, follow the [build prerequisites](README.md#quickstart)
+and run `make bootstrap` once. Then run any one of these commands. Each
+framework script declares its own dependencies, which `uv` downloads on first use.
+
+| Example | Command |
 | --- | --- |
+| [Plain Python](examples/checkout_replay.py) | `PYTHONPATH=python .venv/bin/python examples/checkout_replay.py` |
 | [LangGraph](examples/langgraph_checkout.py) | `PYTHONPATH=python uv run --python 3.12 examples/langgraph_checkout.py` |
 | [OpenAI Agents SDK](examples/openai_agents_checkout.py) | `PYTHONPATH=python uv run --python 3.12 examples/openai_agents_checkout.py` |
 
-Both scripts print the total presented for approval and the verified outcome.
+The default [BUY03 scenario](examples/shopping/README.md) prints the
+total shown to the buyer, then the result after receipt verification.
 
 ```text
 250.01
 ACHIEVED
 ```
 
-## Shared checkout helper
+Append `--case BUY05` to see why approval needs to cover the exact terms.
+The price changes after the first approval. The original consent cannot
+authorize the revised order, even though the quote ID stays the same.
 
-Both scripts import [`Checkout`](examples/checkout_replay.py).
-The host owns the [shopping policy](packages/shopping/module.yodel), catalog,
-approval and evidence. The agent supplies only a quote ID. `yodel.evaluate`
-returns both the decision and the selected order, so the host can check that
-the agent requested the same quote the policy evaluated.
+```text
+270
+290
+ACHIEVED
+```
 
-`Fixture.run()` simulates the whole scenario up front. The helper starts at
-the first snapshot. `replay_review()` advances to the recorded response for
-these cases. Only the fixture can supply the YODEL approval in this demo.
-`finish()` checks the terms again before it reads the receipt. An `ALLOW`
-for the action and an `ACHIEVED` goal answer different questions.
+Try `--case BUY05 --decline-revised`. The buyer sees both totals, then
+the checkout ends with `DECLINED` and zero merchant calls.
+
+## How the checkout works
+
+[`Checkout`](examples/checkout_replay.py) reads the starting catalog and
+scenario inputs from the playground. It evaluates each proposal as it arrives.
+The merchant creates a receipt only after the host submits an authorized order.
+
+1. **Check the proposal.** `check()` calls `policy.evaluate`. If YODEL selects
+   a different quote, the host returns `DENY`. For review, it saves the
+   selected terms, operation and fingerprint together.
+2. **Collect consent.** Show the seller, item, quantity, price, tax, shipping
+   and total. The scripts print only the total. A refusal ends this checkout.
+   On approval, `respond()` calls `policy.approval` with the saved fingerprint
+   and the buyer's role. The host must authenticate the buyer first.
+3. **Recheck before submitting.** Refresh the catalog, clock, history and
+   usage. `finish()` checks again and stops on every result except `ALLOW`.
+   In BUY05, the updated price requires a new review. Approval also expires
+   after 30 minutes under this policy.
+4. **Verify the receipt.** `policy.verify` checks the merchant's evidence
+   against the order and operation. The example reports `ACHIEVED` only after
+   verification succeeds. A mismatched commitment leaves it `PENDING`.
+
+The examples use one host per checkout. Their in-memory result prevents
+repeat calls in that process. For concurrent workers or restarts, use
+[durable reservations and reconciliation](#connect-the-gateway).
+
+### Build a trusted snapshot
+
+For another framework, intercept its tool proposal and replace the example's
+[synthetic catalog](python/yodel/world.py) with your own trusted lookup.
+Keep the policy, tenant, principal, budget, clock and evidence outside the
+model's arguments. Remove any direct path to the unguarded checkout tool.
+
+Here is a complete first evaluation using the shopping package's Python API.
+Run it from the repository root. The example constructs one catalog row and
+starts a new objective with zero usage.
+
+```sh
+PYTHONPATH=python .venv/bin/python - <<'PY'
+from datetime import datetime, timedelta, timezone
+import yodel
+
+def ref(kind, key):
+    return dict(type=kind, id=key, tenant="shop", catalog="demo")
+
+request = dict(subject=ref("Intent", "P17"))
+quote_id = "QuoteA"  # The only argument supplied by the planner.
+offer = dict(
+    id="A", intent=request["subject"], version="1", brand="Sony",
+    item=ref("Item", "HeadphonesA"), seller=ref("Seller", "SellerA"),
+    quote=ref("Quote", "QuoteA"), stock=ref("Stock", "StockA"),
+    newItem=True, approved=True, inStock=True, noiseCanceling=True,
+    quantity="1", price="230", tax="15", shipping="5.01", total="250.01",
+)
+now = datetime.now(timezone.utc)
+with yodel.load("packages/shopping") as policy:
+    intake = policy.intake(request, "shop")
+    if intake["verdict"] != "ALLOW":
+        raise SystemExit(intake["verdict"])
+    facts = policy.snapshot(
+        tenant="shop", principal="ana", request=request, candidates=[offer],
+        facts={"Current": policy.fact("Current", [offer], at=now)},
+        history=dict(complete=True, clear=True, verified=False),
+        now=now, deadline=now + timedelta(hours=2),
+        usage=policy.usage(), trusted=True,
+    )
+    result = policy.evaluate(facts)
+    verdict = result["decision"]["verdict"]
+    if verdict in ("ALLOW", "NEEDS_APPROVAL"):
+        if result["selected"]["quote"]["id"] != quote_id:
+            verdict = "DENY"
+    print(verdict)  # NEEDS_APPROVAL
+PY
+```
+
+`intake` validates the buyer's request. The host still needs to resolve
+the quote and check who can act for that buyer. `trusted=True` declares
+where the facts came from. Setting it cannot authenticate model-supplied data.
+On later checks, load actual usage and outstanding commitments. Resetting
+usage on a retry can make an exhausted budget appear available again.
+
+For the rest of the flow, follow [`respond` and `finish`](examples/checkout_replay.py).
+The synthetic merchant has a known issuer. In your adapter, authenticate the
+source of the receipt before supplying the issuer and evidence to YODEL.
 
 ## LangGraph
 
-Run [`examples/langgraph_checkout.py`](examples/langgraph_checkout.py)
-with a scripted refusal after [setup](#set-up-the-examples).
+[The graph](examples/langgraph_checkout.py) separates evaluation, review
+and execution. Route the planner's proposal to `evaluate`. When review is
+required, the graph checkpoints the terms before entering `review_order`.
 
-```sh
-PYTHONPATH=python uv run --python 3.12 examples/langgraph_checkout.py --decline
-```
-
-Expect `250.01` then `DECLINED`. The graph stops before the receipt check.
-
-In an existing graph, route the planner's checkout proposal to this node.
-The example starts directly at the node with the planner's proposed quote.
-[LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
-restart the node when the caller resumes the same thread. Keep everything
-before `interrupt()` safe to repeat. Here that work only replays local data.
+[LangGraph restarts the interrupted node](https://docs.langchain.com/oss/python/langgraph/interrupts)
+on resume. Always consume the answer to the saved review first. If a $270
+order drops to $240 while the buyer is declining, a fresh evaluation at the
+top of the review node could skip the interrupt and lose that refusal.
 
 ```python
-def checkout(state: State) -> State:
-    # On resume LangGraph restarts this node. Keep the first check read-only.
-    quote = state["quote_id"]
-    verdict, order = host.check(quote)
-    if verdict == "NEEDS_APPROVAL":
-        answer = interrupt({"action": "Checkout", "terms": order})
-        if answer != "approve":
-            return {"result": "DECLINED"}
-        host.replay_review()
-    elif verdict != "ALLOW":
-        return {"result": verdict}
-    return {"result": host.finish(quote)}
+def review_order(state: State) -> State:
+    # This node restarts on resume. Always consume the saved review's answer
+    # before checking a new price, even if that price would skip approval.
+    review = state["review"]
+    answer = interrupt({"action": "Checkout", "terms": review["terms"]})
+    approved = answer == "approve"
+    host.respond(review, approved)
+    return {"result": "RECHECK" if approved else "DECLINED"}
 ```
 
-To integrate your approval UI, show the buyer the full `terms` from the
-interrupt, including seller, item, quantity, shipping and total. Resume only
-after the authenticated buyer responds. Use a distinct thread ID per
-workflow and a persistent checkpointer if the process can restart. On resume,
-load the original review and refresh the current facts separately so that a
-changed quote cannot inherit the old approval.
+Resume with `graph.invoke(Command(resume=answer), config)` using the same
+thread ID. Approval routes back to `evaluate`. Refusal ends the graph.
+Use a distinct thread per workflow. The demo uses `InMemorySaver`. For
+restart recovery, persist both the checkpoint and the host's review, keep
+credentials out of graph state and make recording the answer idempotent.
 
 ## OpenAI Agents SDK
 
-Run [`examples/openai_agents_checkout.py`](examples/openai_agents_checkout.py)
-with a price change after [setup](#set-up-the-examples).
-
-```sh
-PYTHONPATH=python uv run --python 3.12 examples/openai_agents_checkout.py --case BUY05
-```
-
-Expect `270` then `NEEDS_APPROVAL`. The script resumes the interrupted call,
-but YODEL sees that the new $290 total needs fresh consent.
-
 Register the [function tool](https://openai.github.io/openai-agents-python/tools/)
-on your agent. Pass the host through
-[local run context](https://openai.github.io/openai-agents-python/context/).
-The model sees the quote ID argument. The host retains the policy inputs.
-
-The SDK's [approval callback](https://openai.github.io/openai-agents-python/human_in_the_loop/)
-decides whether to pause. **Returning `False` skips the prompt, including on
-`DENY`.** The tool therefore calls `finish()` on every invocation and stops
-on any verdict other than `ALLOW`.
+and pass the host as [local run context](https://openai.github.io/openai-agents-python/context/).
+The [approval callback](https://openai.github.io/openai-agents-python/human_in_the_loop/)
+decides whether to prompt. **Returning `False` also skips the prompt on
+`DENY`.** The tool must independently enforce the verdict.
 
 ```python
 async def needs_review(
@@ -126,60 +212,94 @@ def checkout(ctx: RunContextWrapper[Checkout], quote_id: str) -> str:
     return ctx.context.finish(quote_id)
 ```
 
-`ScriptedModel` emits one tool call.
-`stop_on_first_tool` returns the tool's result directly. In an existing app,
-keep your model and register `checkout` in place of the unguarded tool.
+[The script](examples/openai_agents_checkout.py) proposes one call per run.
+It matches the interruption to the order, records the buyer's answer in the
+host, then approves or rejects that specific call. On refusal the demo exits.
+On approval it resumes with `await Runner.run(agent, state, run_config=config)`.
 
-The script handles a single interrupted checkout. Use `--decline` to reject
-that call and end the demo. In your app, inspect each interruption, show
-the matching order and record the authenticated decision in the host.
-Call `state.approve(item)` for that specific approved call or
-`state.reject(item)` for a refusal. Keep the run state server-side. Store
-an operation reference in context when resuming across processes, and
-reload the trusted facts from your own store.
-
-## Test the boundaries
-
-Append any of these flags to either [run command](#set-up-the-examples).
-Use `--help` to see all options.
-
-| Flags | Expected output | What it checks |
-| --- | --- | --- |
-| `--case BUY01` | `ACHIEVED` | The $250 order needs no prompt. |
-| `--case BUY03` (default) | `250.01` then `ACHIEVED` | One cent more requires consent and a matching receipt. |
-| `--decline` | `250.01` then `DECLINED` | The buyer refuses the default order. |
-| `--case BUY02` | `DENY` | Approval cannot lift the $300 limit. |
-| `--case BUY05` | `270` then `NEEDS_APPROVAL` | The price changes to $290 after review. Show the revised terms before proceeding. |
-| `--quote-id QuoteX` | `DENY` | The agent requests a different quote from the one YODEL selected. |
+`stop_on_first_tool` returns the tool result directly. In BUY05 that first
+result is `NEEDS_APPROVAL`. The script proposes a new call with a new call ID
+against the same host, so the buyer sees $290 before the merchant is contacted.
+In an application, handle each interruption separately, store run state
+server-side and reload trusted facts using a durable operation reference.
 
 ## Connect the gateway
 
-When adapting either example to the [durable sandbox](README.md#run-durable-workflows-on-postgresql-and-temporal),
-replace the replay helper with your host's operations. Keep the same
-framework integration points.
-
-1. **Prepare the proposal.** Validate user input with `yodel.intake`. Build
-   the snapshot from trusted facts, identity, time and budget. Use a stable
-   operation reference across retries. The [minimal tool integration](examples/protect.py)
-   shows how to submit a proposal and handle required roles.
-2. **Record consent.** Retain the review and sequence returned by `submit`.
-   For an approved proposal, call the host's `approve` with the authorized
-   principal, operation, review and expected sequence. A framework resume
-   signal alone cannot grant YODEL approval.
-3. **Enforce and execute.** Refresh the facts and check the decision again.
-   Call `enforce` and require `RESERVED` before the gateway worker dispatches.
-   Keep worker credentials out of model inputs, graph state and tool arguments.
-4. **Verify or reconcile.** Verify the actual issuer and receipt against the
-   goal. On a lost reply, keep the operation pending and look it up by its
-   original ID. Never repeat checkout just because a node restarted.
-
-The [sandbox host](python/host/__main__.py) implements this flow. With
-PostgreSQL installed, run the following from the repository root using
-YODEL's bootstrap environment.
+The [sandbox host](python/host/__main__.py) demonstrates a separate PostgreSQL
+flow. Follow the [sandbox setup](ops/playground.md#run-durable-workflows-on-postgresql-and-temporal)
+for PostgreSQL 14 or later. Run as an ordinary user on macOS or Linux.
+This command needs no Temporal server.
 
 ```sh
 PYTHONPATH=python .venv/bin/python -m host shopping --lose-reply
 ```
 
-Look for `OUTCOME_UNKNOWN` followed by `VERIFIED`, with one provider call and
-one purchase in `history`. YODEL v0.1 supports synthetic providers only.
+Inspect `stages` for `OUTCOME_UNKNOWN` and then `VERIFIED`. Check that
+`history.calls` and `history.effects` each contain one entry. The worker
+looks up the original purchase after a lost reply.
+
+To adapt either framework, replace the in-memory merchant path with these
+[host commands](python/host/controller.py). Persist the operation, displayed
+terms, review fingerprint, required roles and latest sequence server-side.
+
+| Step | Command and required state | What to do next |
+| --- | --- | --- |
+| Submit | `submit` takes a command `id`, `objective`, `subject` and `expected=0` for a new objective. | Save the returned `operation`, `review`, `roles` and `sequence`. Stop on `refused`. |
+| Approve | For each required role, call `approve` with the authorized identity, its own command `id`, the operation, saved review and `expected` set to the latest sequence. | Save each returned sequence before collecting the next approval. Stop on refusal. Skip this step when no roles are required. |
+| Reserve | Call `enforce` with a distinct command `id`, the operation and the latest sequence from approval or submission. | Require `RESERVED`. Only the gateway worker may dispatch, subject to its final checks. |
+| Reconcile | Let [`Gateway.work`](python/host/gateway.py) process pending operations. Use `Host.inspect` to follow the original operation. | Keep uncertain outcomes pending until evidence settles them. Keep worker credentials out of prompts, tool arguments and checkpoints. |
+
+A **command ID** identifies one request. Retry the same command with the same
+ID and payload. Reusing it with changed input raises `ID_REUSE`. An
+**operation ID** ties the review, reservation, dispatch and evidence together.
+A framework call ID identifies a tool invocation and can change during review.
+
+[`protect.py`](examples/protect.py) shows the short path for a proposal
+that needs no approval. It returns early when roles are required. Follow
+[the host example](python/host/__main__.py) for the approval path and
+[the multi-role tests](tests/checkout_cases.py) for sequential decisions.
+
+## Handle failures
+
+| Observation | Host response |
+| --- | --- |
+| `NEEDS_CLARIFICATION` or invalid intake | Ask for the missing information or reject the input before building a proposal. |
+| `DENY`, exhausted budget or evaluator failure | Stop without dispatching. Surface the reason or retry a read-only evaluation when available. |
+| `STALE_REVIEW` or expired approval | Stop the old attempt. Refresh the facts and obtain fresh consent if required. |
+| `VERSION_CONFLICT` or `APPROVAL_REQUIRED` | Inspect the operation and reconcile the sequence and outstanding roles before issuing another command. |
+| Concurrent proposals | Check each proposal separately. Let the gateway reserve shared claims and budgets atomically. |
+| `OUTCOME_UNKNOWN` or a mismatched receipt | Keep the hold and reconcile the original operation. A restart or missing reply is insufficient reason to repeat checkout. |
+
+The labels describe different stages. `ALLOW` is a policy verdict.
+`RESERVED` and `VERIFIED` are gateway phases. `DECLINED` is how the examples
+report a buyer's refusal. `ACHIEVED` and `PENDING` describe the purchase goal.
+
+## Test the boundaries
+
+Append these flags to any [checkout command](#run-a-checkout). Each value
+in the output column appears on a separate line.
+
+| Flags | Expected output | What it checks |
+| --- | --- | --- |
+| `--case BUY01` | `ACHIEVED` | Exactly $250 requires no prompt. |
+| `--case BUY03` (default) | `250.01` → `ACHIEVED` | A cent more requires consent and matching proof. |
+| `--decline` | `250.01` → `DECLINED` | A refusal stops the purchase. |
+| `--case BUY02` | `DENY` | $300.01 exceeds the hard limit. |
+| `--case BUY05` | `270` → `290` → `ACHIEVED` | Both versions require separate approvals. |
+| `--case BUY05 --decline-revised` | `270` → `290` → `DECLINED` | The first approval cannot authorize the revision. |
+| `--quote-id QuoteX` | `DENY` | The proposed and selected quote IDs differ. |
+| `--bad-receipt` | `250.01` → `PENDING` | The merchant reports the wrong amount. |
+
+Run the [integration tests](tests/test_integrations.py) with both frameworks
+to check expiry, duplicate calls, evaluator failure and refusal during a price drop.
+
+```sh
+PYTHONPATH=python uv run --python 3.12 --with langgraph==1.3.5 \
+  --with openai-agents==0.29.0 --with socksio==1.0.0 \
+  python -m unittest discover -s tests -p test_integrations.py -v
+```
+
+For durable recovery cases, see [gateway retries](tests/gateway_cases.py),
+[checkout and evidence tests](tests/checkout_cases.py) and the
+[operations guide](ops/playground.md). To build an agent with YODEL's own
+orchestrator, see the [agent SDK](SDK.md#run-an-agent).
