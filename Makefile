@@ -70,9 +70,14 @@ lint:
 	.venv/bin/ruff check python tests tools packages evals fixtures/inquiry benchmarks/workflows
 	.venv/bin/mypy python
 
+.PHONY: test-offline test-postgres test-frameworks test-python
+test-frameworks: export PYTHONPATH := $(CURDIR)/python:$(CURDIR)/target/frameworks
+test-offline test-postgres test-frameworks test-python: build
+	$(PY) -m tests.discover $(if $(filter test-python,$@),all,$(patsubst test-%,%,$@))
+
 test: build
 	cargo test --offline --locked --release
-	$(PY) -m unittest discover -s tests
+	$(PY) -m tests.discover all
 
 verify: build lint
 	cargo test --locked --offline --release

@@ -305,11 +305,23 @@ record Offer {
         fields = bundle["fields"]
         field = next(iter(next(iter(fields.values())).values()))
         field["uses"] = ["model"]
+        self.assertNotEqual(y.digest(bundle), reviewed)
+        call = y.call
+        seen = []
+
+        def changed(op, **args):
+            return bundle if op == "compile" else call(op, **args)
+
+        def check(current, row):
+            seen.append(current)
+            return accept(current, row)
+
         with (
-            patch.object(y, "compile", return_value=bundle),
+            patch.object(y, "call", side_effect=changed),
             self.assertRaisesRegex(ValueError, "CONTROL_UNVERIFIED"),
         ):
-            y.activate("dinner", providers, accept_control=accept)
+            y.activate("dinner", providers, accept_control=check)
+        self.assertEqual(seen, [y.digest(bundle)])
 
     def test_grants_can_only_narrow_authority(self):
         a = grant("ana", "desk", self.snap["subject"])

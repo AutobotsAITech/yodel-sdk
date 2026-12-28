@@ -3,7 +3,7 @@
 import asyncio
 import sys
 import unittest
-from importlib.util import find_spec
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +13,14 @@ from yodel.world import instant
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
     from checkout_replay import Checkout
+
+
+def installed(distribution):
+    try:
+        version(distribution)
+    except PackageNotFoundError:
+        return False
+    return True
 
 
 class CheckoutTests(unittest.TestCase):
@@ -81,7 +89,7 @@ class CheckoutTests(unittest.TestCase):
         self.assertFalse(host.merchant.log)
 
     @unittest.skipUnless(
-        find_spec("langgraph"), "requires the LangGraph example dependencies"
+        installed("langgraph"), "requires the LangGraph example dependencies"
     )
     def test_decline_survives_price_drop_during_interrupt(self):
         with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
@@ -99,7 +107,8 @@ class CheckoutTests(unittest.TestCase):
         self.assertFalse(host.merchant.log)
 
     @unittest.skipUnless(
-        find_spec("agents"), "requires the OpenAI Agents SDK example dependencies"
+        installed("openai-agents"),
+        "requires the OpenAI Agents SDK example dependencies",
     )
     def test_new_tool_call_for_new_review(self):
         from argparse import Namespace

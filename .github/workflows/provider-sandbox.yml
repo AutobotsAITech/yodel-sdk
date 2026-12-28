@@ -1,0 +1,33 @@
+name: Qualify provider sandbox
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: provider-sandbox
+  cancel-in-progress: false
+jobs:
+  qualification:
+    if: github.ref == 'refs/heads/main'
+    environment: provider-sandbox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: make build release-cache
+      - name: Run the approved lab against the packaged candidate
+        env:
+          YODEL_SANDBOX_HOST: ${{ vars.YODEL_SANDBOX_HOST }}
+          YODEL_SANDBOX_ADAPTER: ${{ vars.YODEL_SANDBOX_ADAPTER }}
+          YODEL_SANDBOX_IDENTITY: ${{ vars.YODEL_SANDBOX_IDENTITY }}
+          YODEL_SANDBOX_TOKEN: ${{ secrets.YODEL_SANDBOX_TOKEN }}
+        run: PYTHONPATH=python .venv/bin/python tools/distribution.py qualify --profile provider-sandbox --seed 1729
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-sandbox
+          path: artifacts/1.0/provider-sandbox
+          if-no-files-found: error

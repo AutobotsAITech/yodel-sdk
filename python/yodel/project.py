@@ -33,7 +33,11 @@ def create(root: Path, files: dict[str, bytes]) -> None:
                 f.write(content)
 
 
-TEMPLATES = {"purchase": "examples/purchase", "simple": "examples/purchase"}
+TEMPLATES = {
+    "purchase": "examples/purchase",
+    "simple": "examples/purchase",
+    "runner": "examples/runner",
+}
 
 
 def start(name: str, template: str) -> Data:
@@ -47,6 +51,8 @@ def start(name: str, template: str) -> Data:
         short = template == "simple" and file == "module.yodel"
         text = read(source, "simple.yodel" if short else file).decode()
         text = text.replace(f"{source.name}.core", f"{name}.core")
+        if template == "runner" and file == "exports.json":
+            text = text.replace("runner.PlaceOrder", f"{name}.PlaceOrder")
         text = text.replace(f'id = "{source.name}"', f'id = "{name}"')
         files[file] = text.encode()
     files["yodel.lock"] = canonical(pins(files.__getitem__)) + b"\n"

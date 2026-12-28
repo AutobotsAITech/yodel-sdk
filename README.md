@@ -11,8 +11,9 @@ evidence against the same policy.
 You can add these checks to an existing agent or use the SDK to build a
 workflow from scratch.
 
-**v0.1 ships with synthetic providers only.** The demos cannot place real
-orders, book tables, or move money. APIs may change before v1.0.
+The demos and release playground use synthetic providers. A separate
+[hosted pilot](HOSTED.md) supports a reviewed HTTPS integration and a durable
+PostgreSQL runner. Writes default to off. APIs may change before v1.0.
 
 [Quickstart](#quickstart) · [Python integration](#check-a-proposal-in-python) ·
 [Integrations](INTEGRATIONS.md) · [Language](LANGUAGE.md) · [SDK](SDK.md) · [Evaluation](#evaluation)

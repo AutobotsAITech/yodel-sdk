@@ -1,0 +1,37 @@
+name: Policy checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    outputs:
+      review: ${{ steps.compare.outputs.review }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          services: none
+      - name: Test recorded model scenarios
+        run: ./yodel eval compare --baseline main
+      - name: Check strict policies, scenarios and rule changes
+        id: compare
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          .venv/bin/python tools/check_policies.py "$BASE" | tee target/policy-review.log
+          tail -1 target/policy-review.log >> "$GITHUB_OUTPUT"
+  approval:
+    needs: checks
+    if: needs.checks.outputs.review == 'true'
+    environment: policy-review
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "Policy review gate completed"

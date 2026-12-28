@@ -62,6 +62,18 @@ PROPOSALS = 256
 
 
 @dataclass(frozen=True)
+class Observation:
+    """Rows with the system of record's original time and version."""
+
+    rows: list[Data]
+    issuer: str
+    observed: str
+    version: int
+    valid_until: str
+    complete: bool
+
+
+@dataclass(frozen=True)
 class Accepted:
     """The provider has the request. It proves nothing yet."""
 
@@ -146,6 +158,8 @@ class Order:
     key: str
     by: str
     payload: Data
+    conditions: Data | None = None
+    deadline: str | None = None
 
 
 class Application:
@@ -156,7 +170,7 @@ class Application:
     the run where it was, to be tried again.
     """
 
-    def look(self, fact: str, key: Data) -> list[Data]:
+    def look(self, fact: str, key: Data) -> list[Data] | Observation:
         """Ask the system of record for this fact's rows about one key."""
         raise NotImplementedError
 
@@ -265,7 +279,14 @@ class Runner:
         grants: Callable[[str, str, Data, str], list[Data]] | None = None,
         eligible: Callable[[str, str, Data], bool] | None = None,
         active: Callable[[], str] | None = None,
+        permitted: Callable[[str, str, Data], bool] | None = None,
+        max_failures: int | None = None,
     ):
+        if max_failures is not None and (
+            type(max_failures) is not int or max_failures < 1
+        ):
+            raise ValueError("MAX_FAILURES")
+        self.permitted, self.max_failures = permitted, max_failures
         self.eligible, self.active = eligible, active
         features = policy.bundle["semantic"]["features"]
         if "identityApprovals" in features and eligible is None:
@@ -425,6 +446,12 @@ class Runner:
             if not q["asked"] <= said <= self._now():
                 refuse("ANSWER_TIME", "It can't be before the question or after now")
             identity: Data = {}
+            if (
+                not q.get("rule")
+                and self.eligible
+                and not self._eligible(s, q["role"], by)
+            ):
+                refuse("APPROVAL_ROLE", "This person cannot answer for that role")
             if rule := q.get("rule"):
                 if not isinstance(by, str) or not by.strip():
                     refuse("APPROVAL_IDENTITY", "Supply an authenticated person")
@@ -647,6 +674,13 @@ class Runner:
 
     def _authorized(self, state: Data) -> bool:
         self._check_active()
+        if self.permitted:
+            subject = state["request"][self.goal["subject"].split(".")[1]]
+            if (
+                self.permitted(state["by"], state["action"], deepcopy(subject))
+                is not True
+            ):
+                return False
         if "actor" not in state:
             return True
         subject = state["request"][self.goal["subject"].split(".")[1]]
@@ -714,7 +748,7 @@ class Runner:
                 except Conflict:
                     continue  # Somebody answered meanwhile. Start from what they said.
                 except Exception as e:
-                    log.exception("Run %s could not go on", record.state["key"])
+                    log.error("Run %s could not go on (%s)", id, type(e).__name__)
                     return self._put_off(id, holder, e)
         finally:
             self.store.free(id, holder)
@@ -723,11 +757,21 @@ class Runner:
         """Leave the run where it was last saved and try again later."""
         kept = self._get(id)
         s = kept.state
-        s["problem"] = f"{type(error).__name__}: {error}"[:500]
+        s["problem"] = type(error).__name__
+        if isinstance(error, ValueError) and str(error).startswith(
+            "RESTRICTION_CHANGED "
+        ):
+            s["problem"] = "RESTRICTION_CHANGED"
         due = self.clock() + self._pause(s["failures"])
         s["failures"] += 1
         try:
-            self.store.save(replace(kept, due=stamp(due)), holder)
+            if self.max_failures and s["failures"] >= self.max_failures:
+                s["result"] = HANDED_OVER if kept.unresolved else STOPPED
+                for question in s["questions"]:
+                    question["open"] = False
+                self.store.save(replace(kept, due=None), holder)
+            else:
+                self.store.save(replace(kept, due=stamp(due)), holder)
         except Conflict:
             pass  # Somebody else has it, and will find out for themselves.
 
@@ -894,7 +938,27 @@ class _Job:
         for field, (fact, about) in self.runner.keys.items():
             self.state["looked"][field] = self.runner._now()
             key = deepcopy(self.state["request"][about])
-            values[field] = deepcopy([*(self.application.look(fact, key) or [])])
+            looked = self.application.look(fact, key)
+            metadata = self.state.setdefault("observations", {})
+            metadata.pop(field, None)
+            if isinstance(looked, Observation):
+                expected = self.policy.fact(fact, [], at=looked.observed)["issuer"]
+                if (
+                    looked.complete is not True
+                    or looked.issuer != expected
+                    or type(looked.version) is not int
+                    or looked.version < 0
+                    or not valid("Instant", looked.observed)
+                    or not valid("Instant", looked.valid_until)
+                    or not looked.observed <= self.runner._now() < looked.valid_until
+                ):
+                    raise ValueError("FACT_INCOMPLETE")
+                self.state["looked"][field] = looked.observed
+                metadata[field] = dict(
+                    version=looked.version, valid_until=looked.valid_until
+                )
+                looked = looked.rows
+            values[field] = deepcopy([*(looked or [])])
         self.add("reads")
         return values
 
@@ -910,9 +974,13 @@ class _Job:
                 revoked=a["withdrawn"],
                 used=a.get("used", False),
             )
+            if (
+                self.runner.eligible
+                and a["yes"]
+                and not self.runner._eligible(self.state, a["role"], a["by"])
+            ):
+                continue
             if "rule" in a:
-                if not self.runner._eligible(self.state, a["role"], a["by"]):
-                    continue
                 row.update(rule=a["rule"], person=a["by"], answerId=a["question"])
             rows.append(row)
         return rows
@@ -930,7 +998,11 @@ class _Job:
         facts = {
             fact: [
                 self.policy.fact(
-                    fact, values[f], at=s["looked"][f], subject=s["request"][about]
+                    fact,
+                    values[f],
+                    at=s["looked"][f],
+                    subject=s["request"][about],
+                    **s.get("observations", {}).get(f, {}),
                 )
             ]
             for f, (fact, about) in self.runner.keys.items()
@@ -1244,6 +1316,8 @@ class _Job:
             claims=tuple(decision["claims"]),
             due=now(),
         )
+        if self.runner.permitted and not self.runner._authorized(s):
+            raise PermissionError("NO_AUTHORITY")
         self.runner._check_active()
         self.load(self.store.commit(kept, self.holder, now(), clear))
         self.cleared = operation
@@ -1269,16 +1343,23 @@ class _Job:
             del order["at"]
             try:
                 reply = self.application.send(
-                    Order(action=action, key=s["key"], by=s["by"], **order)
+                    Order(
+                        action=action,
+                        key=s["key"],
+                        by=s["by"],
+                        **order,
+                        conditions=deepcopy(s.get("observations")),
+                        deadline=s["deadline"],
+                    )
                 )
             except Exception:
-                log.exception("The reply to %s was lost", s["key"])
+                log.warning("The reply to run %s was lost", self.record.id)
         if isinstance(reply, Refused):
             # A lost reply is easily taken for a refusal, so ask the provider.
             if not isinstance(self.trace(), (dict, Final)):
                 self.why("PROVIDER_REFUSED", reply.reason or None)
                 return self.replied("refused")
-            log.warning("%s was called refused, but has a receipt", s["key"])
+            log.warning("Run %s was called refused, but has a receipt", self.record.id)
         self.replied("sent" if isinstance(reply, Accepted) else "lost")
 
     def replied(self, tag: str) -> None:
@@ -1306,7 +1387,7 @@ class _Job:
         try:
             found = self.application.trace(self.state["order"]["operation"])
         except Exception:
-            log.exception("Could not trace %s", self.state["key"])
+            log.warning("Could not trace run %s", self.record.id)
             return NotSeen()
         if isinstance(found, (Final, Refused)) or isinstance(found, dict):
             return deepcopy(found)
@@ -1371,7 +1452,11 @@ class _Job:
             decision = self.policy.verify(snapshot)["decision"]
         except (ValueError, TypeError) as e:
             why = dict(rule="", code="RECEIPT", because=None, count=1)
-            log.warning("A receipt for %s can't be read: %s", self.state["key"], e)
+            log.warning(
+                "A receipt for run %s cannot be read (%s)",
+                self.record.id,
+                type(e).__name__,
+            )
             return False, [why]
         return decision["verdict"] == "ALLOW", self.explained(decision)
 

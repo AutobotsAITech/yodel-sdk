@@ -1,0 +1,115 @@
+{
+  "module": "runner.core",
+  "version": "1.0",
+  "entities": [
+    "Purchase"
+  ],
+  "roles": [
+    "Buyer"
+  ],
+  "records": {
+    "Request": {
+      "subject": "EntityRef<Purchase>",
+      "item": "Text"
+    },
+    "Offer": {
+      "id": "Text",
+      "intent": "EntityRef<Purchase>",
+      "item": "Text",
+      "quantity": "Int64",
+      "total": "USD",
+      "delivery": "Duration"
+    },
+    "Order": {
+      "operation": "Text",
+      "intent": "EntityRef<Purchase>",
+      "item": "Text",
+      "charged": "USD",
+      "accepted": "Bool"
+    },
+    "History": {
+      "clear": "Bool",
+      "verified": "Bool"
+    }
+  },
+  "issuers": {
+    "Catalog": "Offer",
+    "Shop": "Order"
+  },
+  "connectors": {
+    "Shop": {
+      "profile": "SingleAttempt",
+      "effect": [
+        "external",
+        "irreversible",
+        "write"
+      ],
+      "requires": [
+        "runner.core.AtomicGuard",
+        "runner.core.AuthoritativeProof",
+        "runner.core.IntentCoverage",
+        "runner.core.OperationLookup"
+      ],
+      "mode": "HOSTED_HTTPS",
+      "permittedFields": [
+        "intent",
+        "item",
+        "quantity",
+        "total",
+        "delivery",
+        "id"
+      ],
+      "costs": {
+        "writes": "1"
+      },
+      "amounts": {
+        "spend": "total"
+      },
+      "implementations": {
+        "HostedShop": "runner.PlaceOrder"
+      }
+    }
+  },
+  "outcomes": {
+    "BuyItem": {
+      "order": [
+        "total",
+        "id"
+      ]
+    }
+  },
+  "readActions": {
+    "Look": {
+      "input": "EntityRef<Purchase>",
+      "observes": "State",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      }
+    },
+    "Lookup": {
+      "input": "EntityRef<Purchase>",
+      "observes": "State",
+      "effect": [
+        "internal",
+        "read"
+      ],
+      "profile": "ReadOnly",
+      "maxAttempts": "1",
+      "retries": "0",
+      "onUnknown": "stop",
+      "cost": {
+        "reads": "1",
+        "steps": "1"
+      }
+    }
+  }
+}

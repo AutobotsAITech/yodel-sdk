@@ -42,6 +42,8 @@ def command(key):
 
 
 class LabCase(unittest.TestCase):
+    postgres = True
+
     def setUp(self):
         self.lab, self.other = self.enterContext(sandbox())
         self.ep = self.lab.endpoints

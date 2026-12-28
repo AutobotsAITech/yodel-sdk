@@ -10,7 +10,10 @@ from yodel.brief import COUNTS, NEEDED, REFUSED, brief
 from yodel.world import instant
 
 sys.path.insert(0, str(y.ROOT / "packages/accounting.ap"))
-from domain import BASE, snapshot  # noqa: E402
+try:
+    from domain import BASE, snapshot
+finally:
+    sys.path.pop(0)
 
 ACCOUNTING = y.ROOT / "packages/accounting.ap"
 TRIP = y.ROOT / "examples/concierge/trip"

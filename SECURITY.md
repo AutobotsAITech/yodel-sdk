@@ -31,7 +31,8 @@ ask us not to.
 
 ## Scope
 
-YODEL ships with synthetic providers only. Policy bypasses, authorization or
+The [hosted pilot](HOSTED.md) can reach a configured HTTPS service. Use a
+local test service for reproductions. Policy bypasses, authorization or
 approval gaps, replay and duplicate-effect bugs, tenant isolation failures, and
 issues in the release tooling are all in scope. Problems in third-party
 dependencies should go to their maintainers, though we want to hear about

@@ -431,7 +431,9 @@ class Package:
         return name
 
     def manifest(self, name: str, contract: Data) -> str:
-        if contract.get("mode") != "SIMULATION_ONLY" or not set(contract) <= set(
+        if contract.get("mode") not in ("SIMULATION_ONLY", "HOSTED_HTTPS") or not set(
+            contract
+        ) <= set(
             "profile mode effect requires implementation implementations costs permittedFields verificationReads amounts sums externalSupport".split()
         ):
             raise ValueError("MANIFEST")
