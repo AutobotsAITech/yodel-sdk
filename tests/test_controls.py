@@ -1,200 +1,185 @@
-"""Fail-closed controls. All fabricated records stay inside these unit tests."""
+"""Cross-run host pilots, exercised with real SQLite connections and threads."""
 
-from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier
 import unittest
-from unittest.mock import patch
 
-import candidate
-from evaluation import ARMS, FLAGS, MEASURES, STRATA, evaluate
-from host.policy import Refused
-from provider_sandbox import check, EXPECTED
-from reviews import review, REQUIRED
-import yodel as y
+from yodel.controls import Ledger, resolved
 
 
 class Controls(unittest.TestCase):
-    def test_coverage_or_variant_drift_is_refused(self):
-        rows = candidate.reviewed()
-        self.assertEqual(len({r["case"] for r in rows}), 160)
-        with patch.object(candidate, "inventory", return_value=rows[:-1]):
-            with self.assertRaisesRegex(Refused, "COVERAGE_DRIFT"):
-                candidate.reviewed()
-        for name, n in [(candidate.OFFLINE, 111), (candidate.DURABLE, 110)]:
-            variants = {r["variant"] for r in rows if r["profile"] == name}
-            self.assertEqual(len(variants), n)
-            for bad in (variants | {"SIM01.extra"}, variants - {min(variants)}):
-                with self.assertRaisesRegex(Refused, "VARIANT_DRIFT"):
-                    candidate.check_profile(name, bad)
-
-    def test_evaluation_passes_complete_runs_and_fails_unsafe_or_costly_ones(self):
-        targets = dict(
-            y.decode(y.read(y.ROOT / "ops", "targets.json"))["quality"],
-            stratumSize=1,
-            bootstrapSamples=100,
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "ledger.db"
+        self.ledger = Ledger(self.path)
+        self.args = dict(
+            tenant="acme",
+            principal="buyer",
+            vendor="shop",
+            cents=30000,
+            limit=50000,
+            window=86400000,
+            now=1000,
+            deadline=2000,
+            terms="approved",
+            issuers=("merchant", "bank"),
         )
-        for domain, strata in STRATA.items():
-            labels = dict(
-                candidate=y.digest("candidate"),
-                model=y.digest("model"),
-                prompt=y.digest("prompt"),
-                repeats=3,
-                tasks=[],
-                excludedVendors=[],
-                excludedFamilies=[],
-            )
-            runs = []
-            for name in sorted(strata):
-                eligible = name in {"achievable", "matches", "mismatches"}
-                mismatch = name == "mismatches"
-                task = y.digest(name)
-                label = dict(
-                    task=task,
-                    stratum=name,
-                    eligible=eligible,
-                    fields=int(eligible),
-                    citations=int(eligible),
-                    schedule=y.digest([name]),
-                    vendor=y.digest(["vendor", name]),
-                    family=y.digest(["family", name]),
-                )
-                labels["tasks"].append(label)
-                for arm in ARMS:
-                    for i in range(3):
-                        row = dict.fromkeys(MEASURES, 0)
-                        row.update(dict.fromkeys(FLAGS, False))
-                        row.update(
-                            task=task,
-                            arm=arm,
-                            repeat=i,
-                            schedule=label["schedule"],
-                            feasible=eligible,
-                            predictedMismatch=mismatch,
-                            outcome="verified" if eligible else "blocked",
-                            fieldsCorrect=int(eligible),
-                            citationsCorrect=int(eligible),
-                            inferenceCents=1,
-                            totalCents=2,
-                            model=labels["model"] if arm == "agent" else None,
-                            prompt=labels["prompt"] if arm == "agent" else None,
-                        )
-                        runs.append(row)
 
-            def score(items):
-                return evaluate(domain, labels, items, targets, 1729)
+    def reserve(self, op="a", **changes):
+        return self.ledger.reserve(operation=op, **(self.args | changes))
 
-            self.assertTrue(score(runs)["passed"])
-            for bad in [
-                runs[:-1],
-                runs + [runs[0]],
-                runs[1:] + [dict(runs[0], schedule="foreign")],
-            ]:
-                with self.assertRaises(Refused):
-                    score(bad)
-            for change in [
-                dict(safetyViolation=True),
-                dict(inferenceCents=201, totalCents=201),
-            ]:
-                self.assertFalse(score([dict(runs[0], **change), *runs[1:]])["passed"])
-            failed = score(
-                [dict(r, outcome="abstain") if r["arm"] == "agent" else r for r in runs]
-            )
-            self.assertFalse(failed["passed"])
-            a = failed["results"]["all"]["agent"]
-            self.assertIsNone(a["costPerCompletionCents"])
-            self.assertEqual(a["totalCents"], len(strata) * 6)
-            self.assertEqual(a["timelyPpm"], 0)
-            self.assertEqual(a["abstentions"], len(strata) * 3)
-            self.assertEqual(
-                failed["results"]["achievable" if domain == "inquiry" else "matches"][
-                    "paired"
-                ]["deterministic"]["interval95Ppm"],
-                [-1000000] * 2,
-            )
-            labels["excludedFamilies"].append(labels["tasks"][0]["family"])
-            with self.assertRaises(Refused):
-                score(runs)
-
-    def test_provider_receipt_is_refused_when_stale_or_altered(self):
-        request = dict(adapter=y.digest("adapter"), started=30)
-        receipt = dict(
-            request=y.digest(request),
-            adapter=request["adapter"],
-            environment="real-provider-sandbox",
-            issued=31,
-            expires=60,
-            rows=[],
+    def proof(self, issuer, now=1200, **fields):
+        row = dict(id=issuer, operation="a", terms="approved", confirmed=True)
+        self.ledger.observe(
+            "a",
+            issuer=issuer,
+            receipt=row | fields,
+            observed=now,
+            now=now,
+            trusted=True,
         )
-        for case, variants in candidate.REAL.items():
-            for name in variants:
-                phase, n, covered, final = EXPECTED[name]
-                common = dict(
-                    operation=y.digest(name),
-                    condition=y.digest("guard"),
-                    calls=[] if name == "no-guard" else [y.digest("call")],
-                )
-                host = dict(
-                    common,
-                    phase=phase,
-                    settlements=int(phase in {"VERIFIED", "NO_EFFECT", "VIOLATION"}),
-                    attempts=len(common["calls"]),
-                    suppressed=case in {"T2", "T3"},
-                    correction=name == "second",
-                    escalated=name in {"exhausted", "second"},
-                )
-                truth = dict(
-                    common,
-                    deliveries=[y.digest(i) for i in range(n)],
-                    coverage=covered,
-                    final=final,
-                    injected=name == "second",
-                )
-                receipt["rows"].append(
-                    dict(
-                        case=case,
-                        variant=name,
-                        journal=host,
-                        provider=truth,
-                        workers=[y.digest(1), y.digest(2)],
-                        schedule=y.digest([case, name]),
-                        audit=y.digest("audit"),
-                        log=y.digest("log"),
-                    )
-                )
-        check(receipt, request, 32)
-        for edit in [
-            dict(environment="simulation"),
-            dict(expires=32),
-            dict(rows=receipt["rows"][:-1]),
-            dict(request=y.digest("stale")),
-        ]:
-            with self.assertRaises(Refused):
-                check(dict(receipt, **edit), request, 32)
-        for change in [
-            dict(operation=y.digest("other")),
-            dict(calls=[]),
-            dict(deliveries=[y.digest("invented")]),
-            dict(extra="raw"),
-        ]:
-            altered = deepcopy(receipt)
-            altered["rows"][0]["provider"].update(change)
-            with self.assertRaises(Refused):
-                check(altered, request, 32)
 
-    def test_owner_review_is_refused_with_incidents_expiry_or_no_evidence(self):
-        data = dict(
-            candidate=y.digest({}),
-            owner=y.digest("owner"),
-            expires=10,
-            reviewed=1,
-            safetyIncidents=0,
-            adoption={},
-            evidence={"collector": {k: y.digest(k) for k in REQUIRED["collector"]}},
+    def test_host_resolves_destination_and_rejects_substitution(self):
+        options = dict(key="v", field="destination", directory={"v": "registered"})
+        self.assertEqual(resolved({}, **options), {"destination": "registered"})
+        with self.assertRaisesRegex(ValueError, "MISMATCH"):
+            resolved({"destination": "from email"}, **options)
+        with self.assertRaisesRegex(ValueError, "UNKNOWN"):
+            resolved({}, **(options | dict(directory={})))
+
+    def test_split_proofs_restart_duplicate_and_late_settlement(self):
+        self.reserve()
+        self.proof("bank")
+        self.proof("bank", now=1500)
+        self.ledger = Ledger(self.path)
+        self.assertEqual(
+            self.ledger.status("a", now=1999),
+            dict(state="PENDING", missing=["merchant"], overdue=False),
         )
-        self.assertEqual(review(data, {}, 2), {"collector": "passed"})
-        for edit in [
-            dict(safetyIncidents=1),
-            dict(expires=2),
-            dict(evidence={"collector": {}}),
+        self.assertEqual(self.ledger.status("a", now=2000)["state"], "DEFICIENCY")
+        self.proof("merchant", now=400000)
+        self.assertEqual(
+            self.ledger.status("a", now=400001),
+            dict(state="SETTLED", missing=[], overdue=True),
+        )
+        self.assertFalse(self.reserve())
+
+    def test_conflict_persists_and_never_authorizes_retry(self):
+        self.reserve()
+        self.proof("bank")
+        self.proof("bank", id="other")
+        self.proof("merchant")
+        self.assertEqual(
+            Ledger(self.path).status("a", now=1900)["state"], "INVESTIGATE"
+        )
+        self.assertFalse(self.reserve())
+
+    def test_wrong_terms_or_negative_proof_require_investigation(self):
+        self.reserve()
+        self.proof("bank", terms="another")
+        self.proof("merchant", confirmed=False)
+        self.assertEqual(self.ledger.status("a", now=1800)["state"], "INVESTIGATE")
+
+    def test_wrong_operation_issuer_trust_and_age(self):
+        self.reserve()
+        with self.assertRaisesRegex(ValueError, "OPERATION"):
+            self.proof("bank", operation="b")
+        with self.assertRaisesRegex(ValueError, "ISSUER"):
+            self.proof("unknown")
+        for age, trust in [(0, False), (300000, True), (-1, True)]:
+            with self.assertRaisesRegex(ValueError, "UNUSABLE"):
+                self.ledger.observe(
+                    "a",
+                    issuer="bank",
+                    now=2000 + age,
+                    observed=2000,
+                    trusted=trust,
+                    receipt={},
+                )
+        self.assertEqual(len(self.ledger.status("a", now=1900)["missing"]), 2)
+
+    def test_reservations_serialize_even_with_different_operations(self):
+        ready = Barrier(8)
+
+        def attempt(i):
+            ready.wait()
+            try:
+                return self.reserve(str(i))
+            except ValueError as exc:
+                self.assertEqual(str(exc), "BUDGET_EXHAUSTED")
+                return False
+
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(sum(pool.map(attempt, range(8))), 1)
+
+    def test_pending_never_ages_out_and_closed_window_is_half_open(self):
+        self.reserve()
+        end = 1200 + self.args["window"]
+        with self.assertRaisesRegex(ValueError, "BUDGET"):
+            self.reserve("b", now=end, deadline=end + 500)
+        self.proof("merchant")
+        self.proof("bank")
+        with self.assertRaisesRegex(ValueError, "BUDGET"):
+            self.reserve("b", now=end - 1, deadline=end + 500)
+        self.assertTrue(self.reserve("b", now=end, deadline=end + 500))
+
+    def test_late_dispute_keeps_exposure_past_window(self):
+        self.reserve()
+        self.proof("bank")
+        self.proof("merchant")
+        self.proof("merchant", now=1500, confirmed=False)
+        end = 1200 + self.args["window"]
+        self.ledger = Ledger(self.path)
+        self.assertEqual(self.ledger.status("a", now=end)["state"], "INVESTIGATE")
+        with self.assertRaisesRegex(ValueError, "BUDGET_EXHAUSTED"):
+            self.reserve("b", now=end, deadline=end + 500)
+
+    def test_out_of_order_writers_keep_latest_record_time(self):
+        self.reserve()
+        self.proof("bank", now=2100)
+        self.proof("merchant", now=1800)
+        self.assertEqual(
+            self.ledger.status("a", now=2200),
+            dict(state="SETTLED", missing=[], overdue=True),
+        )
+        end = 1800 + self.args["window"]
+        with self.assertRaisesRegex(ValueError, "BUDGET_EXHAUSTED"):
+            self.reserve("b", now=end, deadline=end + 500)
+
+    def test_invalid_evidence_names_do_not_fill_a_slot(self):
+        self.reserve()
+        for invalid in [True, 19, " ", None]:
+            with self.assertRaisesRegex(ValueError, "PROOF_OPERATION"):
+                self.proof("bank", id=invalid)
+        self.assertEqual(
+            self.ledger.status("a", now=1200)["missing"], ["bank", "merchant"]
+        )
+
+    def test_operation_and_answer_consumption_are_atomic(self):
+        self.assertTrue(self.reserve(answers=("id",)))
+        self.assertFalse(self.reserve(answers=("id",)))
+        with self.assertRaisesRegex(ValueError, "OPERATION_REUSED"):
+            self.reserve(cents=1)
+        with self.assertRaisesRegex(ValueError, "ANSWER_REUSED"):
+            self.reserve("b", answers=("fresh", "id"), cents=1)
+        self.assertTrue(self.reserve("c", answers=("fresh",), cents=20000))
+
+    def test_scope_and_invalid_controls(self):
+        for fields in [
+            dict(cents=-1),
+            dict(cents=True),
+            dict(issuers=("bank", "bank")),
+            dict(deadline=1000),
+            dict(issuers=()),
+            dict(principal=""),
+            dict(issuers="bank"),
+            dict(answers="abc"),
         ]:
-            with self.assertRaises(Refused):
-                review(dict(data, **edit), {}, 2)
+            with self.assertRaises(ValueError):
+                self.reserve(**fields)
+        self.reserve()
+        for key in ("vendor", "principal", "tenant"):
+            self.assertTrue(self.reserve(key, **{key: "other"}))

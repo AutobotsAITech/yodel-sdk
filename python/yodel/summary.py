@@ -3,6 +3,7 @@
 from pathlib import Path
 from . import Data, call, decode, read, review
 from .policy import sources
+from .restrictions import Restrictions
 from .snapshot import connector, declarations
 from .describe import model_context
 
@@ -15,11 +16,14 @@ def expand(path: str | Path) -> str:
     return text
 
 
-def summary(path: str | Path) -> str:
+def summary(path: str | Path, *, restrictions: Restrictions | None = None) -> str:
     found = sources(path)
+    if restrictions is not None:
+        found["restrictions"] = restrictions.checked(found)
     bundle = call("compile", **found)
     ex = found["exports"]
-    side = review.Side(bundle, found["source"], ex, found.get("includes"))
+    sources_by_name = found.get("includes", {}) | found.get("restrictions", {})
+    side = review.Side(bundle, found["source"], ex, sources_by_name)
     ((goal_id, goal),) = declarations(bundle, "goal").items()
     lines = [f"Goal · {goal_id}", f"Subject · {goal['subject']}"]
 
@@ -60,14 +64,29 @@ def summary(path: str | Path) -> str:
             result += " · cases.json " + names(cases)
         return result
 
-    def rules(owner: Data) -> None:
+    def freshness(expr: list, proposal: str) -> None:
+        if len(expr) == 4 and expr[1] == "call" and expr[2] == "builtin.fresh":
+            fact, limit = expr[3]
+            declared = side.decls[fact[2]]
+            match = (
+                "exact proposal match"
+                if proposal == declared["returns"]
+                else "keyed row"
+            )
+            lines.append(f"    {fact[2]} · {match}, younger than {value(limit)}")
+        for child in expr:
+            if isinstance(child, list):
+                freshness(child, proposal)
+
+    def rules(owner: Data, proposal: str = "") -> None:
         for key in ("require", "prefer", "confirm"):
-            for rule, _ in owner.get(key, []):
+            for rule, expr in owner.get(key, []):
                 text = side.text(rule)
                 if text.startswith("goal ") and key == "confirm":
                     text = "confirm history.verified (default)"
                 if text:
                     lines.append(f"  {text}  [{location(rule)}]")
+                freshness(expr, proposal)
         for meter, limit in owner.get("budget", {}).items():
             lines.append(f"  Limit · {meter} {value(limit)}")
 
@@ -100,6 +119,9 @@ def summary(path: str | Path) -> str:
         lines.append(
             "Fixtures can derive matching facts from proposals. Run yodel test to check expectations."
         )
+    lines.append(
+        "Filter by requirements and budgets, rank, then check consent on the winner."
+    )
     lines.extend(["", "Rules applying to every action"])
     rules(goal)
     for name in side.parameters:
@@ -108,7 +130,7 @@ def summary(path: str | Path) -> str:
         action_id = allowed["action"]
         action = side.decls.get(action_id, {})
         lines.extend(["", f"Action · {action_id}"])
-        rules(allowed)
+        rules(allowed, action["input"][1] if action.get("kind") == "action" else "")
         if action.get("kind") != "action":
             lines.append("  Workflow read")
             continue
@@ -130,9 +152,10 @@ def summary(path: str | Path) -> str:
         ]
         if unmarked:
             lines.append(f"  No local uses on {record} · {names(unmarked)}")
-        rules(action)
+        rules(action, record)
         for i, approval in enumerate(action["approval"], 1):
             key = review.approval(action_id, i, approval)
+            freshness(approval["when"], record)
             lines.append(
                 f"  {side.text(key) or key} · one use, covers {names(approval['bind'])} [{location(key)}]"
             )

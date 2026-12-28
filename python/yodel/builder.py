@@ -180,10 +180,13 @@ class Decision:
     otherwise: str | None = None
     returns: str | None = None
     let: Names = ()
+    unique: bool = False
 
     def render(self) -> str:
         head = f"decision {identifier(self.name)} for {self.input}"
         head += f" returns {self.returns}" if self.returns else ""
+        if self.unique:
+            head += " unique"
         rows = [lets(self.let)]
         rows += [f"when {test} => {outcome}" for test, outcome in self.when]
         if self.otherwise:
@@ -267,6 +270,8 @@ class Approval:
     name: str | None = None
     because: str | None = None
     mention: tuple[Mention, ...] = ()
+    quorum: int | None = None
+    exclude: tuple[Literal["principal", "actor"], ...] = ()
 
     def render(self) -> str:
         trigger = f"when {self.when}" if self.when else ""
@@ -275,6 +280,19 @@ class Approval:
         name = f"{identifier(self.name)}: " if self.name else ""
         bind = f"bind {identifier(self.contract)} " if self.contract else ""
         told = "".join(m.render() + " " for m in self.mention)
+        if (self.quorum is not None or self.exclude) and not self.name:
+            raise ValueError("APPROVAL_NAME")
+        if self.quorum is not None:
+            if type(self.quorum) is not int or not 1 <= self.quorum <= 256:
+                raise ValueError("APPROVAL_QUORUM")
+            bind += f"quorum {self.quorum} distinct people "
+        if self.exclude:
+            if len(set(self.exclude)) != len(self.exclude) or set(self.exclude) - {
+                "principal",
+                "actor",
+            }:
+                raise ValueError("APPROVAL_EXCLUDE")
+            bind += "exclude " + ", ".join(self.exclude) + " "
         return f"approval {name}{self.role} {trigger} {{ {told}{bind}expires {self.expires} }}"
 
 

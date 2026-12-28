@@ -282,7 +282,10 @@ def trusted_parameters(bundle: Data, ex: Data, snapshot: Data) -> Data:
     if not isinstance(snapshot.get("approvals", []), list):
         raise ValueError("APPROVAL_FIELDS")
     for a in snapshot.get("approvals", []):
-        if set(a) != {
+        if not isinstance(a, dict):
+            raise ValueError("APPROVAL_FIELDS")
+        extra = {"person", "rule", "answerId"} if "person" in a else set()
+        if set(a) != extra | {
             "role",
             "issued",
             "fingerprint",

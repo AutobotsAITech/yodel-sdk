@@ -304,11 +304,18 @@ def activate(
     live: bool = False,
     accept_control: Callable[[str, Data], bool] | None = None,
     required: frozenset[str] = frozenset(),
+    restrictions: "Restrictions | None" = None,
+    strict_arithmetic: bool = False,
 ) -> Data:
     """Ask a trusted host to verify evidence for every required runtime control."""
     from . import explorer
 
-    bundle = compile(name)
+    found = inputs(name)
+    if restrictions is not None:
+        found["restrictions"] = restrictions.checked(found)
+    if strict_arithmetic:
+        found["strictArithmetic"] = True
+    bundle = call("compile", **found)
     require_clean(bundle)
     exports, _ = closure(directory(name))
     if live:
@@ -316,7 +323,11 @@ def activate(
     missing = sorted(set(exports["issuers"]) - providers)
     if missing:
         raise ValueError(f"PROVIDER_MISSING {missing}")
-    report = explorer.verify(directory(name))
+    report = (
+        call("verifyGraph", states=8192, **found)
+        if restrictions is not None or strict_arithmetic
+        else explorer.verify(directory(name))
+    )
     if report.get("program") != bundle["semanticDigest"] or explorer.found(report):
         raise ValueError("CONTROL_VERIFICATION")
     # Field projections and model-facing descriptions live outside the
@@ -383,6 +394,7 @@ def diff(old: Data, new: Data) -> Data:
 
 
 from .policy import Policy as Policy, load as load  # noqa: E402
+from .restrictions import Restrictions as Restrictions  # noqa: E402
 from .snapshot import (  # noqa: E402
     authorize as authorize,
     evaluate as evaluate,

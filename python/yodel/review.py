@@ -14,6 +14,18 @@ FLIP = {LOOSER: TIGHTER, TIGHTER: LOOSER, UNCLEAR: UNCLEAR}
 COMMENT = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*|/\*.*?\*/', re.S)
 
 
+def truth_table() -> str:
+    """Render the actual expression algebra, separate from host and source faults."""
+    table = call("truth")["table"]
+    return "\n".join(
+        ["| A | B | AND | OR | NOT A |", "|---|---|---|---|---|"]
+        + [
+            "| " + " | ".join(row[k] for k in ("a", "b", "and", "or", "not")) + " |"
+            for row in table
+        ]
+    )
+
+
 class Side:
     """One version of a policy, with the text of each of its rules."""
 
@@ -239,7 +251,17 @@ class Review:
                             else UNCLEAR
                         )
                     done = {"when", "expires", "contract", "bind", "role", "mode"}
-                    done.add("name")
+                    if ("quorum" in a) != ("quorum" in b):
+                        effects.add(TIGHTER if "quorum" in b else LOOSER)
+                    elif "quorum" in a:
+                        before_n, after_n = int(a["quorum"]), int(b["quorum"])
+                        if before_n != after_n:
+                            effects.add(TIGHTER if after_n > before_n else LOOSER)
+                        if set(a["exclude"]) - set(b["exclude"]):
+                            effects.add(LOOSER)
+                        if set(b["exclude"]) - set(a["exclude"]):
+                            effects.add(TIGHTER)
+                    done.update({"name", "quorum", "exclude"})
                     if any(a.get(k) != b.get(k) for k in (a.keys() | b.keys()) - done):
                         effects.add(UNCLEAR)
                 effect = effects.pop() if len(effects) == 1 else UNCLEAR
@@ -450,6 +472,17 @@ class Review:
         # The rest of the program is worked out from the rules and the exports.
         self.wording()
         self.settings()
+        # A deployment can switch arithmetic behavior without editing any rule.
+        for feature in ("strictArithmetic", "restrictions"):
+            was = feature in a.semantic.get("features", [])
+            now = feature in b.semantic.get("features", [])
+            if was != now:
+                self.add(
+                    f"profile.{feature}",
+                    TIGHTER if now else LOOSER,
+                    "enabled" if was else "disabled",
+                    "enabled" if now else "disabled",
+                )
         derived = {"decls", "features", "graphs", "packages"}
         derived.add("parameters")
         self.rest("", a.semantic, b.semantic, derived)

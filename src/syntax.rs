@@ -815,6 +815,32 @@ impl<'a> Parser<'a> {
                     }
                     self.mention(&mut a, &stem, &key)?;
                     self.binding_mode(&mut a)?;
+                    if matches!(self.peek(), "quorum" | "exclude") {
+                        ensure(a["name"].is_string(), "APPROVAL_NAME")?;
+                        let count = if self.take("quorum") {
+                            let n = self.count(true)?;
+                            self.want("distinct")?;
+                            self.want("people")?;
+                            n
+                        } else {
+                            "1"
+                        };
+                        let mut exclude = BTreeSet::new();
+                        if self.take("exclude") {
+                            loop {
+                                let who = self.pop()?;
+                                ensure(
+                                    matches!(who, "principal" | "actor") && exclude.insert(who),
+                                    "APPROVAL_EXCLUDE",
+                                )?;
+                                if !self.take(",") {
+                                    break;
+                                }
+                            }
+                        }
+                        a["quorum"] = json!(count);
+                        a["exclude"] = json!(exclude);
+                    }
                     self.want("expires")?;
                     let expires = self.expr(3, 0)?;
                     ensure(expires[0] == "Duration" || expires[1] == "path", "DURATION")?;
@@ -924,6 +950,9 @@ impl<'a> Parser<'a> {
     fn decision(&mut self, v: &mut V, id: &str) -> Result<(), String> {
         if self.take("returns") {
             v["returns"] = json!(self.reference()?)
+        }
+        if self.take("unique") {
+            v["unique"] = json!(true);
         }
         ensure(self.peek() != "exclusive", "REMOVED exclusive")?;
         self.want("{")?;
@@ -1515,6 +1544,69 @@ pub fn parse(module: &str, source: &str, file: &str, library: &V) -> Result<V, V
         .map_err(|e| vec![unread(module, &e)])?
         .module(module, library)
 }
+/// Parse a restriction separately from the module. The only names it may
+/// read are fields of the typed proposal. No local function can redefine it.
+pub fn restrict(module: &str, ast: &mut V, files: &V) -> Result<(), String> {
+    ensure(!obj(files).is_empty(), "RESTRICTIONS_MISSING")?;
+    let mut covered = BTreeSet::new();
+    for (file, source) in obj(files) {
+        let mut p = parser(module, s(source), file, false)?;
+        p.want("restrict")?;
+        let name = p.name()?;
+        p.want("for")?;
+        let action = format!("{module}.{}", p.name()?);
+        p.want("as")?;
+        let input = p.binder()?;
+        let d = &ast["decls"][&action];
+        ensure(
+            d["kind"] == "action" && d["input"][1] == input[1],
+            &format!("RESTRICTION_TARGET {action}"),
+        )?;
+        let alias = s(&d["input"][0]).to_owned();
+        p.closed = true;
+        p.declare(s(&input[0]), json!(["?", "path", alias]), true)?;
+        p.want("{")?;
+        ensure(p.peek() == "require", "RESTRICTION_EMPTY")?;
+        while p.peek() == "require" {
+            let start = p.i;
+            p.pop()?;
+            let id = format!("{action}.restriction.{name}.{}", p.name()?);
+            ensure(ast["sourceMap"].get(&id).is_none(), "DUPLICATE")?;
+            p.want(":")?;
+            let expr = p.expression()?;
+            let mut safe = true;
+            let prefix = format!("{alias}.");
+            compiler::visit(&expr, &mut |x| {
+                safe &= match s(&x[1]) {
+                    "path" => s(&x[2]).starts_with(&prefix),
+                    "lit" | "and" | "or" | "not" | "==" | "!=" | "<" | ">" | "<=" | ">=" => true,
+                    _ => false,
+                }
+            });
+            ensure(safe, "RESTRICTION_EXPRESSION")?;
+            p.because(&id)?;
+            p.span(&id, start);
+            ast["sourceMap"][&id] = p.spans[&id].clone();
+            if let Some(text) = p.messages.get(&id) {
+                ast["messages"][&id] = text.clone();
+            }
+            ast["decls"][&action]["require"]
+                .as_array_mut()
+                .ok_or("RESTRICTION_TARGET")?
+                .push(json!([id, expr]));
+        }
+        p.want("}")?;
+        ensure(p.peek().is_empty(), "RESTRICTION_CLAUSE")?;
+        covered.insert(action);
+    }
+    for (id, action) in obj(&ast["decls"]) {
+        if action["kind"] == "action" && arr(&action["effect"]).iter().any(|e| e == "write") {
+            ensure(covered.contains(id), &format!("RESTRICTION_UNCOVERED {id}"))?;
+        }
+    }
+    Ok(())
+}
+
 /// Split a file into words. Two dots may follow a number, or in a test one dot.
 fn parser<'a>(
     module: &str,
