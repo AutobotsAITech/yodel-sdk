@@ -12,7 +12,7 @@ pub const BUILTINS: [(&str, &str, &str); 10] = [
     (
         "fresh",
         "fact",
-        "Bool, whether a fact is younger than a Duration",
+        "Bool, checks age and an exact proposal match when the fact returns its type",
     ),
     ("min", "value", "The smaller of two values"),
     ("max", "value", "The larger of two values"),
@@ -1014,6 +1014,10 @@ impl Env<'_> {
                     let input = v["input"].clone();
                     for (i, a) in v["approval"].as_array_mut().unwrap().iter_mut().enumerate() {
                         let rid = engine::approval_id(id, i, a);
+                        if a.get("quorum").is_some() {
+                            self.features.insert("identityApprovals");
+                            engine::quorum(a)?;
+                        }
                         self.part = Part::Approval;
                         a["role"] = json!(self.symbol(s(&a["role"]), "roles")?);
                         self.expr(&mut a["when"], &ctx, &rid, "Bool")?;
@@ -1180,6 +1184,9 @@ impl Env<'_> {
     }
     fn decision(&mut self, id: &str, v: &mut V) -> Result<(), String> {
         self.features.insert("decisions");
+        if v["unique"] == true {
+            self.features.insert("uniqueDecisions");
+        }
         let mut ctx = Scope::new();
         self.bind(&mut v["input"], &mut ctx)?;
         ensure(
@@ -1625,6 +1632,9 @@ fn build(
     let ex = full.as_ref().unwrap_or(own);
     let written = ast["decls"].clone();
     defaults(&mut ast["decls"], ex, module)?;
+    if let Some(files) = r.get("restrictions") {
+        syntax::restrict(module, &mut ast, files)?;
+    }
     if syntax::expand(s(&r["source"]))?.is_some() {
         let shop = engine::manifest(&format!("{module}.PlaceOrder"), &ast["decls"], ex)?;
         let fields = arr(&shop["permittedFields"]);
@@ -1793,6 +1803,15 @@ fn build(
     ensure(depth(&decls) <= 100, "NESTING")?;
     let mut features = env.features;
     features.extend(["claims", "graph", "typedEvidence"]);
+    if r.get("restrictions").is_some() {
+        features.insert("restrictions");
+    }
+    if let Some(strict) = r.get("strictArithmetic") {
+        ensure(strict.is_boolean(), "STRICT_ARITHMETIC")?;
+        if strict == true {
+            features.insert("strictArithmetic");
+        }
+    }
     if set.is_some() {
         features.insert("parameters");
     }

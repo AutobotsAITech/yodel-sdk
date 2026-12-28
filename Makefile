@@ -77,6 +77,7 @@ test: build
 verify: build lint
 	cargo test --locked --offline --release
 ifeq ($(M),1.0)
+	$(PY) -m unittest -v tests.test_policy_controls tests.test_policy_ledger tests.test_runner
 	$(PY) tools/distribution.py verify --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else ifeq ($(M),0.9)
 	$(PY) tests/verify_release.py --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)

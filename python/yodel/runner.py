@@ -130,6 +130,7 @@ class Question:
     text: str
     proposal: Data
     asked: str
+    rule: str | None = None
 
 
 @dataclass(frozen=True)
@@ -262,7 +263,15 @@ class Runner:
         pace: tuple[timedelta, ...] = PACE,
         lease: float = 120,
         grants: Callable[[str, str, Data, str], list[Data]] | None = None,
+        eligible: Callable[[str, str, Data], bool] | None = None,
+        active: Callable[[], str] | None = None,
     ):
+        self.eligible, self.active = eligible, active
+        features = policy.bundle["semantic"]["features"]
+        if "identityApprovals" in features and eligible is None:
+            refuse("APPROVAL_IDENTITY", "Supply a trusted role membership check")
+        if "restrictions" in features and active is None:
+            refuse("RESTRICTIONS_MISSING", "Supply the active policy digest")
         self.policy, self.application = policy, application
         self.grants = grants
         self.store: Store = MemoryStore() if store is None else store
@@ -415,10 +424,32 @@ class Runner:
                 refuse("QUESTION_CLOSED", id)
             if not q["asked"] <= said <= self._now():
                 refuse("ANSWER_TIME", "It can't be before the question or after now")
+            identity: Data = {}
+            if rule := q.get("rule"):
+                if not isinstance(by, str) or not by.strip():
+                    refuse("APPROVAL_IDENTITY", "Supply an authenticated person")
+                if ("actor" in q["exclude"] and by == (s.get("actor") or s["by"])) or (
+                    "principal" in q["exclude"] and by == s["by"]
+                ):
+                    refuse("APPROVAL_EXCLUDED", "An independent reviewer must answer")
+                if not self._eligible(s, q["role"], by):
+                    refuse("APPROVAL_ROLE", "This person cannot answer for that role")
+                if any(
+                    a.get("rule") == rule
+                    and a["by"] == by
+                    and (
+                        a["round"] == q["round"]
+                        or a["question"] in q.get("counted", [])
+                    )
+                    for a in s["answers"]
+                ):
+                    refuse("APPROVAL_DUPLICATE", "Ask another person")
+                identity = dict(rule=rule, round=q["round"])
             q["open"] = False
             s["answers"].append(
                 dict(question=id, role=q["role"], terms=q["terms"], yes=yes)
                 | dict(by=by, at=said, withdrawn=False)
+                | identity
             )
             self._note(s, "yes" if yes else "no", by, question=id, at=said)
 
@@ -592,6 +623,17 @@ class Runner:
             due=stamp(now),
         )
 
+    def _eligible(self, state: Data, role: str, by: str) -> bool:
+        subject = state["request"][self.goal["subject"].split(".")[1]]
+        allowed = self.eligible(by, role, deepcopy(subject)) if self.eligible else None
+        if type(allowed) is not bool:
+            refuse("APPROVAL_DIRECTORY", "Role membership could not be verified")
+        return allowed
+
+    def _check_active(self) -> None:
+        if self.active is not None and self.active() != self.policy.digest:
+            refuse("RESTRICTION_CHANGED", "The active policy has changed")
+
     def _authority(self, state: Data) -> Data:
         if "actor" not in state:
             return {}
@@ -604,6 +646,7 @@ class Runner:
         return dict(actor=state["actor"], delegation=deepcopy(chain))
 
     def _authorized(self, state: Data) -> bool:
+        self._check_active()
         if "actor" not in state:
             return True
         subject = state["request"][self.goal["subject"].split(".")[1]]
@@ -741,6 +784,7 @@ class Runner:
                 audience="reviewer",
             ),
             asked=q["asked"],
+            rule=q.get("rule"),
         )
 
 
@@ -856,23 +900,32 @@ class _Job:
 
     def approvals(self) -> list[Data]:
         """Every answer so far, in the form the policy judges."""
-        return self.state["given"] + [
-            dict(
+        rows = list(self.state["given"])
+        for a in self.state["answers"]:
+            row: Data = dict(
                 role=f"{self.runner.module}.{a['role']}",
                 issued=a["at"],
                 fingerprint=a["terms"],
                 declined=not a["yes"],
                 revoked=a["withdrawn"],
-                used=False,
+                used=a.get("used", False),
             )
-            for a in self.state["answers"]
-        ]
+            if "rule" in a:
+                if not self.runner._eligible(self.state, a["role"], a["by"]):
+                    continue
+                row.update(rule=a["rule"], person=a["by"], answerId=a["question"])
+            rows.append(row)
+        return rows
 
     def snapshot(self, values: Data, candidates: list[Data], **more: Any) -> Data:
         s = self.state
         # A grant can expire while the directory is responding. Sample time
         # and elapsed usage only after the lookup completes.
-        authority = self.runner._authority(s) if "receipt" not in more else {}
+        verifying = "receipt" in more
+        authority = {} if verifying else self.runner._authority(s)
+        approvals = [] if verifying else self.approvals()
+        if not verifying:
+            self.runner._check_active()
         self.count()
         facts = {
             fact: [
@@ -896,7 +949,7 @@ class _Job:
                 trusted=True,
                 facts=facts,
                 usage=s["usage"],
-                approvals=self.approvals(),
+                approvals=approvals,
                 action=s["action"],
                 **authority,
                 **more,
@@ -1055,6 +1108,13 @@ class _Job:
             return self.commit("no")
         found = self.judge(self.values, [self.choice])
         terms = found.get("fingerprint")
+        if any(q.get("rule") for q in asked):
+            verdict = found["decision"]["verdict"]
+            if verdict == "NEEDS_APPROVAL":
+                return self.question(found)
+            if verdict != "ALLOW":
+                s["reasons"] = self.explained(found["decision"])
+                return self.commit("no")
         if found["decision"]["verdict"] == "ALLOW" or asked:
             # The refresh judges it all again, and asks again if a yes ran out.
             if not self.flow.reuse(fingerprint=terms):
@@ -1066,9 +1126,11 @@ class _Job:
         """Ask every role whose yes is missing. The run is saved before anyone is."""
         s, action = self.state, self.state["action"]
         roles = {}
+        rules_by_id = {}
         for i, a in enumerate(self.runner.decls[action]["approval"], 1):
             rule = f"{action}.{a['name']}" if "name" in a else f"{action}.approval.{i}"
             roles[rule] = a["role"].rsplit(".", 1)[1]
+            rules_by_id[rule] = a
         rules = [rule for rule, _ in found["decision"]["reasons"]]
         rounds = max((q["round"] for q in s["questions"]), default=0)
         if not rules or any(r not in roles for r in rules):
@@ -1078,11 +1140,35 @@ class _Job:
             self.why("TOO_MANY_QUESTIONS")
             return self.commit("no")
         text = self.application.describe(deepcopy(self.choice))
-        for role in dict.fromkeys(roles[r] for r in rules):
+        needs = found.get("reviewers", {})
+        slots: list[tuple[str, Data]] = [
+            (role, {})
+            for role in dict.fromkeys(roles[r] for r in rules if r not in needs)
+        ]
+        for rule in dict.fromkeys(rules):
+            if rule in needs:
+                details = dict(
+                    rule=rule,
+                    exclude=rules_by_id[rule]["exclude"],
+                    counted=needs[rule]["answerIds"],
+                )
+                slots.extend([(roles[rule], details)] * needs[rule]["remaining"])
+        # Check the entire round before publishing its first question.
+        if needs:
+            cap = limits(self.policy.bundle, self.policy.exports, action).get(
+                "interruptions"
+            )
+            if cap is not None and int(s["usage"]["interruptions"]) + len(slots) > int(
+                cap
+            ):
+                self.why("BUDGET_EXHAUSTED")
+                return self.commit("no")
+        for role, details in slots:
             told = [
                 said
                 for rule, asked in roles.items()
                 if asked == role
+                and (rule == details["rule"] if details else rule not in needs)
                 for said in self.policy.mentions(found, rule)
             ]
             s["questions"].append(
@@ -1090,6 +1176,7 @@ class _Job:
                     id=f"{self.record.id}.{len(s['questions']) + 1}",
                     round=rounds + 1,
                     role=role,
+                    **details,
                     terms=found["fingerprint"],
                     text=" ".join([text, *told]),
                     proposal=self.choice,
@@ -1134,6 +1221,16 @@ class _Job:
             self.choice,
             tenant=subject["tenant"],
         )
+        # Persist consumption with the operation, under the same store version
+        # and claim check. A concurrent withdrawal causes the commit to retry.
+        used = {
+            answer
+            for group in found.get("reviewers", {}).values()
+            for answer in group["answerIds"]
+        }
+        for row in s["answers"]:
+            if row["question"] in used:
+                row["used"] = True
         s["order"] = dict(
             operation=operation, proposal=self.choice, payload=payload, at=now()
         )
@@ -1147,6 +1244,7 @@ class _Job:
             claims=tuple(decision["claims"]),
             due=now(),
         )
+        self.runner._check_active()
         self.load(self.store.commit(kept, self.holder, now(), clear))
         self.cleared = operation
 
@@ -1308,6 +1406,7 @@ class _Job:
             return True
         for q in asked:
             if q["open"] and not q["delivered"]:
+                self.runner._check_active()
                 self.application.ask(self.runner._ask_about(s, q))
                 q["delivered"] = True
                 # Stay due until everyone is asked, in case this worker stops here.

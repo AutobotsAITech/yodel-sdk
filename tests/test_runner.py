@@ -925,3 +925,135 @@ class Trips(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IndependentReview(Desk):
+    @classmethod
+    def setUpClass(cls):
+        from yodel.policy import sources
+
+        found = sources(REFUNDS)
+        found["source"] = found["source"].replace(
+            "approval Manager when p.amount > AskAbove {",
+            "approval large: Manager when p.amount > AskAbove { "
+            "quorum 2 distinct people exclude principal, actor",
+        )
+        cls.policy = y.Policy(y.call("compile", **found), found["exports"])
+        cls.addClassCleanup(cls.policy.close)
+
+    def setUp(self):
+        self.shop, self.store = Shop(), MemoryStore()
+        self.shop.amount = "300"
+        self.people = {"ana", "bob", "chris", "dana"}
+        self.runner = self.make(eligible=self.eligible)
+
+    def eligible(self, person, role, subject):
+        return (
+            person in self.people and role == "Manager" and subject["tenant"] == "acme"
+        )
+
+    def test_distinct_questions_survive_a_restart(self):
+        run = self.go(self.start())
+        first, second = run.questions
+        for bad in ("ana", "nobody"):
+            with self.assertRaisesRegex(ValueError, "APPROVAL"):
+                self.runner.answer(first, yes=True, by=bad, at=START)
+        self.runner.answer(first, yes=True, by="bob", at=START)
+        self.assertEqual(self.go(run).waits_for, "answer")
+        self.assertFalse(self.shop.sent)
+        self.runner = self.make(eligible=self.eligible)
+        with self.assertRaisesRegex(ValueError, "DUPLICATE"):
+            self.runner.answer(second, yes=True, by="bob", at=START)
+        self.runner.answer(second, yes=True, by="chris", at=START)
+        self.assertEqual(self.go(run).status, "DONE")
+        self.assertEqual(len(self.shop.sent), 1)
+        self.assertTrue(all(a["used"] for a in self.store.get(run.id).state["answers"]))
+
+    def test_no_partial_delivery_if_questions_would_break_the_budget(self):
+        from yodel.policy import sources
+
+        found = sources(REFUNDS)
+        found["source"] = found["source"].replace(
+            "approval Manager when p.amount > AskAbove {",
+            "approval large: Manager when p.amount > AskAbove { quorum 5 distinct people",
+        )
+        with y.Policy(y.call("compile", **found), found["exports"]) as policy:
+            self.policy = policy
+            self.runner = self.make(eligible=self.eligible)
+            self.assertEqual(self.go(self.start()).status, "STOPPED")
+            self.assertEqual(self.shop.asked, [])
+            self.assertEqual(self.shop.sent, [])
+
+    def test_directory_unavailable_does_not_consume_a_question(self):
+        run = self.go(self.start())
+        self.runner = self.make(eligible=lambda *args: None)
+        with self.assertRaisesRegex(ValueError, "APPROVAL_DIRECTORY"):
+            self.runner.answer(run.questions[0], yes=True, by="bob", at=START)
+        self.assertEqual(len(self.runner.read(run).questions), 2)
+
+    def test_rotated_deployment_between_judgment_and_commit(self):
+        generation = [self.policy.digest]
+        self.runner = self.make(eligible=self.eligible, active=lambda: generation[0])
+        run = self.go(self.start())
+        for q, person in zip(run.questions, ["bob", "chris"]):
+            self.runner.answer(q, yes=True, by=person, at=START)
+        previous = self.store.repeated
+
+        def rotate(record, operation):
+            generation[0] = "next"
+            return previous(record, operation)
+
+        self.store.repeated = rotate
+        with self.assertLogs(level="ERROR"):
+            after = self.go(run)
+        self.assertIn("RESTRICTION_CHANGED", after.problem)
+        self.assertIsNone(after.operation)
+        self.assertFalse(self.shop.sent)
+        self.assertFalse(
+            any(a.get("used") for a in self.store.get(run.id).state["answers"])
+        )
+
+    def test_membership_rechecked_at_admission(self):
+        run = self.go(self.start())
+        for q, person in zip(run.questions, ["bob", "chris"]):
+            self.runner.answer(q, yes=True, by=person, at=START)
+        self.people.remove("bob")
+        current = self.go(run)
+        self.assertFalse(self.shop.sent)
+        (replacement,) = current.questions
+        self.runner = self.make(eligible=self.eligible)
+        with self.assertRaisesRegex(ValueError, "APPROVAL_DUPLICATE"):
+            self.runner.answer(replacement, yes=True, by="chris", at=START)
+        self.runner.answer(replacement, yes=True, by="dana", at=START)
+        self.assertEqual(self.go(run).status, "DONE")
+        answers = self.store.get(run.id).state["answers"]
+        self.assertEqual({a["by"] for a in answers if a.get("used")}, {"chris", "dana"})
+
+    def test_two_rules_for_the_same_role_get_separate_warnings(self):
+        from yodel.policy import sources
+
+        found = sources(REFUNDS)
+        found["source"] = found["source"].replace(
+            "approval Manager when p.amount > AskAbove { expires 30m }",
+            """
+            approval large: Manager when p.amount > AskAbove {
+                mention value: "Verify amount." when p.amount > AskAbove
+                quorum 1 distinct people expires 30m
+            }
+            approval method: Manager when p.amount > AskAbove {
+                mention destination: "Verify card." when p.amount > AskAbove
+                quorum 1 distinct people expires 30m
+            }""",
+        )
+        with y.Policy(y.call("compile", **found), found["exports"]) as policy:
+            self.policy = policy
+            self.runner = self.make(eligible=self.eligible)
+            run = self.go(self.start())
+            prompts = {q.rule.rsplit(".", 1)[1]: q.text for q in run.questions}
+            self.assertEqual(
+                prompts,
+                {
+                    "large": "Refund $300? Verify amount.",
+                    "method": "Refund $300? Verify card.",
+                },
+            )

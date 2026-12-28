@@ -516,6 +516,14 @@ pub fn analyze(id: &str, d: &V, ex: &V) -> Result<Vec<V>, String> {
         let mut state = vec![0; table.domains.len()];
         loop {
             let hits: Vec<_> = (0..n).filter(|i| tests[*i].eval(&state)).collect();
+            if d["unique"] == true && hits.len() > 1 {
+                return Err(format!(
+                    "DECISION_OVERLAP {} {} when {}",
+                    s(&rules[hits[0]][0]),
+                    s(&rules[hits[1]][0]),
+                    table.describe(&state)
+                ));
+            }
             match hits.first() {
                 Some(i) => first[*i] = true,
                 None if missing.is_none() => missing = Some(table.describe(&state)),
@@ -575,6 +583,7 @@ pub fn analyze(id: &str, d: &V, ex: &V) -> Result<Vec<V>, String> {
             }
         }
     } else {
+        ensure(d["unique"] != true, "DECISION_UNPROVEN unique")?;
         ensure(d["otherwise"].is_array(), "DECISION_MISSING_CASE unproven")?;
         let text = "Too many combinations to prove. Split the table.".into();
         checks.push(note(id, "DECISION_UNPROVEN", "WARNING", text));

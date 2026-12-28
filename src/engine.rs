@@ -185,6 +185,7 @@ struct Context<'a> {
     proposes: &'a str,
     steps: usize,
     aborted: bool,
+    strict_arithmetic: bool,
     /// The proposal that rules are judged for, or null.
     candidate: V,
     /// Whether the receipt passed every rule of its evidence.
@@ -302,6 +303,7 @@ impl<'a> Context<'a> {
             proposes: "",
             steps: 4096,
             aborted: false,
+            strict_arithmetic: false,
             candidate: V::Null,
             confirmed: None,
             verifying: false,
@@ -319,6 +321,15 @@ impl<'a> Context<'a> {
         Ok(())
     }
     fn expr(&mut self, e: &V) -> Eval {
+        let value = self.eval(e);
+        // Boolean siblings may settle an unknown, but a failed computation
+        // inside a guarded expression still counts in the strict profile.
+        if self.strict_arithmetic && value == Err(Error) {
+            self.fault.get_or_insert("ERROR");
+        }
+        value
+    }
+    fn eval(&mut self, e: &V) -> Eval {
         self.step()?;
         let op = s(&e[1]);
         let name = s(&e[2]);
@@ -852,9 +863,25 @@ pub fn manifest<'a>(action: &str, decls: &'a V, exports: &'a V) -> Result<&'a V,
 }
 /// A misspelled `declined` must not turn a no into a yes.
 pub fn check_approvals(approvals: &V, exports: &V) -> Result<(), String> {
+    ensure(
+        approvals.is_array() || approvals.is_null(),
+        "APPROVAL_FIELDS",
+    )?;
+    let mut ids = BTreeSet::new();
     for a in arr(approvals) {
+        let named = a.get("person").is_some();
+        if named {
+            ensure(
+                ["person", "rule", "answerId"]
+                    .iter()
+                    .all(|key| !s(&a[*key]).trim().is_empty())
+                    && ids.insert(s(&a["answerId"])),
+                "APPROVAL_IDENTITY",
+            )?;
+        }
+        let fields = if named { 9 } else { 6 };
         ensure(
-            obj(a).len() == 6
+            obj(a).len() == fields
                 && ["role", "issued", "fingerprint"]
                     .iter()
                     .all(|k| a[*k].is_string())
@@ -878,7 +905,7 @@ pub fn unapproved(
 ) -> Option<(usize, &'static str)> {
     let answers: Vec<&V> = arr(&snap["approvals"])
         .iter()
-        .filter(|x| x["role"] == *role)
+        .filter(|x| x["role"] == *role && x.get("person").is_none())
         .collect();
     if answers.iter().any(|x| x["declined"] == true) {
         return Some((1, "DECLINED"));
@@ -904,6 +931,75 @@ pub fn unapproved(
         Some((4, "APPROVAL_EXPIRED"))
     }
 }
+/// Identity-aware rules use only answers attested by the host for that rule.
+/// An ordinary role answer (including a plan's consent) cannot fill a slot.
+pub fn quorum(rule: &V) -> Result<usize, String> {
+    let n = s(&rule["quorum"]).parse::<usize>().unwrap_or(0);
+    ensure(
+        (1..=256).contains(&n)
+            && !s(&rule["name"]).is_empty()
+            && rule["exclude"].is_array()
+            && arr(&rule["exclude"])
+                .iter()
+                .all(|x| x == "principal" || x == "actor"),
+        "APPROVAL_QUORUM",
+    )?;
+    Ok(n)
+}
+
+fn votes(snap: &V, id: &str, rule: &V, terms: &str, dec: &mut Decision) -> Res {
+    let needed = quorum(rule)?;
+    let principal = &snap["principal"];
+    let actor = snap.get("actor").unwrap_or(principal);
+    let excluded = arr(&rule["exclude"]);
+    let mut people = BTreeMap::new();
+    let mut expired = false;
+    if snap["trusted"] != true || s(principal).trim().is_empty() || s(actor).trim().is_empty() {
+        dec.reason(0, id, "APPROVAL_IDENTITY");
+    } else {
+        for a in arr(&snap["approvals"]) {
+            let who = &a["person"];
+            if a["rule"] != id
+                || a["role"] != rule["role"]
+                || (who == principal && excluded.iter().any(|x| x == "principal"))
+                || (who == actor && excluded.iter().any(|x| x == "actor"))
+            {
+                continue;
+            }
+            if a["declined"] == true {
+                dec.reason(1, id, "DECLINED");
+                continue;
+            }
+            if a["fingerprint"] != terms || a["revoked"] == true || a["used"] == true {
+                continue;
+            }
+            let expires = s(&rule["expires"][2]).parse().unwrap_or(0);
+            if s(&a["issued"]) > s(&snap["cutoff"])
+                || !millis(&snap["instant"])
+                    .and_then(|n| Ok(n - millis(&a["issued"])?))
+                    .is_ok_and(|age| age >= 0 && age < expires)
+            {
+                expired = true;
+                continue;
+            }
+            let answer = s(&a["answerId"]);
+            let kept = people.entry(s(who)).or_insert(answer);
+            *kept = (*kept).min(answer);
+        }
+    }
+    let remaining = needed.saturating_sub(people.len());
+    if remaining > 0 {
+        let code = if expired {
+            "APPROVAL_EXPIRED"
+        } else {
+            "APPROVAL_REQUIRED"
+        };
+        dec.reason(4, id, code);
+    }
+    let ids: Vec<_> = people.values().take(needed).collect();
+    Ok(json!({"remaining":remaining,"answerIds":ids}))
+}
+
 /// How bad a verdict is. The lowest rank decides.
 pub fn rank(verdict: &str) -> usize {
     VERDICTS.iter().position(|v| *v == verdict).unwrap_or(0)
@@ -923,15 +1019,27 @@ fn choose(r: &V) -> Res {
     types::check(&r["input"], s(&d["input"][1]), exports, &r["tenant"])?;
     let vars = json!({s(&d["input"][0]): r["input"]});
     let mut ctx = Context::new(&program["decls"], exports, vars);
+    ctx.strict_arithmetic = arr(&program["features"])
+        .iter()
+        .any(|x| x == "strictArithmetic");
     let mut outcome = V::Null;
     let mut rule = V::Null;
     let mut found = V::Null;
     for row in arr(&d["rules"]) {
-        match finding(ctx.expr(&row[1])) {
+        match ctx.judge(&row[1]).unwrap_or(Error) {
             False => continue,
+            True if d["unique"] == true => {
+                ensure(rule.is_null(), "DECISION_OVERLAP")?;
+                outcome = row[2].clone();
+                rule = row[0].clone();
+                continue;
+            }
             True => outcome = row[2].clone(),
             // A later row must not win because an earlier one was unreadable.
-            f => found = json!(f),
+            f => {
+                outcome = V::Null;
+                found = json!(f);
+            }
         }
         rule = row[0].clone();
         break;
@@ -964,14 +1072,17 @@ const CLAUSES: [(&str, &str); 12] = [
         "action",
         "kind input observes effect require approval acquire execution requires confirm",
     ),
-    ("decision", "kind input returns rules otherwise outcomes"),
+    (
+        "decision",
+        "kind input returns rules otherwise outcomes unique",
+    ),
     ("allow", "action alias require prefer budget"),
     (
         "approval",
-        "role when bind expires uses mode contract name mention",
+        "role when bind expires uses mode contract name mention quorum exclude",
     ),
 ];
-const FEATURES: &str = "claims graph graphContracts typedEvidence expressions approvalBinding decisions plans mentions parameters";
+const FEATURES: &str = "claims graph graphContracts typedEvidence expressions approvalBinding decisions plans mentions parameters identityApprovals uniqueDecisions restrictions strictArithmetic";
 const PROGRAM: &str = "language ir minimum features packages decls graphs parameters";
 /// Snapshot fields that affect a decision. A misspelled one is refused, because
 /// ignoring `prohibited` would allow what the host meant to stop.
@@ -1022,8 +1133,21 @@ pub fn supported(program: &V, exports: &V) -> Result<(), String> {
         }
         if d["kind"] == "action" {
             for a in arr(&d["approval"]) {
-                clauses(id, "approval", a)?
+                clauses(id, "approval", a)?;
+                if a.get("quorum").is_some() || a.get("exclude").is_some() {
+                    ensure(
+                        features.iter().any(|x| x == "identityApprovals"),
+                        "PROGRAM_FEATURE identityApprovals",
+                    )?;
+                    quorum(a)?;
+                }
             }
+        }
+        if d.get("unique").is_some() {
+            ensure(
+                d["unique"] == true && features.iter().any(|x| x == "uniqueDecisions"),
+                "PROGRAM_FEATURE uniqueDecisions",
+            )?;
         }
         if let Some(age) = d.get("fresh") {
             let sound = s(age).parse::<i64>().is_ok_and(|n| n > 0);
@@ -1216,6 +1340,9 @@ fn decide(r: &V) -> Res {
         proposes: s(&action["input"][1]),
         steps: snap["stepLimit"].as_u64().unwrap_or(4096).min(4096) as usize,
         verifying: r["op"] == "verify",
+        strict_arithmetic: arr(&program["features"])
+            .iter()
+            .any(|x| x == "strictArithmetic"),
         ..Context::new(decls, exports, names(&[asked]))
     };
     let mut dec = Decision::default();
@@ -1395,6 +1522,7 @@ fn decide(r: &V) -> Res {
     let mut costs = json!({});
     let mut required = false;
     let mut mentions: Vec<V> = vec![];
+    let mut reviewers = json!({});
     // Keep positions, never proposal values, in the advisory ranking.
     let ranking = (r["op"] == "assess").then(|| {
         candidates
@@ -1437,6 +1565,19 @@ fn decide(r: &V) -> Res {
         {
             // A single chain may cover several actions with the same input.
             fingerprint = digest(&json!([fingerprint, "delegation", action_id, chain]));
+        }
+        if arr(&action["approval"])
+            .iter()
+            .any(|a| a.get("quorum").is_some())
+            && !fingerprint.is_empty()
+        {
+            fingerprint = digest(&json!([
+                fingerprint,
+                action_id,
+                snap["tenant"],
+                snap["subject"],
+                snap["actor"]
+            ]));
         }
         // A yes covers what the person was told, so another warning needs another yes.
         // Only an approval that is asked for tells anybody anything.
@@ -1559,7 +1700,9 @@ fn decide(r: &V) -> Res {
                         Err(code) => ctx.stop(&mut dec, rule, code),
                     }
                 }
-                if let Some((priority, code)) =
+                if a.get("quorum").is_some() {
+                    reviewers[&id] = votes(snap, &id, a, &fingerprint, &mut dec)?;
+                } else if let Some((priority, code)) =
                     unapproved(snap, &a["role"], &fingerprint, &a["expires"][2])
                 {
                     dec.reason(priority, &id, code)
@@ -1584,6 +1727,9 @@ fn decide(r: &V) -> Res {
     }
     let operation = operation_id(program, snap, &selected);
     let mut out = json!({"decision":dec.finish(&costs),"selected":selected,"operation":operation,"fingerprint":fingerprint,"approvalRequired":required,"evidence":snap["evidence"]});
+    if !obj(&reviewers).is_empty() {
+        out["reviewers"] = reviewers;
+    }
     if let Some(ranking) = ranking {
         out["ranking"] = json!(ranking);
         out["tieBreak"] = order.clone();

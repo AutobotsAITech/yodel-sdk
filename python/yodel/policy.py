@@ -16,6 +16,7 @@ from typing import Any
 
 from . import CORE, Data, answer, call, canonical, digest, gather, read
 from .builder import identifier
+from .restrictions import Restrictions
 from .snapshot import (
     declaration,
     declarations,
@@ -204,6 +205,17 @@ class Policy:
             candidates=rows,
             ranking=passing,
             tieBreak=batch.get("tieBreak") or [],
+        )
+
+    def selection_report(self, snapshot: Data) -> Data:
+        """A redacted advisory view. A selected offer can still require consent."""
+        report = self.assess(snapshot)
+        eligible = [row["index"] for row in report["ranking"]]
+        return dict(
+            eligible=eligible,
+            selected=eligible[0] if eligible else None,
+            verdict=report["verdict"],
+            candidates=report["candidates"],
         )
 
     def verify(self, snapshot: Data) -> Data:
@@ -495,11 +507,30 @@ class Policy:
             | more
         )
 
-    def approval(self, result: Data, role: str, *, at: datetime | str) -> Data:
+    def approval(
+        self,
+        result: Data,
+        role: str,
+        *,
+        at: datetime | str,
+        rule: str | None = None,
+        person: str | None = None,
+        answer_id: str | None = None,
+    ) -> Data:
         """Record that `role` said yes to exactly what `evaluate` returned."""
         if role not in self.exports["roles"]:
             raise ValueError(f"NAME_UNKNOWN role {role}")
+        identity: Data = {}
+        if any(x is not None for x in (rule, person, answer_id)):
+            if not all(
+                isinstance(x, str) and x.strip() for x in (rule, person, answer_id)
+            ):
+                raise ValueError("APPROVAL_IDENTITY")
+            if rule not in result.get("reviewers", {}):
+                raise ValueError("APPROVAL_RULE")
+            identity = dict(rule=rule, person=person, answerId=answer_id)
         return dict(
+            **identity,
             role=f"{self.exports['module']}.{role}",
             issued=stamp(at),
             fingerprint=result["fingerprint"],
@@ -526,7 +557,17 @@ def sources(path: str | Path) -> Data:
     return gather(path, name, source, file)
 
 
-def load(path: str | Path, *, timeout: float = 15) -> Policy:
+def load(
+    path: str | Path,
+    *,
+    timeout: float = 15,
+    restrictions: "Restrictions | None" = None,
+    strict_arithmetic: bool = False,
+) -> Policy:
     """Compile the policy in a folder. Raises `CompileError` if it has mistakes."""
     found = sources(path)
+    if restrictions is not None:
+        found["restrictions"] = restrictions.checked(found)
+    if strict_arithmetic:
+        found["strictArithmetic"] = True
     return Policy(call("compile", **found), found["exports"], timeout=timeout)

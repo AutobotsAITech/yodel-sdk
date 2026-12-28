@@ -282,6 +282,11 @@ Use `p.item in ["kettle", "toaster"]` for membership. Parenthesize mixed
 Arithmetic is exact and rounds only where you write `round`. There is no
 division. Overflow, or a list longer than 256 items, produces an `ERROR`
 [expression finding](#boolean-findings). `all` over an empty list is true.
+Use `yodel.load(path, strict_arithmetic=True)` to keep an evaluated
+computation error from being masked by a decisive Boolean sibling. This
+changes the compiled feature set. Ordinary optional absence stays distinct.
+Print `yodel.review.truth_table()` after importing `yodel.review` for
+the underlying six-value algebra before applying faults.
 
 ## Values that may be missing
 
@@ -718,7 +723,11 @@ decision NextAction for s: ReservationState returns Command {
 }
 ```
 
-The first row that matches wins. If a row can't be evaluated, later rows don't
+By default the first matching row wins. Add `unique` before the opening
+brace to require disjoint explicit rows, even if they return the same outcome.
+The compiler rejects an overlap or an analysis above the enumeration limit.
+A unique table checks all explicit rows at runtime. The fallback does not count.
+For an ordinary table, the first row that matches wins. If a row can't be evaluated, later rows don't
 run and the table returns nothing. Give a table that waits a row that ends the wait, as
 `s.waited >= 1h` does here. `returns` is optional and checks outcomes against an enum.
 
@@ -744,6 +753,34 @@ Warnings appear under `checks` in the bundle. `yodel check --strict` fails on
 them. The analysis understands enums, Booleans and comparisons with literals. It
 treats other conditions as independent, so an overlap or missing case may name a
 state your application never produces. It never calls a reachable row unreachable.
+
+## Independent approval and deployment limits
+
+For a named approval, require a number of distinct people (1–256) and
+optionally exclude the principal and effective actor. An exclusion alone
+requires one identified reviewer. The host must authenticate canonical
+person IDs and check current role membership. Each rule counts separately.
+
+```text
+approval large: Accountant when p.amount > $10000 {
+    quorum 2 distinct people
+    exclude principal, actor
+    expires 24h
+}
+```
+
+An independent deployment owner can also require extra conditions before
+ranking. A restriction file is supplied separately at compilation. Every
+write needs coverage when using this profile.
+
+```text
+restrict Org for PlaceOrder as x: Offer {
+    require cap: x.total <= $150
+}
+```
+
+See [policy controls](POLICY_CONTROLS.md) for activation, review, host
+responsibilities, rolling budgets and independent receipts.
 
 ## Choose what an approval covers
 
@@ -1608,7 +1645,12 @@ action      = "action" names "for" binder "{"
               { local | requirement | approval | "acquire" expr
               | "confirm" [ label ] ref [ reason ] } "}" ;
 approval    = "approval" ( "none" reason | [ label ] ref [ guard ] [ reason ]
-              "{" { mention } [ "bind" ref ] "expires" duration "}" ) ;
+              "{" { mention } [ "bind" ref ] [ "quorum" positive "distinct" "people" ]
+              [ "exclude" identity { "," identity } ] "expires" duration "}" ) ;
+identity    = "principal" | "actor" ;
+restriction = "restrict" name "for" name "as" binder "{"
+              restricted { restricted } "}" ;
+restricted  = "require" label expr [ reason ] ;
 mention     = "mention" label string guard ;
 fact        = "fact" name "for" binder "returns" type "from" ref
               [ "fresh" duration [ reason ] ] ;
@@ -1621,7 +1663,7 @@ parameter   = "param" name "=" scalar [ "within" "[" scalar ".." scalar "]" ] ;
 function    = "function" name "(" binders ")" [ "returns" type ]
               "{" { local } expr "}" ;
 record      = "record" name "{" field { field } "}" ;
-decision    = "decision" name "for" binder [ "returns" ref ]
+decision    = "decision" name "for" binder [ "returns" ref ] [ "unique" ]
               "{" { local } row { local | row } [ "otherwise" "=>" name ] "}" ;
 row         = "when" expr "=>" name ;
 strategy    = "strategy" name "for" ref "{" ( "graph" ref | workflow ) "}" ;
