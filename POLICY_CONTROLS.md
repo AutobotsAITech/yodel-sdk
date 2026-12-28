@@ -81,7 +81,8 @@ verifier and Runner. They do not automatically intercept provider calls.
   principal, vendor, integer USD cents, limit, rolling window, current time,
   completion deadline, approved terms digest, distinct issuers and selected
   answer IDs. Times and durations use integer milliseconds. Only a new
-  reservation returns true. Reconcile an uncertain send without sending again.
+  reservation returns true. Replays must supply the same set of answer IDs.
+  Reconcile an uncertain send without sending again.
   All writers must use the same trusted clock, limit and window. This pilot
   assumes complete history since initialization and no outside writers.
 * Authenticate each issuer independently. Normalize a receipt only after

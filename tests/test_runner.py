@@ -1018,5 +1018,42 @@ class IndependentReview(Desk):
         for q, person in zip(run.questions, ["bob", "chris"]):
             self.runner.answer(q, yes=True, by=person, at=START)
         self.people.remove("bob")
-        self.go(run)
+        current = self.go(run)
         self.assertFalse(self.shop.sent)
+        (replacement,) = current.questions
+        self.runner = self.make(eligible=self.eligible)
+        with self.assertRaisesRegex(ValueError, "APPROVAL_DUPLICATE"):
+            self.runner.answer(replacement, yes=True, by="chris", at=START)
+        self.runner.answer(replacement, yes=True, by="dana", at=START)
+        self.assertEqual(self.go(run).status, "DONE")
+        answers = self.store.get(run.id).state["answers"]
+        self.assertEqual({a["by"] for a in answers if a.get("used")}, {"chris", "dana"})
+
+    def test_two_rules_for_the_same_role_get_separate_warnings(self):
+        from yodel.policy import sources
+
+        found = sources(REFUNDS)
+        found["source"] = found["source"].replace(
+            "approval Manager when p.amount > AskAbove { expires 30m }",
+            """
+            approval large: Manager when p.amount > AskAbove {
+                mention value: "Verify amount." when p.amount > AskAbove
+                quorum 1 distinct people expires 30m
+            }
+            approval method: Manager when p.amount > AskAbove {
+                mention destination: "Verify card." when p.amount > AskAbove
+                quorum 1 distinct people expires 30m
+            }""",
+        )
+        with y.Policy(y.call("compile", **found), found["exports"]) as policy:
+            self.policy = policy
+            self.runner = self.make(eligible=self.eligible)
+            run = self.go(self.start())
+            prompts = {q.rule.rsplit(".", 1)[1]: q.text for q in run.questions}
+            self.assertEqual(
+                prompts,
+                {
+                    "large": "Refund $300? Verify amount.",
+                    "method": "Refund $300? Verify card.",
+                },
+            )

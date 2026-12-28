@@ -61,6 +61,7 @@ class Ledger:
                 """CREATE TABLE IF NOT EXISTS answers (
                     id TEXT PRIMARY KEY, operation TEXT)"""
             )
+            db.execute("CREATE INDEX IF NOT EXISTS consumed ON answers(operation, id)")
             db.execute(
                 """CREATE TABLE IF NOT EXISTS proofs (
                     operation TEXT, issuer TEXT, receipt TEXT, recorded INTEGER,
@@ -108,7 +109,20 @@ class Ledger:
                 (operation,),
             ).fetchone()
             if prior:
-                if tuple(prior) != (scope, cents, terms, deadline, expected):
+                consumed = [
+                    row[0]
+                    for row in db.execute(
+                        "SELECT id FROM answers WHERE operation=? ORDER BY id",
+                        (operation,),
+                    )
+                ]
+                if tuple(prior) != (
+                    scope,
+                    cents,
+                    terms,
+                    deadline,
+                    expected,
+                ) or consumed != sorted(answers):
                     raise ValueError("OPERATION_REUSED")
                 return False
             if now >= deadline:

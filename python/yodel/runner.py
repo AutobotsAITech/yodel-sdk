@@ -435,7 +435,12 @@ class Runner:
                 if not self._eligible(s, q["role"], by):
                     refuse("APPROVAL_ROLE", "This person cannot answer for that role")
                 if any(
-                    a.get("rule") == rule and a["by"] == by and a["round"] == q["round"]
+                    a.get("rule") == rule
+                    and a["by"] == by
+                    and (
+                        a["round"] == q["round"]
+                        or a["question"] in q.get("counted", [])
+                    )
                     for a in s["answers"]
                 ):
                     refuse("APPROVAL_DUPLICATE", "Ask another person")
@@ -1142,7 +1147,11 @@ class _Job:
         ]
         for rule in dict.fromkeys(rules):
             if rule in needs:
-                details = dict(rule=rule, exclude=rules_by_id[rule]["exclude"])
+                details = dict(
+                    rule=rule,
+                    exclude=rules_by_id[rule]["exclude"],
+                    counted=needs[rule]["answerIds"],
+                )
                 slots.extend([(roles[rule], details)] * needs[rule]["remaining"])
         # Check the entire round before publishing its first question.
         if needs:
@@ -1159,6 +1168,7 @@ class _Job:
                 said
                 for rule, asked in roles.items()
                 if asked == role
+                and (rule == details["rule"] if details else rule not in needs)
                 for said in self.policy.mentions(found, rule)
             ]
             s["questions"].append(
