@@ -19,6 +19,7 @@ class Suites(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.suite = evals.load(ROOT)
+        cls.addClassCleanup(cls.suite.driver.shared()[0].close)
         cls.good = evals.run(cls.suite)
 
     def play(self, change):
@@ -128,7 +129,9 @@ class Suites(unittest.TestCase):
             with (root / "extract.md").open("a") as f:
                 f.write("Be brief.\n")
             with self.assertRaisesRegex(MissingRecording, "RECORDING_MISSING"):
-                evals.run(evals.load(root))
+                suite = evals.load(root)
+                self.addCleanup(suite.driver.shared()[0].close)
+                evals.run(suite)
 
     def test_no_failures_in_a_few_cases_is_not_proof(self):
         self.assertEqual(evals.ceiling(1), 950_000)

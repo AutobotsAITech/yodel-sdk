@@ -2,7 +2,6 @@
 
 import copy
 import json
-import sys
 import unittest
 
 import yodel as y
@@ -13,7 +12,6 @@ from yodel.snapshot import trusted_parameters
 from test_derived import Trip, trip
 from test_graph import accounting, compiled, template
 
-sys.path.insert(0, str(y.ROOT / "packages/accounting.ap"))
 
 FARES = [dict(id="A", price="100"), dict(id="B", price="140")]
 
@@ -267,9 +265,7 @@ class Accounting(unittest.TestCase):
         self.assertIn("Redo extraction: packet → extraction", explain(plan))
 
     def test_the_policy_alone_says_how_old_a_fact_may_be(self):
-        import domain
-
-        source = (domain.ROOT / "application.py").read_text()
+        source = (y.ROOT / "packages/accounting.ap/application.py").read_text()
         for limit in ("< 300", "< 60"):
             self.assertNotIn(limit, source)
 

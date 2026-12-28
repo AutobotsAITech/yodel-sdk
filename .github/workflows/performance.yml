@@ -1,5 +1,7 @@
 name: Performance tasks
 on:
+  schedule:
+    - cron: '17 4 * * 1'
   workflow_dispatch:
     inputs:
       task:
@@ -27,7 +29,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Run requested task
         env:
-          TASK: ${{ inputs.task }}
+          TASK: ${{ inputs.task || 'load-smoke' }}
         run: |
           case "$TASK" in
             load-smoke|load-test|soak-test) make "$TASK" ;;
@@ -38,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: performance-${{ inputs.task }}
+          name: performance-${{ inputs.task || 'load-smoke' }}
           path: |
             artifacts/diagnostic
             artifacts/0.3

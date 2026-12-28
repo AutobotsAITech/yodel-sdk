@@ -35,6 +35,11 @@ class Rehearsals(unittest.TestCase):
         self.assertEqual(len(report.results), len(rehearsal.SCENES))
         self.assertFalse([r for r in report.results if r.skipped])
 
+    def test_two_identical_sends_fail_even_with_one_receipt(self):
+        report = self.play(received=lambda self: stage.Refunds.received(self) * 2)
+        self.assertLessEqual({"ordinary", "crashed", "lost"}, self.failed(report))
+        self.assertIn("received 2", str(report))
+
     def test_a_stage_that_ignores_its_script_fails(self):
         def nothing(self, *_):
             return None

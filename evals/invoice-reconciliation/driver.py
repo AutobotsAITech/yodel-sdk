@@ -5,6 +5,7 @@ The catalog, the approver and the ledger are in memory. The extraction step is a
 as a wrong entry in the ledger.
 """
 
+import atexit
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import cache
@@ -21,7 +22,10 @@ from yodel.turn import MemoryLedger, run
 from yodel.world import instant
 
 sys.path.insert(0, str(y.ROOT / "packages/accounting.ap"))
-from domain import BASE, classify, snapshot  # noqa: E402
+try:
+    from domain import BASE, classify, snapshot
+finally:
+    sys.path.pop(0)
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = y.ROOT / "packages/accounting.ap"
@@ -68,6 +72,7 @@ AGENT = y.Agent(
 def shared():
     """The compiled policy, its graph, and the agent as a package would export it."""
     policy = y.load(PACKAGE)
+    atexit.register(policy.close)
     pkg = y.Package("evals.invoice", root=HERE)
     pkg.record(DocumentView)
     pkg.record(Invoice)

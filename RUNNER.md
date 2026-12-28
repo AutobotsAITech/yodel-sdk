@@ -1,6 +1,6 @@
 # Runner: high-level spec
 
-*Design agreed on 22 December 2026. Steps 1 to 4 below are done. See
+*Design agreed on 22 December 2026. See the [hosted pilot](HOSTED.md) for deployment. See
 [Where it stands](#where-it-stands).*
 
 ## Where it stands
@@ -15,8 +15,8 @@ eight workers on one run and on one claim. Nothing was sent twice.
 | 2. Mutation study | Done. [Results](benchmarks/safety_mutations/README.md#with-the-runner) |
 | 3. Rehearsal kit | Done. `python/yodel/rehearsal.py` |
 | 4. Concierge | Done. Its `run.py` is gone |
-| 5. PostgreSQL store | Not started |
-| 6. Guide and template | Not started |
+| 5. PostgreSQL store | Implemented in `python/yodel/postgres.py` |
+| 6. Guide and template | [Hosted pilot](HOSTED.md) and `yodel init orders --template runner` |
 
 ### The stop rule
 

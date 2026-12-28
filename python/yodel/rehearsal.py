@@ -362,6 +362,8 @@ class Scene:
                 for r in self.run(key).reasons
             )
             raise Failed(f"Nothing was sent. {reasons} {self.trouble()}".strip())
+        if len(got) != 1:
+            raise Failed(f"Expected one request for {key}, received {len(got)}")
         if got[0].play != play:
             raise Failed(f"The stage played {got[0].play!r} instead of {play!r}")
 

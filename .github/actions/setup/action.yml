@@ -1,5 +1,9 @@
 name: Prepare YODEL
 description: Install the pinned toolchains, PostgreSQL and Temporal for local scenarios
+inputs:
+  services:
+    description: Install all sandbox services, postgres only, or none
+    default: all
 runs:
   using: composite
   steps:
@@ -17,8 +21,10 @@ runs:
     - shell: bash
       run: make bootstrap
     - shell: bash
+      if: inputs.services != 'none'
       run: sudo apt-get update && sudo apt-get install -y postgresql
     - name: Install Temporal CLI 1.6.2
+      if: inputs.services == 'all'
       shell: bash
       run: |
         curl -fsSL https://github.com/temporalio/cli/releases/download/v1.6.2/temporal_cli_1.6.2_linux_amd64.tar.gz -o "$RUNNER_TEMP/temporal.tar.gz"

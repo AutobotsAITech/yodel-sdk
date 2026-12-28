@@ -65,7 +65,13 @@ def assemble(folder, tracked):
                 add(str(p.relative_to("python")), y.read(y.ROOT, key))
             elif key == "python/cli.py":
                 add("yodel/cli.py", y.read(y.ROOT, key))
-            elif key in {"SDK.md", "ops/RELEASE.md", "LICENSE", "NOTICE"} or (
+            elif key in {
+                "SDK.md",
+                "HOSTED.md",
+                "ops/RELEASE.md",
+                "LICENSE",
+                "NOTICE",
+            } or (
                 p.parts
                 and p.parts[0]
                 in {

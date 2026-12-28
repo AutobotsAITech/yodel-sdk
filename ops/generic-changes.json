@@ -11,6 +11,10 @@
     null,
     "6189fe8c4b66b7fdab0d8699533c535ff93cd7c81f41aece34751f1d655d8702"
   ],
+  "migrations/007_runner.sql": [
+    null,
+    "95482c2b4f4f09509ed0c8a90c27cff8406e0b4e502bdc93ee18df3be62f9763"
+  ],
   "python/cli.py": [
     "74d32a8fb2496deba9416abb13f3a4db7377940f10273abe9084ba52ebf34af7",
     "99f89abfb26a15b99959f3cd235c9ddeb1b44e3d3bd8544dd7d6b1977311c0af"
@@ -119,6 +123,10 @@
     null,
     "fbe9607ab3628d06eceaf5d5773b4924d97443098fbf9c4b8d2aae0992c86b40"
   ],
+  "python/yodel/hosted.py": [
+    null,
+    "f16b7b5af415d718c7451baa44a4ca6ffbe1ed5f28f5ac7a025fae4ab760d02e"
+  ],
   "python/yodel/inquiry.py": [
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
     "fb9fcef616304680135f0d9b549eca834e11476cf698804e014208b0dfeae983"
@@ -151,13 +159,17 @@
     null,
     "d5a34fc0e28db4494b9291e316867a7e6174528bfa9ecf25c22fff327c51bb52"
   ],
+  "python/yodel/postgres.py": [
+    null,
+    "e7136d13f8721a81e5b5582b2e40be1ed2114dd353faad0551ed8addeebd168c"
+  ],
   "python/yodel/primitives.py": [
     null,
     "ca48ec5b1c5a521d51f116759f2b1d2161ec5de82fcf16a66900d9b5cf461953"
   ],
   "python/yodel/project.py": [
     "5b33c7a64a8d18ab9483d44f817bbbfc4e422c777b212b986c1374566b8baa8d",
-    "f1c73743c464056617f64b82ad06af58ed38c3390fde517d4e3ac776c3dd464e"
+    "1165b3c124e9297d704fb26130f6105cdb19fc48280d249d7bcab9f5e641a87e"
   ],
   "python/yodel/recover.py": [
     null,
@@ -165,7 +177,7 @@
   ],
   "python/yodel/rehearsal.py": [
     null,
-    "b3c9a2f183ecfb97c652ebb1162e49f1a04e441594ed4e0e77dc236efb32c1b7"
+    "3bfbd0df798a0469e8c54af209c12fc0816523201edcd99d8363f685e885bf94"
   ],
   "python/yodel/restrictions.py": [
     null,
@@ -177,7 +189,7 @@
   ],
   "python/yodel/runner.py": [
     null,
-    "ce0dabb975615916ae3661f6a5e9434199fce148dccf0348d39c0dec0cb86b51"
+    "6a2f75be7725f02139d058375a695b42e133067f63508a2e5b286c30a0c828f5"
   ],
   "python/yodel/runs.py": [
     null,
@@ -189,7 +201,7 @@
   ],
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
-    "8a86d257084a2c23463ff69ebe913dcccfce40256ba7d577be757dea1b35c1d1"
+    "a3afe308b32f15b8fa55347e43045dc4856cedb9344c4fe27a54adbfcd863d6b"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",

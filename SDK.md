@@ -1,5 +1,8 @@
 # SDK candidate
 
+For a server-side assistant with PostgreSQL and a single HTTPS action, see the
+[hosted pilot](HOSTED.md).
+
 To write rules for tools you already have, start with the
 [purchase template](examples/purchase/README.md). `yodel.load` compiles it once
 and answers each decision from one long-lived process.

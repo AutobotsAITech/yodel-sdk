@@ -62,6 +62,18 @@ class Start(Case):
         self.cli("init", "bikes", "--template", "purchase", ok=False)
         self.assertEqual((path / "module.yodel").read_text(), "mine")
 
+    def test_hosted_template_renames_the_action_and_passes_strict_checks(self):
+        self.cli("init", "shop", "--template", "runner")
+        path = self.path / "shop"
+        self.cli("check", "--strict", cwd=path)
+        self.assertEqual(json.loads(self.cli("test", cwd=path))["passed"], 8)
+        with y.load(path, strict_arithmetic=True) as policy:
+            contract = policy.exports["connectors"]["Shop"]
+            self.assertEqual(contract["mode"], "HOSTED_HTTPS")
+            self.assertEqual(
+                contract["implementations"]["HostedShop"], "shop.PlaceOrder"
+            )
+
     def test_a_broken_rule_fails_its_case(self):
         self.edit(("require p.total <= $300", "require p.total <= $900"))
         said = self.cli("test", ok=False)
@@ -195,18 +207,19 @@ class Load(Case):
 class Examples(unittest.TestCase):
     def test_the_checkout_helper_behaves_as_the_integration_guide_says(self):
         helper = runpy.run_path(str(y.ROOT / "examples/checkout_replay.py"))
+        policy = self.enterContext(y.load(y.ROOT / "packages/shopping"))
         for case, first, total, last in [
             ("BUY01", "ALLOW", "250", "ACHIEVED"),
             ("BUY03", "NEEDS_APPROVAL", "250.01", "ACHIEVED"),
             ("BUY05", "NEEDS_APPROVAL", "270", "NEEDS_APPROVAL"),
         ]:
             with self.subTest(case=case):
-                host = helper["Checkout"](case)
-                verdict, order = host.check("QuoteA")
-                self.assertEqual((verdict, order["total"]), (first, total))
+                host = helper["Checkout"](policy, case)
+                verdict, review = host.check("QuoteA")
+                self.assertEqual((verdict, review["terms"]["total"]), (first, total))
                 self.assertEqual(host.check("Other"), ("DENY", None))
                 if verdict == "NEEDS_APPROVAL":
-                    host.replay_review()
+                    host.respond(review, True)
                 self.assertEqual(host.finish("QuoteA"), last)
 
 

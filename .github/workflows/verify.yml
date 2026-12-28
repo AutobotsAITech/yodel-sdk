@@ -12,6 +12,38 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  discovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [offline, postgres, frameworks]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          services: ${{ matrix.suite == 'postgres' && 'postgres' || 'none' }}
+      - if: matrix.suite == 'frameworks'
+        run: uv pip install --target target/frameworks -r tests/frameworks.lock
+      - run: uv pip install coverage==7.10.7
+      - name: Run discovered tests and report branch coverage
+        env:
+          PYTHONPATH: ${{ github.workspace }}/python:${{ github.workspace }}/target/frameworks
+          PYTHONNOUSERSITE: '1'
+          SUITE: ${{ matrix.suite }}
+          COVERAGE_FILE: artifacts/tests/.coverage
+        run: |
+          mkdir -p artifacts/tests
+          .venv/bin/coverage run --branch --source=python -m tests.discover "$SUITE"
+          .venv/bin/coverage xml -o artifacts/tests/coverage.xml
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.suite }}
+          path: artifacts/tests
   milestones:
     runs-on: ubuntu-24.04
     steps:

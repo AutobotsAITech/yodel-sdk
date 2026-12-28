@@ -445,7 +445,7 @@ class Requests(Desk):
         self.shop.before = broken
         run = self.start()
         with self.assertLogs("yodel.runner"):
-            self.assertIn("down", self.go(run).problem)
+            self.assertEqual("OSError", self.go(run).problem)
         self.shop.before = lambda what: None
         self.assertEqual(self.go(run, seconds=1).status, "WAITING")
         run = self.go(run, seconds=10)
