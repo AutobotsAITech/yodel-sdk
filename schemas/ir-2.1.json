@@ -388,6 +388,20 @@
             "minItems": 2,
             "items": false
           }
+        },
+        "quorum": {
+          "type": "string",
+          "pattern": "^([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-6])$"
+        },
+        "exclude": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "principal",
+              "actor"
+            ]
+          }
         }
       },
       "required": [
@@ -397,7 +411,16 @@
         "expires",
         "uses"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "quorum": [
+          "name",
+          "exclude"
+        ],
+        "exclude": [
+          "quorum"
+        ]
+      }
     },
     "Decl": {
       "oneOf": [
@@ -1027,6 +1050,9 @@
                 "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)*$"
               },
               "uniqueItems": true
+            },
+            "unique": {
+              "const": true
             }
           },
           "required": [
@@ -1205,7 +1231,11 @@
               "expressions",
               "plans",
               "mentions",
-              "parameters"
+              "parameters",
+              "identityApprovals",
+              "uniqueDecisions",
+              "restrictions",
+              "strictArithmetic"
             ]
           },
           "uniqueItems": true

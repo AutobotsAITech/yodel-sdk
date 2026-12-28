@@ -3,6 +3,8 @@
 import json
 import unittest
 
+import jsonschema
+
 import yodel as y
 from yodel import review
 from yodel.builder import Approval, Decision
@@ -40,7 +42,42 @@ def snapshot(policy, total="120"):
     return policy.snapshot(**base, facts=dict(Current=fact), usage=policy.usage())
 
 
+def ir_schema():
+    return jsonschema.Draft202012Validator(
+        json.loads((y.ROOT / "schemas/ir-2.1.json").read_text())
+    )
+
+
 class Authoring(unittest.TestCase):
+    def test_schema_requires_a_named_bounded_quorum_and_known_exclusions(self):
+        validator = ir_schema()
+        approval = validator.evolve(schema=validator.schema["$defs"]["Approval"])
+        rule = dict(
+            role="purchase.Buyer",
+            name="large",
+            bind=[],
+            uses="1",
+            when=["Bool", "lit", True],
+            expires=["Duration", "lit", "1800000"],
+            quorum="2",
+            exclude=["actor"],
+        )
+        for count in ("1", "9", "10", "99", "100", "199", "200", "250", "256"):
+            approval.validate(rule | dict(quorum=count))
+        for change in [
+            dict(quorum="257"),
+            dict(quorum="0"),
+            dict(quorum=2),
+            dict(quorum="01"),
+            dict(exclude=["actor", "actor"]),
+            dict(exclude=["unknown"]),
+        ]:
+            self.assertFalse(approval.is_valid(rule | change))
+        for missing in ("name", "quorum", "exclude"):
+            self.assertFalse(
+                approval.is_valid({k: v for k, v in rule.items() if k != missing})
+            )
+
     def test_render_threshold_and_unique(self):
         result = Approval(
             "Buyer",
@@ -280,6 +317,33 @@ class Identity(unittest.TestCase):
 
 
 class Enforcement(unittest.TestCase):
+    def test_new_features_are_interoperable_with_the_published_schema(self):
+        source = (
+            ORDER["source"].replace(
+                "approval Buyer when p.total > $100 { expires 30m }", QUORUM
+            )
+            + """
+decision Size for x: Offer unique {
+    when x.quantity == 1 => Single
+    otherwise => Other
+}
+"""
+        )
+        bundle = compile_order(
+            source=source, strictArithmetic=True, restrictions=deployment().files
+        )
+        self.assertTrue(
+            {"identityApprovals", "uniqueDecisions", "strictArithmetic", "restrictions"}
+            <= set(bundle["semantic"]["features"])
+        )
+        ir_schema().validate(bundle)
+        for feature in ("identityApprovals", "uniqueDecisions"):
+            program = dict(bundle["semantic"])
+            program["features"] = [key for key in program["features"] if key != feature]
+            with y.Policy(bundle | dict(semantic=program), ORDER["exports"]) as policy:
+                with self.assertRaisesRegex(ValueError, "PROGRAM_FEATURE"):
+                    policy.evaluate(snapshot(policy))
+
     def test_deployment_before_ranking_and_no_extra_authority(self):
         with y.load(PROJECT, restrictions=deployment()) as policy:
             snap = snapshot(policy, "151")
