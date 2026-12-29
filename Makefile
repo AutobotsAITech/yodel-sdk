@@ -100,3 +100,7 @@ endif
 
 replay: build
 	./yodel replay --run "$(RUN)"
+
+.PHONY: test-production
+test-production: build
+	PYTHONPATH="$(PYTHONPATH):$(CURDIR)/tests" $(PY) -m unittest -v test_assistant test_production test_hosted test_plan
