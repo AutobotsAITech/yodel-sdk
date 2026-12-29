@@ -313,10 +313,22 @@ class Assistant(_Service):
             )
         return id
 
+    def inspect(self, session: object, id: str) -> Run:
+        # A child contains the complete proposal and the provider receipt.
+        run = self._runner.read(id)
+        who = self._check(session, "inspect", run.request)
+        role = Plan(self._policy, self._deployment.plan).role
+        if not self._runner._eligible(dict(request=run.request), role, who):
+            raise PermissionError("REVIEWER")
+        return run
+
     def inspect_plan(self, session: object, id: str) -> Data:
         s = self.store.load(id)["state"]
-        self._check(session, "inspect", s["request"])
+        who = self._check(session, "inspect", s["request"])
         plan = self._plan(s)
+        progress = dict(status=s["status"], steps=plan.state["steps"], runs=s["runs"])
+        if not self._runner._eligible(s, plan.role, who):
+            return progress
         terms = {}
         for step, snapshot in s.get("snapshots", {}).items():
             record = self._runner.decls[snapshot["action"]]["input"][1]
@@ -333,9 +345,7 @@ class Assistant(_Service):
             )
         review = s.get("review", {})
         return dict(
-            status=s["status"],
-            steps=plan.state["steps"],
-            runs=s["runs"],
+            **progress,
             role=plan.role,
             terms=terms,
             fingerprint=review.get("fingerprint"),
@@ -461,6 +471,17 @@ class Assistant(_Service):
                 step=step,
             )
         if child.status in ("WAITING", "HANDED_OVER"):
+            self.store.touch(id)
+            return
+        # SETTLED can close an unproven effect. Only a confirmed stop permits
+        # the plan to turn back, even if a new terminal status is added later.
+        if child.status not in ("DONE", "STOPPED"):
+            log.error(
+                "Plan %s requires investigation for child %s (%s)",
+                id,
+                child.id,
+                child.status,
+            )
             self.store.touch(id)
             return
         success = child.status == "DONE"

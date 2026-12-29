@@ -133,7 +133,10 @@ use separate scoped credentials for the API and worker.
    operation ID, two different valid payloads, valid and stale conditional
    headers with the same future X-Deadline, issuer and independent
    `effects(key)` reader. This issues real concurrent writes and checks
-   final proof, duplicate suppression and permanent exclusion. Separately
+   final proof, duplicate suppression and permanent exclusion. Reserve HTTP 409
+   on writes for a key reused with different terms. Custom transports raise
+   `yodel.hosted.IdempotencyConflict` on that explicit rejection. A timeout
+   cannot establish that the provider refused the conflicting input. Separately
    test TLS, expiry, rate limiting, delayed settlement, failover, key retention
    through the recovery window and secret rotation against each provider.
 4. An independent reviewer publishes evidence for every control, including
@@ -175,7 +178,10 @@ against the same database. Set aggregate quotas at the service boundary.
 Call `start(session, request, key)` with a stable command key and purchase
 subject. Retry interrupted intake with the same key and identical request.
 Use `inspect_plan(session, id)` to present terms, totals and fingerprint to
-the eligible reviewer. Call `decide(session, id, fingerprint, yes=True)` only
+the eligible reviewer. Inspectors without current role membership see only
+plan status, steps and run IDs. Full child inspection requires both inspection
+rights and that role. An unverified SETTLED child stalls the plan for
+investigation, including any reversal. Call `decide(session, id, fingerprint, yes=True)` only
 on authenticated consent. Use false for a decline. The preflight decision
 describes the initial review. Only status DONE proves plan completion.
 `stop(session, id)` revokes outstanding forward authority. Admitted work

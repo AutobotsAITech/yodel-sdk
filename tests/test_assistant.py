@@ -45,6 +45,7 @@ class Assistants(Database, unittest.TestCase):
         ]
         self.model = Fake()
         self.allowed = True
+        self.buyer = True
         self.stream = []
         self.qualified = True
         self.policy = self.enterContext(y.load(PROJECT, strict_arithmetic=True))
@@ -120,7 +121,8 @@ class Assistants(Database, unittest.TestCase):
             pin=self.pin,
             authenticate=lambda s: s,
             allowed=lambda who, right, subject: self.allowed
-            and who in {"ana", "principal"},
+            and who in {"ana", "principal"}
+            and (right != "approve:Buyer" or self.buyer),
             accept_control=lambda pin, row: row["property"] != "qualification"
             or self.qualified,
             application=self.app,
@@ -410,3 +412,40 @@ class Assistants(Database, unittest.TestCase):
                 db.execute(
                     "ALTER TABLE yodel.assistant_plans ENABLE ROW LEVEL SECURITY"
                 )
+
+    def test_monitor_loses_terms_and_child_access_when_role_removed(self):
+        host = self.host()
+        id = self.begin(host)
+        host.work()
+        review = host.inspect_plan("ana", id)
+        self.assertIn("total", review["terms"]["reserve"]["proposal"])
+        self.buyer = False
+        progress = host.inspect_plan("ana", id)
+        self.assertEqual(set(progress), {"status", "steps", "runs"})
+        with self.assertRaisesRegex(PermissionError, "REVIEWER"):
+            host.inspect("ana", progress["runs"]["do.reserve"])
+
+    def test_unproven_settlement_does_not_trigger_release(self):
+        host = self.host()
+        id = self.begin(host)
+        host.work()
+        host.work()
+        self.providers["fulfillment.PlaceOrder"].proof["receipt"] = {
+            "operation": "wrong"
+        }
+        host.work()
+        child = host.inspect_plan("ana", id)["runs"]["do.order"]
+        # Simulate an operator closing the order without proof after handover.
+        with psycopg.connect(self.lab.dep.url) as db:
+            db.execute(
+                """UPDATE yodel.runner_records SET due=NULL, unresolved=false,
+                state=jsonb_set(state,'{result}','"SETTLED"') WHERE id=%s""",
+                (child,),
+            )
+        with self.assertLogs("yodel.assistant", level="ERROR"):
+            host.work()
+            host.work()
+        review = host.inspect_plan("ana", id)
+        self.assertEqual(review["status"], "OPEN")
+        self.assertNotIn("undo.reserve", review["runs"])
+        self.assertFalse(self.app.questions)

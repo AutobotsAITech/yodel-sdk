@@ -15,6 +15,10 @@
     null,
     "95482c2b4f4f09509ed0c8a90c27cff8406e0b4e502bdc93ee18df3be62f9763"
   ],
+  "migrations/008_assistants.sql": [
+    null,
+    "7ca7aed35058a130b435b302b0ce0da987e3642187b444a36d5160d49c25680f"
+  ],
   "python/cli.py": [
     "74d32a8fb2496deba9416abb13f3a4db7377940f10273abe9084ba52ebf34af7",
     "99f89abfb26a15b99959f3cd235c9ddeb1b44e3d3bd8544dd7d6b1977311c0af"
@@ -79,6 +83,14 @@
     null,
     "116c8cfefd303d85b0d0438356eaf6133289b4586a5f2b1f6cb1a78fb9183e6e"
   ],
+  "python/yodel/assistant.py": [
+    null,
+    "9cc058b4656ef5a5ce3e300fe4e213c15d50c7a8351579f8969a3d8420b68cd7"
+  ],
+  "python/yodel/assistant_store.py": [
+    null,
+    "714e4f0a2416edd47f8c6721948d9be9750232b50b8b657000caaaeeaa3297c9"
+  ],
   "python/yodel/brief.py": [
     null,
     "aa780430399545df229b5e37abf551e1926761d43f5d1a64c03aa19b0e1fbe03"
@@ -90,6 +102,10 @@
   "python/yodel/cases.py": [
     null,
     "ef8d0786533f3e5d6cce290e60cf2c971d572ef7a1564f29ecd96c3ca74784d4"
+  ],
+  "python/yodel/connectors.py": [
+    null,
+    "c8ab78c12f2ea65548f23a73024d463ddcc22ea18e211975630f3fac58d34ce8"
   ],
   "python/yodel/controls.py": [
     null,
@@ -125,7 +141,11 @@
   ],
   "python/yodel/hosted.py": [
     null,
-    "f16b7b5af415d718c7451baa44a4ca6ffbe1ed5f28f5ac7a025fae4ab760d02e"
+    "514180b91ea43ace5ac9c9f3c0463ad5205f79e480d23911c429ec7d4df10a5c"
+  ],
+  "python/yodel/identity.py": [
+    null,
+    "f5770a44f13c8dc6e2da3db1ea69fbdcdea107bd6f522c97e35d488982cff396"
   ],
   "python/yodel/inquiry.py": [
     "78821f30014b68d720e1a23bfc4949add14d5c904f9bf890ee25bb6cfc41f6ac",
@@ -161,7 +181,7 @@
   ],
   "python/yodel/postgres.py": [
     null,
-    "e7136d13f8721a81e5b5582b2e40be1ed2114dd353faad0551ed8addeebd168c"
+    "a6f1ce0a83ec685bca54d42c67764b8674dc219753125aeadb26fe5b2fcce8b0"
   ],
   "python/yodel/primitives.py": [
     null,
@@ -170,6 +190,10 @@
   "python/yodel/project.py": [
     "5b33c7a64a8d18ab9483d44f817bbbfc4e422c777b212b986c1374566b8baa8d",
     "1165b3c124e9297d704fb26130f6105cdb19fc48280d249d7bcab9f5e641a87e"
+  ],
+  "python/yodel/qualification.py": [
+    null,
+    "fee2ce2cde3d82905bb40aacafb073c70a7c421031ed5fd434730c78de0dd0f5"
   ],
   "python/yodel/recover.py": [
     null,
@@ -189,7 +213,7 @@
   ],
   "python/yodel/runner.py": [
     null,
-    "6a2f75be7725f02139d058375a695b42e133067f63508a2e5b286c30a0c828f5"
+    "6c603d826171221796b39b3812f50347ba9159dce7a18bc2d576aa8965c658f9"
   ],
   "python/yodel/runs.py": [
     null,
@@ -202,6 +226,10 @@
   "python/yodel/sdk.py": [
     "937d0e899599804b5c5960231bfd9e0b034af10689cccc7ccea45ff7e0bd88be",
     "a3afe308b32f15b8fa55347e43045dc4856cedb9344c4fe27a54adbfcd863d6b"
+  ],
+  "python/yodel/selection.py": [
+    null,
+    "f6f8981fd1c5e62f6f023ed0a5f5f39ddb190fb2fd630ac072b415656e729300"
   ],
   "python/yodel/simulation.py": [
     "584b428cfc3715d020a21432da8d05ccc002fa78e1c2c2cf5970ad8909ba7960",
@@ -222,6 +250,10 @@
   "python/yodel/validation.py": [
     null,
     "cecf0526fdd2ea98c43eb5879d5bd24059c95cb7a07ebca05a54c0421d86933c"
+  ],
+  "python/yodel/worker.py": [
+    null,
+    "e52269cace1cfe462bb160fdfa27d417e0422930cff27a56492381c4376546f5"
   ],
   "python/yodel/world.py": [
     "05421624ecc404d829b9dc3d18db2af9f0468e5a0131fbba0fd32a855421e248",
@@ -285,7 +317,7 @@
   ],
   "src/plan.rs": [
     null,
-    "cef8a988903ec6271c209e2d605cbf520aac31390937f83aaf26bdf83443ff23"
+    "66538888a252928f8053f6801c9e9e6b30f603396458c87767a14a126613fc15"
   ],
   "src/primitives.rs": [
     "44917bc42b7163735b311d0faec90c0de44605994f702ec523d6cec1d2dd5ffa",

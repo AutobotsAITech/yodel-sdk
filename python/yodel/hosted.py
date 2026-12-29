@@ -80,6 +80,10 @@ def _retry_delay(value: str) -> float:
         return 60.0
 
 
+class IdempotencyConflict(ConnectionError):
+    """The provider explicitly rejected a key reused with different terms."""
+
+
 class _Client:
     """One HTTPS origin, bounded per-worker concurrency and a shared cooldown."""
 
@@ -155,6 +159,8 @@ class _Client:
                         self.resume, time.monotonic() + delay + random.random()
                     )
             accepted = (200, 201, 202) if path == "operations" else (200,)
+            if path == "operations" and response.status == 409:
+                raise IdempotencyConflict("HTTP_409")
             if response.status not in accepted:
                 raise ConnectionError(f"HTTP_{response.status}")
             length = response.getheader("Content-Length")

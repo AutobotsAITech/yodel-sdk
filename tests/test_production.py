@@ -9,7 +9,7 @@ from unittest.mock import patch
 import time
 import yodel as y
 from yodel.connectors import Connector, qualify_test_account
-from yodel.hosted import Endpoint
+from yodel.hosted import Endpoint, IdempotencyConflict
 from yodel.identity import Introspection, SecretFile
 from yodel.policy import stamp
 from yodel.qualification import Registry
@@ -100,6 +100,7 @@ class Merchant:
         self.lock = Lock()
         self.duplicate = False
         self.skip_guard = False
+        self.conflict = "reject"
 
     def request(self, path, *, body=None, headers=None):
         with self.lock:
@@ -109,6 +110,13 @@ class Merchant:
             if key in self.issued:
                 if self.duplicate:
                     self.effects[key].append("second")
+                prior = self.issued[key]
+                if prior["payloadDigest"] != y.digest(body):
+                    if self.conflict == "accept":
+                        return prior | dict(status="accepted")
+                    if self.conflict == "timeout":
+                        raise TimeoutError
+                    raise IdempotencyConflict
                 raise ConnectionError
             excluded = not self.skip_guard and headers["If-Match"] == '"0"'
             self.effects[key] = [] if excluded else ["first"]
@@ -154,3 +162,11 @@ class Qualification(TestCase):
         for fault in (dict(duplicate=True), dict(skip_guard=True)):
             with self.assertRaisesRegex(ValueError, "QUALIFICATION"):
                 self.qualify(**fault)
+
+    def test_key_reuse_requires_explicit_conflict(self):
+        for outcome in ("accept", "timeout"):
+            with (
+                self.subTest(outcome=outcome),
+                self.assertRaisesRegex(ValueError, "QUALIFICATION_KEY_REUSE"),
+            ):
+                self.qualify(conflict=outcome)

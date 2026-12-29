@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Protocol
 import re
 from . import Data, digest
-from .hosted import Endpoint, _Client, _require
+from .hosted import Endpoint, IdempotencyConflict, _Client, _require
 
 
 class Transport(Protocol):
@@ -99,21 +99,28 @@ def qualify_test_account(
     _require(not effects(stale), "TEST_SETUP")
     client = connector.open()
 
-    def send(key: str, data: Data, guard: dict[str, str]) -> None:
+    def send(
+        key: str, data: Data, guard: dict[str, str], *, conflict: bool = False
+    ) -> None:
         try:
             client.request(
                 "operations",
                 body=data,
                 headers={**guard, "X-Action": ep.action, "Idempotency-Key": key},
             )
+        except IdempotencyConflict:
+            return
         except (TimeoutError, ConnectionError):
-            pass  # A rejection or lost reply is never evidence.
+            pass  # A lost reply needs an independent lookup.
+        # Looking up the original effect cannot establish whether a provider
+        # also accepted a different payload under the same key.
+        _require(not conflict, "QUALIFICATION_KEY_REUSE")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = [pool.submit(send, operation, payload, headers) for _ in range(2)]
         for job in jobs:
             job.result()
-    send(operation, changed, headers)
+    send(operation, changed, headers, conflict=True)
     proof = client.request("operations/" + operation)
     actual = effects(operation)
     _require(
