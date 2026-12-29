@@ -34,6 +34,8 @@ cent can change the decision and why the agent still needs a receipt.
 | The total rises to $300.01. | The policy rejects the offer even if the buyer approves it. |
 | The merchant accepts the order but the reply gets lost. | The gateway looks up the original order. The host waits for a matching receipt before reporting success. |
 
+For multi-provider plans with model selection, see the [production assistant guide](PRODUCTION.md).
+
 ## Quickstart
 
 Run the $250.01 example locally. You'll need Git, Make,

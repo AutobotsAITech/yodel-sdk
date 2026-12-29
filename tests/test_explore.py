@@ -374,7 +374,8 @@ class Exploration(unittest.TestCase):
                 g = copy.deepcopy(base)
                 g["nodes"][node]["edges"][tag] = to
                 try:
-                    report = judged(name, edge(node, tag, to))
+                    # Exhaustive branch comparisons can exceed the interactive timeout.
+                    report = judged(name, edge(node, tag, to), timeout=90)
                 except ValueError:
                     continue  # Refused before any path is followed.
                 explored = {}

@@ -94,6 +94,7 @@ pub fn review(r: &V) -> Res {
     let role = &plan["approval"]["role"];
     let mut totals = json!({"spend":"0","liability":"0"});
     let mut claims = BTreeSet::new();
+    let mut operations = BTreeSet::new();
     let mut reasons = BTreeSet::new();
     let mut steps = vec![];
     let mut terms = vec![];
@@ -141,6 +142,20 @@ pub fn review(r: &V) -> Res {
                 i,
                 s(&reason[0]).to_owned(),
                 s(&reason[1]).to_owned(),
+            ));
+        }
+        // Distinct claims can still address the same provider operation.
+        // Reject the plan before the first irreversible effect.
+        // A rejected step can have an ID derived from a null selection.
+        if let Some(operation) = found["operation"].as_str()
+            && !found["selected"].is_null()
+            && !operations.insert(operation.to_owned())
+        {
+            reasons.insert((
+                1,
+                i,
+                s(&step[1]).to_owned(),
+                "OPERATION_CONFLICT".to_owned(),
             ));
         }
         // Two steps with one claim would block each other halfway.

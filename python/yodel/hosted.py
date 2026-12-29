@@ -14,7 +14,10 @@ import random
 import re
 import threading
 import time
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .connectors import Transport
 
 from . import Data, call, canonical, decode, digest, require_clean
 from .policy import Policy, sources, stamp
@@ -75,6 +78,10 @@ def _retry_delay(value: str) -> float:
         return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
     except (TypeError, ValueError, OverflowError, OSError):
         return 60.0
+
+
+class IdempotencyConflict(ConnectionError):
+    """The provider explicitly rejected a key reused with different terms."""
 
 
 class _Client:
@@ -152,6 +159,8 @@ class _Client:
                         self.resume, time.monotonic() + delay + random.random()
                     )
             accepted = (200, 201, 202) if path == "operations" else (200,)
+            if path == "operations" and response.status == 409:
+                raise IdempotencyConflict("HTTP_409")
             if response.status not in accepted:
                 raise ConnectionError(f"HTTP_{response.status}")
             length = response.getheader("Content-Length")
@@ -173,7 +182,7 @@ class _Client:
 
 class _Adapter(Application):
     def __init__(
-        self, app: Application, client: _Client, store: PostgresStore, issuer: str
+        self, app: Application, client: "Transport", store: PostgresStore, issuer: str
     ):
         self.app, self.client, self.store, self.issuer = app, client, store, issuer
 
@@ -214,9 +223,16 @@ class _Adapter(Application):
             ep.writes and order.action == ep.action.rsplit(".", 1)[-1], "READ_ONLY"
         )
         conditions = order.conditions or {}
-        _require(len(conditions) == 1, "PRECONDITION")
-        condition = next(iter(conditions.values()))
-        deadline = min(condition["valid_until"], order.deadline or "")
+        _require(bool(conditions), "PRECONDITION")
+        versions = {key: c["version"] for key, c in conditions.items()}
+        guard = (
+            {"If-Match": f'"{next(iter(versions.values()))}"'}
+            if len(versions) == 1
+            else {"X-Yodel-Versions": canonical(versions).decode("ascii")}
+        )
+        deadline = min(
+            order.deadline or "", *(c["valid_until"] for c in conditions.values())
+        )
         _require(stamp(utcnow()) < deadline, "EXPIRED")
         # No redirects or transport retries. Only authenticated lookup is final.
         result = self.client.request(
@@ -225,7 +241,7 @@ class _Adapter(Application):
             headers={
                 "Idempotency-Key": order.operation,
                 "X-Action": ep.action,
-                "If-Match": f'"{condition["version"]}"',
+                **guard,
                 "X-Deadline": deadline,
             },
         )
@@ -275,7 +291,145 @@ class _Adapter(Application):
         return NotSeen()
 
 
-class Hosted:
+def _verified(
+    path: str | Path, restrictions: Restrictions | None
+) -> tuple[Policy, Data]:
+    inputs = sources(path)
+    inputs["strictArithmetic"] = True
+    if restrictions:
+        inputs["restrictions"] = restrictions.checked(inputs)
+    bundle = call("compile", **inputs)
+    require_clean(bundle)
+    policy = Policy(bundle, inputs["exports"])
+    report = call("verifyGraph", states=8192, **inputs)
+    _require(report["program"] == policy.digest and len(report["graphs"]) == 1, "GRAPH")
+    required = {
+        "authorization",
+        "approval",
+        "evidence",
+        "privacy",
+        "composition",
+        "recovery",
+        "exclusivity",
+        "budget",
+    }
+    _require(
+        required <= {row["property"] for row in report["properties"]},
+        "CONTROL_MISSING",
+    )
+    return policy, report
+
+
+def _contract(policy: Policy, action: str) -> str | None:
+    bundle = policy.bundle
+    actions = declarations(bundle, "action")
+    contract = connector(bundle, policy.exports, action)
+    capabilities = {
+        f"{policy.exports['module']}.{name}"
+        for name in (
+            "AtomicGuard",
+            "AuthoritativeProof",
+            "IntentCoverage",
+            "OperationLookup",
+        )
+    }
+    _require(
+        contract.get("mode") == "HOSTED_HTTPS"
+        and contract["profile"] == "SingleAttempt"
+        and set(contract.get("requires", [])) == capabilities
+        and "write" in contract.get("effect", [])
+        and contract.get("costs", {}).get("writes") == "1"
+        and bool(contract.get("permittedFields")),
+        "HOSTED_MANIFEST",
+    )
+    fields = policy.exports["records"][actions[action]["input"][1]]
+    # The core otherwise permits a proposal to supply its own operation ID.
+    _require("operation" not in fields, "OPERATION_MUST_BE_DERIVED")
+    meters = limits(bundle, policy.exports, action)
+    cost = contract.get("amounts", {}).get("spend")
+    _require(
+        "liability" not in meters
+        and ("spend" not in meters or cost is not None)
+        and (cost is None or fields.get(cost) == "USD"),
+        "UNMETERED",
+    )
+    return cost
+
+
+class _Service:
+    _adapter: Application
+    _field: str
+    _runner: Runner
+    _policy: Policy
+    _allowed: Callable[[str, str, Data], bool]
+    _authenticate: Callable[[Any], str]
+    store: PostgresStore
+
+    def _review(
+        self, report: Data, pin: str, accept_control: Callable[[str, Data], bool]
+    ) -> None:
+        self._accept_control = accept_control
+        self._pin = pin
+        self._controls = [
+            row for row in report["properties"] if row["verdict"] != "PROVEN"
+        ]
+        self._check_controls()
+
+    def _check_controls(self) -> None:
+        for row in self._controls:
+            _require(
+                row["verdict"] in ("RUNTIME_CHECK", "EXTERNAL")
+                and self._accept_control(self._pin, deepcopy(row)) is True,
+                "CONTROL_UNVERIFIED",
+            )
+
+    def _active(self) -> str:
+        self._check_controls()
+        self.store.check_active(self._runner.module)
+        return self._policy.digest
+
+    def _check(self, session: Any, right: str, request: Data) -> str:
+        who = self._authenticate(session)
+        subject = request[self._field]
+        if (
+            not isinstance(who, str)
+            or not who.strip()
+            or subject["tenant"] != self.store.tenant
+            or self._allowed(who, right, deepcopy(subject)) is not True
+        ):
+            raise PermissionError("ACCESS_DENIED")
+        return who
+
+    def inspect(self, session: Any, id: str) -> Run:
+        run = self._runner.read(id)
+        self._check(session, "inspect", run.request)
+        return run
+
+    def answer(self, session: Any, question: str, *, yes: bool) -> None:
+        run = self._runner.read(question.rsplit(".", 1)[0])
+        who = self._check(session, "answer", run.request)
+        self._runner.answer(question, yes=yes, by=who, at=utcnow())
+
+    def revoke(self, session: Any, question: str) -> None:
+        run = self._runner.read(question.rsplit(".", 1)[0])
+        who = self._check(session, "revoke", run.request)
+        self._runner.revoke(question, by=who)
+
+    def reconcile(self, session: Any, id: str) -> str:
+        run = self._runner.read(id)
+        who = self._check(session, "reconcile", run.request)
+        _require(run.status == "HANDED_OVER" and bool(run.operation), "NOT_HANDED_OVER")
+        found = self._adapter.trace(run.operation or "")
+        if not isinstance(found, (Final, Refused)):
+            return run.status
+        receipt = found.receipt if isinstance(found, Final) else found
+        return self._runner.settle(run, receipt, by=who).status
+
+    def close(self) -> None:
+        self._policy.close()
+
+
+class Hosted(_Service):
     """A server-side host for one action. All public user commands authenticate.
 
     Keep work() and the returned run objects on the trusted side of the API.
@@ -296,38 +450,10 @@ class Hosted:
         application: Application,
         restrictions: Restrictions | None = None,
     ):
-        inputs = sources(path)
-        inputs["strictArithmetic"] = True
-        if restrictions:
-            inputs["restrictions"] = restrictions.checked(inputs)
-        bundle = call("compile", **inputs)
-        require_clean(bundle)
-        policy = Policy(bundle, inputs["exports"])
+        policy, report = _verified(path, restrictions)
+        bundle = policy.bundle
         _require(endpoint.pin(policy) == pin, "UNPINNED")
-        report = call("verifyGraph", states=8192, **inputs)
-        _require(
-            report["program"] == policy.digest and len(report["graphs"]) == 1, "GRAPH"
-        )
-        required = {
-            "authorization",
-            "approval",
-            "evidence",
-            "privacy",
-            "composition",
-            "recovery",
-            "exclusivity",
-            "budget",
-        }
-        _require(
-            required <= {row["property"] for row in report["properties"]},
-            "CONTROL_MISSING",
-        )
-        self._accept_control = accept_control
-        self._pin = pin
-        self._controls = [
-            row for row in report["properties"] if row["verdict"] != "PROVEN"
-        ]
-        self._check_controls()
+        self._review(report, pin, accept_control)
         actions = declarations(bundle, "action")
         proofs = declarations(bundle, "evidence")
         _require(
@@ -338,36 +464,7 @@ class Hosted:
             and "complete" not in policy.exports["records"]["History"],
             "HOSTED_SCOPE",
         )
-        contract = connector(bundle, policy.exports, endpoint.action)
-        capabilities = {
-            f"{policy.exports['module']}.{name}"
-            for name in (
-                "AtomicGuard",
-                "AuthoritativeProof",
-                "IntentCoverage",
-                "OperationLookup",
-            )
-        }
-        _require(
-            contract.get("mode") == "HOSTED_HTTPS"
-            and contract["profile"] == "SingleAttempt"
-            and set(contract.get("requires", [])) == capabilities
-            and "write" in contract.get("effect", [])
-            and contract.get("costs", {}).get("writes") == "1"
-            and bool(contract.get("permittedFields")),
-            "HOSTED_MANIFEST",
-        )
-        fields = policy.exports["records"][actions[endpoint.action]["input"][1]]
-        # The core otherwise permits a proposal to supply its own operation ID.
-        _require("operation" not in fields, "OPERATION_MUST_BE_DERIVED")
-        meters = limits(bundle, policy.exports, endpoint.action)
-        cost = contract.get("amounts", {}).get("spend")
-        _require(
-            "liability" not in meters
-            and ("spend" not in meters or cost is not None)
-            and (cost is None or fields.get(cost) == "USD"),
-            "UNMETERED",
-        )
+        cost = _contract(policy, endpoint.action)
         self.endpoint, self._allowed, self._authenticate = (
             endpoint,
             allowed,
@@ -404,31 +501,6 @@ class Hosted:
         ((_, about),) = self._runner.keys.values()
         _require(about == self._field, "FACT_SUBJECT")
 
-    def _check_controls(self) -> None:
-        for row in self._controls:
-            _require(
-                row["verdict"] in ("RUNTIME_CHECK", "EXTERNAL")
-                and self._accept_control(self._pin, deepcopy(row)) is True,
-                "CONTROL_UNVERIFIED",
-            )
-
-    def _active(self) -> str:
-        self._check_controls()
-        self.store.check_active(self._runner.module)
-        return self._policy.digest
-
-    def _check(self, session: Any, right: str, request: Data) -> str:
-        who = self._authenticate(session)
-        subject = request[self._field]
-        if (
-            not isinstance(who, str)
-            or not who.strip()
-            or subject["tenant"] != self.endpoint.tenant
-            or self._allowed(who, right, deepcopy(subject)) is not True
-        ):
-            raise PermissionError("ACCESS_DENIED")
-        return who
-
     def preview(self, session: Any, request: Data) -> tuple[Data, ...]:
         request = deepcopy(request)
         who = self._check(session, "read", request)
@@ -445,31 +517,3 @@ class Hosted:
     def work(self) -> list[Run]:
         _require(self.endpoint.writes, "READ_ONLY")
         return self._runner.work()
-
-    def inspect(self, session: Any, id: str) -> Run:
-        run = self._runner.read(id)
-        self._check(session, "inspect", run.request)
-        return run
-
-    def answer(self, session: Any, question: str, *, yes: bool) -> None:
-        run = self._runner.read(question.rsplit(".", 1)[0])
-        who = self._check(session, "answer", run.request)
-        self._runner.answer(question, yes=yes, by=who, at=utcnow())
-
-    def revoke(self, session: Any, question: str) -> None:
-        run = self._runner.read(question.rsplit(".", 1)[0])
-        who = self._check(session, "revoke", run.request)
-        self._runner.revoke(question, by=who)
-
-    def reconcile(self, session: Any, id: str) -> str:
-        run = self._runner.read(id)
-        who = self._check(session, "reconcile", run.request)
-        _require(run.status == "HANDED_OVER" and bool(run.operation), "NOT_HANDED_OVER")
-        found = self._adapter.trace(run.operation or "")
-        if isinstance(found, NotSeen):
-            return run.status
-        receipt = found.receipt if isinstance(found, Final) else found
-        return self._runner.settle(run, receipt, by=who).status
-
-    def close(self) -> None:
-        self._policy.close()

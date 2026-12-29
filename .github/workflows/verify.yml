@@ -26,16 +26,20 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           services: ${{ matrix.suite == 'postgres' && 'postgres' || 'none' }}
-      - if: matrix.suite == 'frameworks'
-        run: uv pip install --target target/frameworks -r tests/frameworks.lock
       - run: uv pip install coverage==7.10.7
       - name: Run discovered tests and report branch coverage
         env:
-          PYTHONPATH: ${{ github.workspace }}/python:${{ github.workspace }}/target/frameworks
+          PYTHONPATH: ${{ github.workspace }}/python
           PYTHONNOUSERSITE: '1'
           SUITE: ${{ matrix.suite }}
           COVERAGE_FILE: artifacts/tests/.coverage
         run: |
+          # Cargo's target directory can be partially restored from a Rust cache.
+          if [[ "$SUITE" == frameworks ]]; then
+            packages=$(mktemp -d "$RUNNER_TEMP/frameworks.XXXXXXXX")
+            uv pip install --target "$packages" -r tests/frameworks.lock
+            export PYTHONPATH="$PYTHONPATH:$packages"
+          fi
           mkdir -p artifacts/tests
           .venv/bin/coverage run --branch --source=python -m tests.discover "$SUITE"
           .venv/bin/coverage xml -o artifacts/tests/coverage.xml

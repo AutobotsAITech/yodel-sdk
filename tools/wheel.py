@@ -68,6 +68,7 @@ def assemble(folder, tracked):
             elif key in {
                 "SDK.md",
                 "HOSTED.md",
+                "PRODUCTION.md",
                 "ops/RELEASE.md",
                 "LICENSE",
                 "NOTICE",

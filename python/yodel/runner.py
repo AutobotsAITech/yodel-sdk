@@ -8,6 +8,7 @@ status. It follows the standard workflow `LookAskAct version 1`.
 import logging
 import time
 import uuid
+from contextlib import AbstractContextManager, nullcontext
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from copy import deepcopy
@@ -409,10 +410,16 @@ class Runner:
 
     def work(self) -> list[Run]:
         """Advance every run that is due, each as far as it goes now."""
+        return self._work(lambda record: nullcontext())
+
+    def _work(self, trace: Callable[[Record], AbstractContextManager]) -> list[Run]:
         moved = []
         for id in self.store.due(self.module, self._now()):
             before = self.store.get(id)
-            self._advance(id)
+            if not before:
+                continue
+            with trace(before):
+                self._advance(id)
             after = self.store.get(id)
             if before and after and before.version != after.version:
                 moved.append(self._view(after))

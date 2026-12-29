@@ -222,6 +222,9 @@ class PostgresStore:
         with self._db() as db:
             self._permission(db, module)
 
+    def _guard(self, db: store.DB, record: Record) -> None:
+        """Additional transactional admission conditions for a composed workflow."""
+
     def commit(self, record: Record, holder: str, now: str, clear: bool) -> Record:
         with self._db() as db:
             # Lock first, then read under READ COMMITTED so the prior transaction's
@@ -241,6 +244,7 @@ class PostgresStore:
                 raise Conflict(record.id)
             if self.deployment:
                 limit = self._permission(db, record.module)
+                self._guard(db, record)
                 used = store.one(
                     db,
                     """SELECT count(*) AS n,coalesce(sum(cents),0) AS spent

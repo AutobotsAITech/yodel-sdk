@@ -1,0 +1,71 @@
+language 2.1
+import fulfillment.core
+
+// What the assistant may do on its own, and what counts as done.
+goal BuyItem for t: Request {
+    subject t.subject
+    require history.clear // nothing from an earlier attempt is unresolved
+    budget { writes: 1 spend: $300 steps: 64 interruptions: 4 elapsed: 1h }
+    allow Reserve, Release, PlaceOrder as p {
+        require p.intent == t.subject
+        require p.item == t.item
+        require p.quantity == 1
+        require p.total <= $300
+        prefer p.delivery <= 3d
+    }
+}
+
+plan Fulfill for t: Request {
+    step reserve: Reserve undo Release
+    step order: PlaceOrder
+    budget { spend: $300 }
+    approval Buyer { expires 30m }
+}
+
+strategy Steps for BuyItem {
+    use LookAskAct version 1
+}
+
+action PlaceOrder for p: Offer {
+    require p == Current(p.intent)
+    approval Buyer when p.total > $100 { expires 30m }
+    acquire Once(p.intent)
+    confirm Placed
+}
+
+// What the shop says now. A stale or missing answer blocks the order.
+fact Current for intent: Purchase returns Offer from Catalog fresh 15m
+
+// Stops a second order for the same request.
+claim Once(intent: Purchase) { suppress 24h }
+
+// What the shop's receipt has to show.
+evidence Placed for p: Offer observes e: Order {
+    issuer Shop
+    require e matches p on intent, item
+    require e.accepted and e.charged == p.total
+}
+
+claim Held(intent: Purchase) { suppress 24h }
+claim Released(intent: Purchase) { suppress 24h }
+
+action Reserve for p: Offer {
+    require p == Stock(p.intent)
+    approval Buyer { expires 30m }
+    acquire Held(p.intent)
+    confirm Placed
+}
+action Release for p: Offer {
+    require p == Reversal(p.intent)
+    approval Buyer { expires 30m }
+    acquire Released(p.intent)
+    confirm Placed
+}
+
+record Offer {
+    item uses [policy, approval, model, reviewer, disclosure]
+    total uses [policy, approval, model, reviewer, disclosure]
+}
+
+fact Stock for intent: Purchase returns Offer from Catalog fresh 15m
+fact Reversal for intent: Purchase returns Offer from Catalog fresh 15m

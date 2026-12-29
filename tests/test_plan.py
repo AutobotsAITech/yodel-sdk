@@ -283,6 +283,14 @@ class Deciding(Base):
             ["trip.BookFlight", "CLAIM_CONFLICT"], found["decision"]["reasons"]
         )
 
+    def test_operation_reuse_is_denied_before_plan_approval(self):
+        snaps = self.snapshots()
+        snaps["back"] = self.snapshot("out")
+        found = self.plan.review(snaps)
+        self.assertIn(
+            ["trip.BookFlight", "OPERATION_CONFLICT"], found["decision"]["reasons"]
+        )
+
     def test_every_step_is_about_the_same_request(self):
         for part, value in [
             ("limit", "9999"),

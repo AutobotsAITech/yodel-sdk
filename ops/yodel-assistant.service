@@ -1,0 +1,22 @@
+[Unit]
+Description=YODEL assistant worker
+After=network-online.target
+
+[Service]
+Type=simple
+User=yodel
+Group=yodel
+WorkingDirectory=/opt/yodel/current
+ExecStart=/opt/yodel/current/bin/python -I -m yodel.worker application:worker serve
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=180
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
