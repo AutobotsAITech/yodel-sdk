@@ -14,6 +14,7 @@ from unittest.mock import patch
 import psycopg
 import yodel as y
 from yodel.hosted import Endpoint, Hosted
+from yodel.intent import IntentContract, fingerprint
 from yodel.policy import stamp
 from yodel.runner import utcnow
 from test_postgres import Database
@@ -22,6 +23,49 @@ PROJECT = y.ROOT / "examples/runner"
 ENDPOINT = Endpoint("lab_0", "shop", "example.invalid", "runner.PlaceOrder", "1", True)
 SUBJECT = dict(id="P1", type="Purchase", tenant="lab_0", catalog="example")
 REQUEST = dict(subject=SUBJECT, item="kettle")
+
+
+def purchase_intent(actions, completion_cap="80"):
+    doc = dict(
+        version=1,
+        actions={
+            action: dict(
+                admit=[
+                    dict(
+                        id="item",
+                        left="proposal.item",
+                        op="eq",
+                        right={"field": "request.item"},
+                    ),
+                    dict(
+                        id="cap", left="proposal.total", op="le", right={"value": "100"}
+                    ),
+                ],
+                complete=[
+                    dict(
+                        id="item",
+                        left="receipt.item",
+                        op="eq",
+                        right={"field": "request.item"},
+                    ),
+                    dict(
+                        id="cap",
+                        left="receipt.charged",
+                        op="le",
+                        right={"value": completion_cap},
+                    ),
+                    dict(
+                        id="operation",
+                        left="receipt.operation",
+                        op="eq",
+                        right={"field": "operation"},
+                    ),
+                ],
+            )
+            for action in actions
+        },
+    )
+    return IntentContract(doc, fingerprint(doc))
 
 
 class Shop(y.Application):
@@ -157,14 +201,14 @@ class HostedTests(Database, unittest.TestCase):
         self.policy = self.enterContext(y.load(PROJECT, strict_arithmetic=True))
         self.deploy()
 
-    def deploy(self, endpoint=ENDPOINT, limit=5, cents=50000):
+    def deploy(self, endpoint=ENDPOINT, limit=5, cents=50000, intent=None):
         with psycopg.connect(self.lab.admin) as db:
             db.execute(
                 """INSERT INTO yodel.runner_deployments(tenant,module,pin,expires,write_limit,spend_limit_cents)
                 VALUES('lab_0','runner.core',%s,now()+interval '1 hour',%s,%s)
                 ON CONFLICT (tenant,module) DO UPDATE SET pin=excluded.pin,write_limit=excluded.write_limit,
                 spend_limit_cents=excluded.spend_limit_cents""",
-                (endpoint.pin(self.policy), limit, cents),
+                (endpoint.pin(self.policy, intent=intent), limit, cents),
             )
 
     def host(self, endpoint=ENDPOINT, path=PROJECT, **changes):
@@ -210,6 +254,39 @@ class HostedTests(Database, unittest.TestCase):
         self.assertEqual(self.shop.reads, [dict(fact="Current", subject=SUBJECT)] * 2)
         self.assertEqual(host.start("ana", REQUEST, "one"), key)
         self.assertFalse(self.host().work())
+        self.assertEqual(len(self.shop.writes), 1)
+
+    def test_independent_intent_is_pinned_and_vetoes_final_receipt(self):
+        intent = purchase_intent([ENDPOINT.action])
+        pin = ENDPOINT.pin(self.policy, intent=intent)
+        self.deploy(intent=intent)
+        with self.assertRaisesRegex(ValueError, "UNPINNED"):
+            self.host(pin=pin)
+        worker = self.host(pin=pin, intent=intent)
+        key = worker.start("ana", REQUEST, "guarded")
+        worker.work()
+        run = worker.inspect("ana", key)
+        self.assertEqual(run.status, "HANDED_OVER", run)
+        self.assertIn("INTENT_RULE_FAILED", [r["code"] for r in run.reasons])
+        self.assertEqual(len(self.shop.writes), 1)
+        with self.assertRaisesRegex(ValueError, "NOT_PROVEN"):
+            worker.reconcile("ana", key)
+        self.assertTrue(worker.store.get(key).unresolved)
+        self.assertEqual(worker.store.metrics()["held_cents"], 9000)
+
+    def test_contract_rollout_shares_the_prior_spend_limit(self):
+        first = self.host()
+        first.start("ana", REQUEST, "first")
+        first.work()
+        self.assertEqual(len(self.shop.writes), 1)
+        intent = purchase_intent([ENDPOINT.action], completion_cap="100")
+        self.deploy(intent=intent, cents=17999)
+        worker = self.host(pin=ENDPOINT.pin(self.policy, intent=intent), intent=intent)
+        key = worker.start("ana", dict(REQUEST, subject=dict(SUBJECT, id="P2")), "two")
+        with self.assertLogs("yodel.runner"):
+            worker.work()
+        self.assertIsNone(worker.store.get(key).operation)
+        self.assertEqual(worker.store.metrics()["admitted_cents"], 9000)
         self.assertEqual(len(self.shop.writes), 1)
 
     def test_accepted_lookup_is_not_final_proof(self):

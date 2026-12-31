@@ -167,3 +167,7 @@ Configure alerts on `host.store.metrics()` for unresolved count, oldest hold
 in seconds, handed-over runs, errors and held or admitted cents. Add external
 latency and cost telemetry. Qualify load and failover separately. Multi-action
 plans, webhook processing and reversals need separate provider-specific review.
+
+## Independent intent and end-state checks
+
+Pass an independently reviewed [IntentContract](INTENT.md) as intent= to Hosted and include it in endpoint.pin(policy, intent=contract). The intentContract control requires external review. A final receipt that fails the contract is handed over, not marked done.

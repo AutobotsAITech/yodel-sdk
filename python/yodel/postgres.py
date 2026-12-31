@@ -226,6 +226,9 @@ class PostgresStore:
         """Additional transactional admission conditions for a composed workflow."""
 
     def commit(self, record: Record, holder: str, now: str, clear: bool) -> Record:
+        # A queue suffix routes work to a compatible worker. The module's
+        # allowance and its admission lock span every contract revision.
+        module = record.module.partition(":")[0]
         with self._db() as db:
             # Lock first, then read under READ COMMITTED so the prior transaction's
             # claims and budget debit are visible. No lock crosses provider I/O.
@@ -234,7 +237,7 @@ class PostgresStore:
                 "runner:subject:" + record.subject,
                 "runner:operation:" + (record.operation or ""),
                 *("runner:claim:" + c for c in record.claims),
-                *(["runner:limit:" + record.module] if self.deployment else []),
+                *(["runner:limit:" + module] if self.deployment else []),
             )
             if (
                 self._taken(db, record, record.claims, now)
@@ -243,13 +246,13 @@ class PostgresStore:
             ):
                 raise Conflict(record.id)
             if self.deployment:
-                limit = self._permission(db, record.module)
+                limit = self._permission(db, module)
                 self._guard(db, record)
                 used = store.one(
                     db,
                     """SELECT count(*) AS n,coalesce(sum(cents),0) AS spent
                       FROM runner_admissions WHERE module=%s""",
-                    (record.module,),
+                    (module,),
                 )
                 cost = self._cost(record)
                 if int(used["spent"]) + cost > limit["spend_limit_cents"]:
@@ -259,7 +262,7 @@ class PostgresStore:
                 db.execute(
                     """INSERT INTO runner_admissions(module,id,operation,deployment,cents)
                     VALUES(%s,%s,%s,%s,%s)""",
-                    (record.module, record.id, record.operation, self.deployment, cost),
+                    (module, record.id, record.operation, self.deployment, cost),
                 )
             return self._save(db, record, holder)
 
@@ -284,5 +287,5 @@ class PostgresStore:
                   min(a.admitted) FILTER (WHERE unresolved))::bigint AS oldest_hold_seconds,
                 coalesce(sum(a.cents) FILTER (WHERE unresolved),0)::bigint AS held_cents,
                 coalesce(sum(a.cents),0)::bigint AS admitted_cents
-                FROM runner_records LEFT JOIN runner_admissions a USING(tenant,module,id)""",
+                FROM runner_records LEFT JOIN runner_admissions a USING(tenant,id)""",
             )

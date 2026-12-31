@@ -20,6 +20,7 @@ goal Resolve for t: Request {
         require p.arrival <= t.latest
         require p.destination == t.destination
         require p.version == t.version
+        require p.revision == t.revision
         require p.permitted
         prefer p.direct
         prefer p.proposed
@@ -68,6 +69,8 @@ evidence Receipt for p: Offer observes e: Record {
     require e.party == p.party and e.fee == p.fee
     require e.credit == p.credit
     require e.finalized and e.unique and e.original
+    require e.revision == p.revision
+    require e.settlement == (p.kind in ["compensation", "refund"])
     require e.posted when e.settlement
     require e.traced when e.settlement and e.revision >= 4
 }

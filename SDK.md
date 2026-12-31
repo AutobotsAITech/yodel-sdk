@@ -320,3 +320,7 @@ Keep prior worker builds available until all pinned waits have completed.
 * [Marketplace inquiry](fixtures/inquiry/module.yodel) and the 11C prompt ceiling are exercised by the continuity tests.
 * [Invoice reconciliation](packages/accounting.ap/README.md) uses the same compiler and protected gateway.
 * [Line refund](packages/refund/module.yodel) is a separate synthetic write fixture.
+
+### Independent intent and completion checks
+
+Use a separately reviewed, pinned [IntentContract](INTENT.md) with Runner to enforce original request constraints before admission and independently on the receipt before reporting success.
