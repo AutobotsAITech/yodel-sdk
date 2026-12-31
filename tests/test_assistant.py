@@ -10,7 +10,7 @@ from yodel.connectors import Connector
 from yodel.models import Model, Price, Answer, Usage
 from yodel.selection import Selector
 from test_postgres import Database
-from test_hosted import ENDPOINT, REQUEST, Shop
+from test_hosted import ENDPOINT, REQUEST, Shop, purchase_intent
 
 PROJECT = y.ROOT / "examples/fulfillment"
 
@@ -162,6 +162,30 @@ class Assistants(Database, unittest.TestCase):
             ],
             [1, 1, 0],
         )
+
+    def test_plan_cannot_complete_or_advance_on_an_independent_proof_veto(self):
+        intent = purchase_intent(
+            ["fulfillment." + a for a in ("Reserve", "PlaceOrder", "Release")]
+        )
+        before = self.pin
+        self.deployment = replace(self.deployment, intent=intent)
+        self.deploy()
+        self.assertNotEqual(self.pin, before)
+        self.assertTrue(
+            any(r["property"] == "intentContract" for r in self.deployment.controls())
+        )
+        host = self.host()
+        id = self.begin(host)
+        for _ in range(5):
+            host.work()
+        self.assertNotEqual(host.inspect_plan("ana", id)["status"], "DONE")
+        state = host.store.load(id)["state"]
+        self.assertEqual(len(state["runs"]), 1)
+        child = host.inspect("ana", next(iter(state["runs"].values())))
+        self.assertEqual(child.status, "HANDED_OVER")
+        self.assertIn("INTENT_RULE_FAILED", [r["code"] for r in child.reasons])
+        self.assertEqual(len(self.providers["fulfillment.Reserve"].writes), 1)
+        self.assertEqual(len(self.providers["fulfillment.PlaceOrder"].writes), 0)
 
     def test_unknown_does_not_repeat(self):
         self.model.reply = None

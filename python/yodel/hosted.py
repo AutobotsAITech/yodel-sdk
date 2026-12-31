@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 from . import Data, call, canonical, decode, digest, require_clean
 from .policy import Policy, sources, stamp
+from .intent import IntentContract
 from .postgres import PostgresStore
 from .restrictions import Restrictions
 from .runner import (
@@ -62,8 +63,12 @@ class Endpoint:
         ):
             raise ValueError("ENDPOINT")
 
-    def pin(self, policy: Policy) -> str:
-        return digest(["hosted-https-v1", asdict(self), policy.bundle, policy.exports])
+    def pin(self, policy: Policy, *, intent: IntentContract | None = None) -> str:
+        parts = ["hosted-https-v1", asdict(self), policy.bundle, policy.exports]
+        if intent is not None:
+            intent.bind(policy.bundle, policy.exports)
+            parts.append({"intentContract": intent.pin})
+        return digest(parts)
 
 
 def _require(ok: bool, code: str) -> None:
@@ -449,10 +454,19 @@ class Hosted(_Service):
         accept_control: Callable[[str, Data], bool],
         application: Application,
         restrictions: Restrictions | None = None,
+        intent: IntentContract | None = None,
     ):
         policy, report = _verified(path, restrictions)
         bundle = policy.bundle
-        _require(endpoint.pin(policy) == pin, "UNPINNED")
+        _require(endpoint.pin(policy, intent=intent) == pin, "UNPINNED")
+        if intent is not None:
+            report = dict(
+                report,
+                properties=[
+                    *report["properties"],
+                    dict(property="intentContract", verdict="EXTERNAL", pin=intent.pin),
+                ],
+            )
         self._review(report, pin, accept_control)
         actions = declarations(bundle, "action")
         proofs = declarations(bundle, "evidence")
@@ -490,6 +504,7 @@ class Hosted(_Service):
             permitted=allowed,
             active=self._active,
             max_failures=4,
+            intent=intent,
         )
         _require(
             len(self._runner.keys) == 1 and endpoint.action in self._runner.actions,

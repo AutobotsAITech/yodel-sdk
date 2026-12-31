@@ -15,6 +15,7 @@ from .connectors import Connector
 from .describe import record_view
 from .hosted import _Adapter, _Service, _contract, _require, _verified
 from .identity import Introspection
+from .intent import IntentContract
 from .models import Watch
 from .plan import Plan
 from .policy import Policy, stamp
@@ -49,13 +50,19 @@ class Deployment:
     facts: dict[str, str]
     selector: Selector
     build: str
+    intent: IntentContract | None = None
 
     def controls(self) -> list[Data]:
         gates = ("integration", "security", "load", "recovery", "modelQuality")
-        return [dict(property=name, verdict="EXTERNAL") for name in gates] + [
+        controls = [dict(property=name, verdict="EXTERNAL") for name in gates] + [
             dict(property="qualification", connector=c.descriptor(), verdict="EXTERNAL")
             for c in self.connectors
         ]
+        if self.intent is not None:
+            controls.append(
+                dict(property="intentContract", verdict="EXTERNAL", pin=self.intent.pin)
+            )
+        return controls
 
     def review(
         self, path: str | Path, *, restrictions: Restrictions | None = None
@@ -67,18 +74,20 @@ class Deployment:
             return dict(pin=self.pin(policy), controls=requirements + self.controls())
 
     def pin(self, policy: Policy) -> str:
-        return digest(
-            [
-                "assistant-v1",
-                self.build,
-                policy.bundle,
-                policy.exports,
-                self.plan,
-                [c.descriptor() for c in self.connectors],
-                self.facts,
-                self.selector.pin(),
-            ]
-        )
+        parts = [
+            "assistant-v1",
+            self.build,
+            policy.bundle,
+            policy.exports,
+            self.plan,
+            [c.descriptor() for c in self.connectors],
+            self.facts,
+            self.selector.pin(),
+        ]
+        if self.intent is not None:
+            self.intent.bind(policy.bundle, policy.exports)
+            parts.append({"intentContract": self.intent.pin})
+        return digest(parts)
 
 
 class _Routes(Application):
@@ -200,6 +209,7 @@ class Assistant(_Service):
             active=self._active,
             permitted=allowed,
             max_failures=4,
+            intent=deployment.intent,
         )
         self._field = self._runner.goal["subject"].split(".")[1]
         keys = self._runner.keys.values()

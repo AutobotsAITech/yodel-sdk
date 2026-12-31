@@ -72,3 +72,4 @@ jobs:
             artifacts/1.0
             artifacts/dist
             artifacts/diagnostic
+            artifacts/intent

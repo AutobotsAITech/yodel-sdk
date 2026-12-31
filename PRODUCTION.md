@@ -212,3 +212,7 @@ This profile uses compiled LookAskAct steps, one subject across facts, one
 proof per action and a common spend field. It requires a separate approval
 for compensation and rejects automatic undo allowances and liability meters.
 It does not certify any particular vendor.
+
+## Independent intent and end-state checks
+
+Set Deployment(..., intent=contract) using an independently reviewed [IntentContract](INTENT.md). The deployment pin and reviewer-controlled intentContract obligation include the contract's pin, and child runs cannot advance the plan without independent receipt validation.

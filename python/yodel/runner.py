@@ -20,6 +20,7 @@ from typing import Any, NoReturn, final
 from . import Data, canonical, digest
 from .describe import record_view
 from .flow import Flow
+from .intent import IntentContract
 from .plan import Plan
 from .policy import Policy, stamp
 from .primitives import valid
@@ -282,6 +283,7 @@ class Runner:
         active: Callable[[], str] | None = None,
         permitted: Callable[[str, str, Data], bool] | None = None,
         max_failures: int | None = None,
+        intent: IntentContract | None = None,
     ):
         if max_failures is not None and (
             type(max_failures) is not int or max_failures < 1
@@ -295,6 +297,7 @@ class Runner:
         if "restrictions" in features and active is None:
             refuse("RESTRICTIONS_MISSING", "Supply the active policy digest")
         self.policy, self.application = policy, application
+        self.intent = intent.bind(policy.bundle, policy.exports) if intent else None
         self.grants = grants
         self.store: Store = MemoryStore() if store is None else store
         self.clock, self.pace, self.seconds = clock, pace, lease
@@ -375,7 +378,7 @@ class Runner:
             if not undo:
                 found.state["given"] = plan.approvals(step or "")
         kept = self.store.add(found)
-        same = ("request", "action", "by", "actor")
+        same = ("request", "action", "by", "actor", "intentPin")
         if any(kept.state.get(k) != found.state.get(k) for k in same):
             refuse("KEY_REUSED", f"{key} is already another request")
         return self._view(kept)
@@ -542,6 +545,7 @@ class Runner:
         if kept.state["result"] != HANDED_OVER:
             refuse("NOT_HANDED_OVER", f"The run is {kept.state['result']}")
         s = kept.state
+        self._check_intent(s)
         if isinstance(receipt, Refused):
             seen = self.application.trace(s["order"]["operation"])
             if isinstance(seen, (dict, Final)):
@@ -643,6 +647,8 @@ class Runner:
             failures=0,
             history=[],
         )
+        if self.intent is not None:
+            state["intentPin"] = self.intent.pin
         if actor is not None and actor != by:
             state["actor"] = actor
             if not self._authorized(state):
@@ -663,6 +669,12 @@ class Runner:
         if type(allowed) is not bool:
             refuse("APPROVAL_DIRECTORY", "Role membership could not be verified")
         return allowed
+
+    def _check_intent(self, state: Data) -> None:
+        # Addition, removal, or substitution of an independent contract is
+        # a deployment change, not a way to weaken an already accepted run.
+        if state.get("intentPin") != (self.intent.pin if self.intent else None):
+            refuse("INTENT_CHANGED", "Use the independent contract pinned at intake")
 
     def _check_active(self) -> None:
         if self.active is not None and self.active() != self.policy.digest:
@@ -733,6 +745,7 @@ class Runner:
         """Apply what a person said, to whatever the run is by then."""
         while True:
             kept = self._get(id)
+            self._check_intent(kept.state)
             change(kept.state)
             due = self._now() if now else kept.due
             try:
@@ -765,10 +778,10 @@ class Runner:
         kept = self._get(id)
         s = kept.state
         s["problem"] = type(error).__name__
-        if isinstance(error, ValueError) and str(error).startswith(
-            "RESTRICTION_CHANGED "
-        ):
-            s["problem"] = "RESTRICTION_CHANGED"
+        if isinstance(error, ValueError):
+            code = str(error).split(" ", 1)[0]
+            if code in ("RESTRICTION_CHANGED", "INTENT_CHANGED"):
+                s["problem"] = code
         due = self.clock() + self._pause(s["failures"])
         s["failures"] += 1
         try:
@@ -859,6 +872,7 @@ class _Job:
         self.clear = False
 
     def load(self, record: Record) -> None:
+        self.runner._check_intent(record.state)
         self.record, self.state = record, record.state
         self.flow = Flow(
             self.graph, self.policy.digest, self.state, call=self.runner._ask
@@ -1040,7 +1054,27 @@ class _Job:
         known = dict(clear=self.clear, complete=True, verified=False)
         return {k: known[k] for k in fields}
 
+    def intent_admission(self, proposal: Data) -> list[Data]:
+        intent, s = self.runner.intent, self.state
+        if intent is None:
+            return []
+        subject = s["request"][self.runner.goal["subject"].split(".")[1]]
+        return intent.admission(
+            s["action"],
+            tenant=subject["tenant"],
+            request=s["request"],
+            proposal=proposal,
+        )
+
     def judge(self, values: Data, candidates: list[Data]) -> Data:
+        if reasons := [r for p in candidates for r in self.intent_admission(p)]:
+            return dict(
+                decision=dict(
+                    verdict="DENY",
+                    reasons=[[r["rule"], r["code"]] for r in reasons],
+                    claims=[],
+                )
+            )
         try:
             return self.policy.evaluate(self.snapshot(values, candidates))
         except ValueError as e:
@@ -1090,7 +1124,10 @@ class _Job:
             except ValueError as error:
                 reject(dict(reasons=[["", str(error)]]))
             else:
-                checked.append(proposal)
+                if independent := self.intent_admission(proposal):
+                    reject(dict(reasons=[[r["rule"], r["code"]] for r in independent]))
+                else:
+                    checked.append(proposal)
 
         passing = []
         if checked:
@@ -1465,7 +1502,21 @@ class _Job:
                 type(e).__name__,
             )
             return False, [why]
-        return decision["verdict"] == "ALLOW", self.explained(decision)
+        reasons = self.explained(decision)
+        if self.runner.intent is not None:
+            s = self.state
+            subject = s["request"][self.runner.goal["subject"].split(".")[1]]
+            independent = self.runner.intent.completion(
+                s["action"],
+                tenant=subject["tenant"],
+                request=s["request"],
+                proposal=s["order"]["proposal"],
+                receipt=receipt,
+                operation=s["order"]["operation"],
+            )
+            reasons.extend(independent)
+            return decision["verdict"] == "ALLOW" and not independent, reasons
+        return decision["verdict"] == "ALLOW", reasons
 
     def later(self) -> None:
         """Trace again after a while, or let a person take over."""

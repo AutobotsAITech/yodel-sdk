@@ -13,7 +13,7 @@ def digest(obj):
     ).hexdigest()
 
 
-def contract():
+def contract(*, intent_checks=False):
     # Closed records and handoffs for an individual external operation.
     intent = "EntityRef<Intent>"
     common = dict(version="Int64", party="Int64", kind="Text")
@@ -64,6 +64,12 @@ def contract():
         State=dict(offer="Optional<Offer>"),
         Empty={},
     )
+    if intent_checks:
+        records["Record"].update(
+            destination="Optional<Text>",
+            arrival="Optional<Int64>",
+            route="Optional<Text>",
+        )
     stages = dict(
         review=dict(verified="approval", rejected="stop"),
         approval=dict(approved="submit", pending="wait", denied="stop"),
@@ -142,7 +148,7 @@ def contract():
 
 
 class Core:
-    def __init__(self):
+    def __init__(self, *, intent_checks=False):
         path = Path(
             os.environ.get(
                 "YODEL_CORE",
@@ -155,14 +161,23 @@ class Core:
         self.proc = subprocess.Popen(
             [str(path.resolve())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={}
         )
-        self.exports = contract()
+        self.exports = contract(intent_checks=intent_checks)
         source = Path(__file__).with_name("airline.yodel").read_text()
         lock = {
             "airline.core": dict(version="1.0", semanticDigest=digest(self.exports))
         }
-        bundle = self.call(
-            "compile", module="airline", source=source, file="airline.yodel", lock=lock
-        )
+        try:
+            bundle = self.call(
+                "compile",
+                module="airline",
+                source=source,
+                file="airline.yodel",
+                lock=lock,
+            )
+        except BaseException:
+            self.close()
+            raise
+        self.bundle = bundle
         self.program = bundle["semantic"]
         self.version = bundle["semanticDigest"]
         self.prefix = json.dumps(

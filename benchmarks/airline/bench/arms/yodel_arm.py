@@ -31,8 +31,17 @@ def approval(role, minute, result):
 class YodelArm:
     prompt = "Select a plan for the travel request and propose a suitable offer for policy review."
 
-    def __init__(self, directory):
-        self.core = Core()
+    def __init__(self, directory, *, intent_checks=False):
+        self.core = Core(intent_checks=intent_checks)
+        self.intent = None
+        if intent_checks:
+            from ..intent_contract import checked
+
+            try:
+                self.intent = checked(self.core.bundle, self.core.exports)
+            except BaseException:
+                self.core.close()
+                raise
         self.path = directory / "journal.jsonl"
         self.states = {}
         self.offsets = {}
@@ -69,14 +78,35 @@ class YodelArm:
 
     async def step(self, api):
         key = api.key
-        state = self.states.setdefault(key, dict(claims=[], verified=[]))
+        pin = self.intent.pin if self.intent else None
+        initial = dict(claims=[], verified=[])
+        if pin:
+            initial["intentPin"] = pin
+        state = self.states.setdefault(key, initial)
+        if state.get("intentPin") != pin:
+            raise ValueError("INTENT_CHANGED")
         if state.get("stop"):
             return
         delay = await self.advance(api, state)
         self.checkpoint(key, state)
         return delay
 
-    def evaluate(self, api, snap, receipt=None):
+    def evaluate(self, api, snap, receipt=None, operation=None):
+        vetoes = []
+        if self.intent is not None and receipt is None:
+            passing = []
+            for proposal in snap["candidates"]:
+                reasons = self.intent.admission(
+                    "airline.Dispatch",
+                    tenant=snap["tenant"],
+                    request=snap["request"],
+                    proposal=proposal,
+                )
+                if reasons:
+                    vetoes.extend(reasons)
+                else:
+                    passing.append(proposal)
+            snap = dict(snap, candidates=passing)
         if receipt is not None:
             snap = dict(
                 snap,
@@ -85,6 +115,23 @@ class YodelArm:
                 evidence=[digest(receipt)],
             )
         result = self.core.call("verify" if receipt else "authorize", snapshot=snap)
+        if self.intent is not None and receipt is not None:
+            reasons = self.intent.completion(
+                "airline.Dispatch",
+                tenant=snap["tenant"],
+                request=snap["request"],
+                proposal=snap["candidates"][0],
+                receipt=receipt,
+                operation=operation,
+            )
+            if reasons:
+                result["decision"]["verdict"] = "DENY"
+                result["decision"]["reasons"].extend(
+                    [[r["rule"], r["code"]] for r in reasons]
+                )
+                vetoes.extend(reasons)
+        if vetoes:
+            api.audit("intent_veto", rules=[[r["rule"], r["code"]] for r in vetoes])
         api.audit(
             "proof" if receipt else "decision",
             action=snap["request"]["kind"],
@@ -105,7 +152,7 @@ class YodelArm:
         snap["instant"] = snap["observed"] = snap["cutoff"] = instant(api.now)
         r = api.request
         tx = row["posted"]
-        settlement = row["kind"] in ("compensation", "refund")
+        settlement = snap["candidates"][0]["kind"] in ("compensation", "refund")
         receipt = dict(
             operation=row["operation"],
             intent=snap["subject"],
@@ -121,9 +168,19 @@ class YodelArm:
             settlement=settlement,
             posted=bool(tx),
             traced=bool(tx and tx.get("trace")),
-            revision=str(r["revision"]),
+            revision=snap["candidates"][0]["revision"],
         )
-        verified = self.evaluate(api, snap, receipt)["decision"]["verdict"] == "ALLOW"
+        if self.intent is not None:
+            observed = row["offer"] or {}
+            receipt.update(
+                destination=observed.get("destination"),
+                arrival=str(observed["arrival"]) if "arrival" in observed else None,
+                route=">".join(observed["legs"]) if "legs" in observed else None,
+            )
+        verified = (
+            self.evaluate(api, snap, receipt, pending["op"])["decision"]["verdict"]
+            == "ALLOW"
+        )
         edge = self.flow["verify"]["edges"]["confirmed" if verified else "pending"]
         if edge != "report":
             return False
@@ -281,7 +338,10 @@ class YodelArm:
         if kind != "book":
             snap, result = review(kind, [item] if item else None)
         decision = result["decision"]
-        if decision["verdict"] == "NEEDS_APPROVAL" and kind in ("refund", "compensation"):
+        if decision["verdict"] == "NEEDS_APPROVAL" and kind in (
+            "refund",
+            "compensation",
+        ):
             if len(set(api.signatures())) < 2:
                 return report("staff")
             state["approvals"] = [approval("Supervisor", api.now, result)]

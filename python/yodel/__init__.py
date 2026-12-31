@@ -453,3 +453,8 @@ from .runner import (  # noqa: E402
     Runner as Runner,
 )
 from .rehearsal import Stage as Stage, rehearse as rehearse  # noqa: E402
+
+from .intent import (  # noqa: E402
+    IntentContract as IntentContract,
+    IntentChecks as IntentChecks,
+)

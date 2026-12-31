@@ -75,6 +75,14 @@ test-frameworks: export PYTHONPATH := $(CURDIR)/python:$(CURDIR)/target/framewor
 test-offline test-postgres test-frameworks test-python: build
 	$(PY) -m tests.discover $(if $(filter test-python,$@),all,$(patsubst test-%,%,$@))
 
+# Independently owned intent tests plus the matched semantic-fault gate.
+.PHONY: test-intent
+test-intent: build
+	$(PY) -m unittest -v tests.test_intent
+	cd benchmarks/airline && PYTHONPATH="$(CURDIR)/python:$(CURDIR)/benchmarks/airline" "$(CURDIR)/$(PY)" -m unittest -v tests.test_intent tests.test_policy_evidence
+	cd benchmarks/airline && PYTHONPATH="$(CURDIR)/python:$(CURDIR)/benchmarks/airline" "$(CURDIR)/$(PY)" matched/run_study.py --repo "$(CURDIR)" --out "$(CURDIR)/artifacts/intent" --suite targeted --jobs 4 --timeout 90 --protected
+	$(PY) benchmarks/airline/matched/gate.py artifacts/intent
+
 test: build
 	cargo test --offline --locked --release
 	$(PY) -m tests.discover all
@@ -83,6 +91,7 @@ verify: build lint
 	cargo test --locked --offline --release
 ifeq ($(M),1.0)
 	$(PY) -m unittest -v tests.test_policy_controls tests.test_policy_ledger tests.test_runner
+	$(MAKE) test-intent
 	$(PY) tools/distribution.py verify --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
 else ifeq ($(M),0.9)
 	$(PY) tests/verify_release.py --case "$(CASE)" --seed "$(SEED)" $(if $(filter 0,$(LOAD)),--functional)
