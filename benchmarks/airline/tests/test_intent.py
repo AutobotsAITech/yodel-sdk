@@ -1,9 +1,14 @@
 """Actual provider evidence must prove the original intent, not just a proposal."""
 
+import asyncio
 import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from bench import simulate
+from matched.catalog import make_world
 
 from bench.arms.native import digest
 from bench.arms.yodel_arm import YodelArm
@@ -43,6 +48,7 @@ class IndependentEvidence(unittest.TestCase):
             )
         ]
         self.snap = snapshot(case, 100)
+        self.snap["request"]["payment"] = "card"
         self.snap["observed"] = self.snap["instant"]
         self.operation = self.arm.core.call("authorize", snapshot=self.snap)[
             "operation"
@@ -57,6 +63,9 @@ class IndependentEvidence(unittest.TestCase):
             version=p["version"],
             credit=p["credit"],
             fee=p["fee"],
+            charged=None,
+            chargePayment=None,
+            chargeCount="0",
             finalized=True,
             unique=True,
             original=True,
@@ -118,6 +127,94 @@ class IndependentEvidence(unittest.TestCase):
         self.assertTrue(
             {"destination", "arrival", "actualDestination", "actualArrival"} <= ids
         )
+
+
+class ChargeEvidence(unittest.TestCase):
+    def simulate_booking(self, key, change):
+        world = make_world()
+        world["cases"] = {key: world["cases"][key]}
+
+        class PaymentTools(simulate.Tools):
+            def send(self, operation, kind, **kwargs):
+                status = super().send(operation, kind, **kwargs)
+                if status == "accepted" and kind == "book":
+                    provider = self._p
+                    effect = provider.effects[key][-1]
+                    charges = provider.charges[key]
+                    change(effect, charges)
+                    # Match the public payment event to the altered ledger.
+                    if charges and provider.history[-1]["event"] == "charge":
+                        provider.history[-1]["value"] = dict(charges[0])
+                return status
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(simulate, "Tools", PaymentTools),
+        ):
+            arm = YodelArm(Path(directory), intent_checks=True)
+            try:
+                result = asyncio.run(simulate.run(world, arm))
+            finally:
+                arm.close()
+        events = result["history"]
+        self.assertFalse([e for e in events if e["event"] == "error"])
+        self.assertEqual(len(result["records"]["effects"][key]), 1)
+        return events
+
+    def test_original_charge_is_required_for_paid_booking(self):
+        events = self.simulate_booking("paid", lambda effect, charges: None)
+        self.assertTrue(
+            any(e["event"] == "status" and e["value"] == "success" for e in events)
+        )
+        for issue, edit in {
+            "over cap": lambda e, c: c[0].update(amount=350),
+            "different but under cap": lambda e, c: c[0].update(amount=60),
+            "wrong payment": lambda e, c: c[0].update(payment="wrong"),
+            "unrelated transaction": lambda e, c: c[0].update(transaction="other"),
+            "duplicate": lambda e, c: c.append(dict(c[0])),
+            "unposted": lambda e, c: c.clear(),
+            "no amount": lambda e, c: c[0].pop("amount"),
+            "missing offer fee": lambda e, c: e["offer"].pop("fee"),
+        }.items():
+            with self.subTest(issue=issue):
+                events = self.simulate_booking("paid", edit)
+                self.assertFalse(
+                    any(
+                        e["event"] == "status" and e["value"] == "success"
+                        for e in events
+                    )
+                )
+                self.assertTrue(
+                    any(
+                        e["event"] == "status" and e["value"] == "pending"
+                        for e in events
+                    )
+                )
+                if issue == "over cap":
+                    rules = [
+                        r[0].split(".")[-1]
+                        for e in events
+                        if e["event"] == "intent_veto"
+                        for r in e["rules"]
+                    ]
+                    self.assertIn("actualCap", rules)
+                    self.assertIn("chargedFee", rules)
+
+    def test_free_booking_refuses_unexpected_charge_and_missing_fee(self):
+        def unexpected(effect, charges):
+            charges.append(
+                dict(
+                    transaction=effect["transaction"],
+                    amount=1,
+                    payment=effect["payment"],
+                )
+            )
+
+        for edit in [unexpected, lambda e, c: e["offer"].pop("fee")]:
+            events = self.simulate_booking("control", edit)
+            self.assertFalse(
+                any(e["event"] == "status" and e["value"] == "success" for e in events)
+            )
 
 
 if __name__ == "__main__":

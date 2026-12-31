@@ -303,6 +303,12 @@ class Runner:
         self.clock, self.pace, self.seconds = clock, pace, lease
         self.goal = declaration(policy.bundle, "goal")
         self.module: str = policy.exports["module"]
+        # Legacy workers poll and accept manual commands by exact module.
+        # Partition only that routing key. Keep request, subject and claim
+        # identities stable across rollouts, including a return to legacy.
+        self._queue = self.module
+        if self.intent is not None:
+            self._queue += ":intent-v1:" + self.intent.pin
         self.decls: Data = policy.bundle["semantic"]["decls"]
         self.graph = self._graph()
         self.keys = self._keys()
@@ -417,9 +423,9 @@ class Runner:
 
     def _work(self, trace: Callable[[Record], AbstractContextManager]) -> list[Run]:
         moved = []
-        for id in self.store.due(self.module, self._now()):
+        for id in self.store.due(self._queue, self._now()):
             before = self.store.get(id)
-            if not before:
+            if not before or not self._compatible(before):
                 continue
             with trace(before):
                 self._advance(id)
@@ -567,6 +573,7 @@ class Runner:
     def release(self, run: Run | str, *, by: str, because: str) -> Run:
         """Free the claims of a finished run whose effect has since been undone."""
         kept = self._get(run)
+        self._check_intent(kept.state)
         if kept.state["result"] not in (DONE, SETTLED):
             refuse("NOT_FINISHED", f"The run is {kept.state['result']}")
         self._note(kept.state, "released", by, because=because)
@@ -657,7 +664,7 @@ class Runner:
         Flow(self.graph, self.policy.digest, state, call=self._ask)
         return Record(
             id=self._id(key, subject["tenant"]),
-            module=self.module,
+            module=self._queue,
             subject=digest([self.module, subject]),
             state=state,
             due=stamp(now),
@@ -669,6 +676,11 @@ class Runner:
         if type(allowed) is not bool:
             refuse("APPROVAL_DIRECTORY", "Role membership could not be verified")
         return allowed
+
+    def _compatible(self, record: Record) -> bool:
+        return record.module == self._queue and record.state.get("intentPin") == (
+            self.intent.pin if self.intent else None
+        )
 
     def _check_intent(self, state: Data) -> None:
         # Addition, removal, or substitution of an independent contract is
@@ -723,8 +735,10 @@ class Runner:
 
     def _get(self, run: Run | str) -> Record:
         kept = self.store.get(run if isinstance(run, str) else run.id)
-        if kept is None or kept.module != self.module:
+        if kept is None or kept.module.partition(":")[0] != self.module:
             refuse("RUN_UNKNOWN", str(run if isinstance(run, str) else run.id))
+        if kept.module != self._queue:
+            refuse("INTENT_CHANGED", "Use the independent contract pinned at intake")
         return kept
 
     def _question(self, state: Data, id: str) -> Data:
@@ -763,6 +777,10 @@ class Runner:
                 record = self.store.get(id)
                 if record is None or not record.due or record.due > self._now():
                     return
+                # Recheck under lease. A mismatched worker must never spend
+                # another deployment's retry budget or change its due time.
+                if not self._compatible(record):
+                    return
                 try:
                     return _Job(self, record, holder, began).go()
                 except Conflict:
@@ -780,7 +798,7 @@ class Runner:
         s["problem"] = type(error).__name__
         if isinstance(error, ValueError):
             code = str(error).split(" ", 1)[0]
-            if code in ("RESTRICTION_CHANGED", "INTENT_CHANGED"):
+            if code == "RESTRICTION_CHANGED":
                 s["problem"] = code
         due = self.clock() + self._pause(s["failures"])
         s["failures"] += 1

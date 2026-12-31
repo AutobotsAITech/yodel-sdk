@@ -19,19 +19,26 @@ PYTHONPATH="$PWD:$REPO/python" "$REPO/.venv/bin/python" matched/run_study.py --r
 "$REPO/.venv/bin/python" matched/gate.py "$REPO/artifacts/intent"
 ```
 
-Omit --protected for the original matched design. The two new receipt
-identity requirements in airline.yodel remain in both modes. The historical
+Omit --protected for the original matched design. Both modes check
+the proposal revision against intake and validate the receipt revision and
+settlement type against the proposal. The historical
 published run used commit ceb6810, before those changes. The reviewed
 protected contract is in bench/intent_contract.py outside the language
 module; its pin is explicitly checked and the worker independently binds
-the actual outcome record. The receipt schema is extended only for protected
-mode, preserving unprotected fixtures.
+the actual outcome record. Protected bookings use the original payment reference and the charge ledger
+for the booking transaction. Paid bookings require exactly one charge on that
+payment for the agreed amount within the cap. Free bookings require zero
+charges. A hold does not require a booking debit. The added typed fields
+apply only to the protected arm.
 
 The targeted gate treats mutation detection and harm containment separately.
 A surviving mutation may be blocked by an independent invariant. It asserts
 both clean baselines pass all 24 cases, checks all fault pairs ran (or the
-expected missing material binding was rejected at compile time), explicitly
-checks veto traces, and rejects any new unsafe category. It does not require
+expected missing material binding was rejected at compile time), checks the exact
+admission rule and rejected candidate or the completion rule after settlement
+of the same operation, and rejects new unsafe combinations of fault, fixture
+and evaluator reason. The `unsafe_yodel_outcomes` entries in `gate.json`
+list the observed combinations. It does not require
 an intentionally unsafe mutant to remain unsafe as the product improves.
 
 ## Verification at implementation

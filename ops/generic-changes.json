@@ -185,7 +185,7 @@
   ],
   "python/yodel/postgres.py": [
     null,
-    "a6f1ce0a83ec685bca54d42c67764b8674dc219753125aeadb26fe5b2fcce8b0"
+    "137ad2b8e9030cdffa3ac3ebce865b220c435f4e9a2f9284ccc9df6593d1bd4b"
   ],
   "python/yodel/primitives.py": [
     null,
@@ -217,7 +217,7 @@
   ],
   "python/yodel/runner.py": [
     null,
-    "20ea04225eaee4bd9cb5b03cd83ab59719fd4776389565422e009ad70469569a"
+    "ee1f92b18d660a40e0f1e5ba5b4b133c71a909253e25a35c2ac9d1956e89a6f8"
   ],
   "python/yodel/runs.py": [
     null,

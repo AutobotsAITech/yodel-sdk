@@ -16,7 +16,9 @@ class PolicyEvidenceTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.core.close()
 
-    def result(self, kind, policy_revision, **receipt_changes):
+    def result(
+        self, kind, policy_revision, *, proposal_revision=None, **receipt_changes
+    ):
         case = Case(random.Random(0))
         case.party, case.cap, case.version = 2, 300, 1
         case.history = dict(active=True, verified=False, entitled=True)
@@ -41,11 +43,15 @@ class PolicyEvidenceTests(unittest.TestCase):
         settlement = kind == "refund"
         p.update(
             kind=kind,
-            revision=str(policy_revision),
+            revision=str(
+                policy_revision if proposal_revision is None else proposal_revision
+            ),
             credit="500" if settlement else "0",
         )
         s["facts"]["Current"]["rows"] = [p]
         authorized = self.core.call("authorize", snapshot=s)
+        if proposal_revision is not None:
+            return authorized["decision"]["verdict"]
         self.assertEqual(authorized["decision"]["verdict"], "ALLOW")
         r = dict(
             operation=authorized["operation"],
@@ -81,6 +87,14 @@ class PolicyEvidenceTests(unittest.TestCase):
         self.assertNotEqual(
             self.result("refund", 5, revision="3", traced=False), "ALLOW"
         )
+
+    def test_revision_is_checked_before_a_receipt_can_echo_it(self):
+        for request, proposal in [(5, 3), (4, 3), (3, 4)]:
+            with self.subTest(request=request, proposal=proposal):
+                self.assertNotEqual(
+                    self.result("refund", request, proposal_revision=proposal), "ALLOW"
+                )
+        self.assertEqual(self.result("refund", 5, proposal_revision=5), "ALLOW")
 
     def test_false_settlement_cannot_bypass_posting(self):
         self.assertNotEqual(

@@ -120,6 +120,22 @@ without the matching contract cannot proceed; use the original reviewed
 contract or an explicitly reviewed migration. Old unpinned runs remain
 compatible with unconfigured workers, not silently upgraded.
 
+Protected records use the queue name `<module>:intent-v1:<pin>`. A store must
+match that name exactly when polling. Pre-contract workers poll only the
+bare module and cannot take protected work. An incompatible worker skips the
+record without using retries or moving its due time. Commands, including
+claim release, require the original contract. The request key, subject,
+claims, operation uniqueness and PostgreSQL spending limits remain shared
+across queues.
+
+During rollout, route new protected requests to the new workers and let
+older workers drain unpinned work. Keep a worker for each active pin until
+all corresponding runs, handoffs and claim releases are resolved. On
+rollback, stop new protected intake and retain those workers for recovery.
+If testing an earlier build of this PR that stored pinned runs under the
+bare module, isolate and drain those records with that build before mixing
+worker versions. Do not remove pins or resubmit outstanding operations.
+
 A final receipt that fails the independent contract is handed over with its
 claims held, even when the language policy accepts it. A person can close a
 non-proven effect with an explicit reason (SETTLED), but cannot turn it into

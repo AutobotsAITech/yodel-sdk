@@ -20,6 +20,7 @@ goal Resolve for t: Request {
         require p.arrival <= t.latest
         require p.destination == t.destination
         require p.version == t.version
+        require p.revision == t.revision
         require p.permitted
         prefer p.direct
         prefer p.proposed

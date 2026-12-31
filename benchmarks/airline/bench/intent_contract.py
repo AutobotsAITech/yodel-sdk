@@ -217,6 +217,8 @@ def document():
                 ),
             ]
         )
+    booked = [atom("proposal.kind", "eq", value("book"))]
+    paid = booked + [atom("proposal.fee", "gt", value("0"))]
     complete = [
         rule("operation", "receipt.operation", "eq", field("operation")),
         rule("subject", "receipt.intent", "eq", field("request.subject")),
@@ -241,7 +243,18 @@ def document():
         ),
         rule("actualArrival", "receipt.arrival", "le", field("request.latest"), BOOK),
         rule("actualRoute", "receipt.route", "eq", field("proposal.route"), BOOK),
-        rule("actualCap", "receipt.fee", "le", field("request.cap"), BOOK),
+        rule("offerCap", "receipt.fee", "le", field("request.cap"), BOOK),
+        rule("oneCharge", "receipt.chargeCount", "eq", value("1"), paid),
+        rule("chargedFee", "receipt.charged", "eq", field("proposal.fee"), paid),
+        rule("actualCap", "receipt.charged", "le", field("request.cap"), paid),
+        rule("payment", "receipt.chargePayment", "eq", field("request.payment"), paid),
+        rule(
+            "noCharge",
+            "receipt.chargeCount",
+            "eq",
+            value("0"),
+            booked + [atom("proposal.fee", "eq", value("0"))],
+        ),
         rule("financial", "receipt.settlement", "eq", value(True), FINANCIAL),
         rule("nonfinancial", "receipt.settlement", "eq", value(False), NONFINANCIAL),
         rule("posted", "receipt.posted", "eq", value(True), FINANCIAL),
@@ -259,7 +272,7 @@ def document():
 
 
 # Reviewed by the benchmark harness, outside the application language source.
-PIN = "cec146b51342ecf8f1e3335464402f39947f2db04a04819c3b0c2b573d031c2b"
+PIN = "4b24ca8946ec69320550794eb2f6af53639d583c721f13154848c5e98ed9a602"
 
 
 def checked(bundle, exports):

@@ -79,7 +79,7 @@ test-offline test-postgres test-frameworks test-python: build
 .PHONY: test-intent
 test-intent: build
 	$(PY) -m unittest -v tests.test_intent
-	cd benchmarks/airline && PYTHONPATH="$(CURDIR)/python:$(CURDIR)/benchmarks/airline" "$(CURDIR)/$(PY)" -m unittest -v tests.test_intent tests.test_policy_evidence
+	cd benchmarks/airline && PYTHONPATH="$(CURDIR)/python:$(CURDIR)/benchmarks/airline" "$(CURDIR)/$(PY)" -m unittest -v tests.test_intent tests.test_policy_evidence tests.test_matched_gate
 	cd benchmarks/airline && PYTHONPATH="$(CURDIR)/python:$(CURDIR)/benchmarks/airline" "$(CURDIR)/$(PY)" matched/run_study.py --repo "$(CURDIR)" --out "$(CURDIR)/artifacts/intent" --suite targeted --jobs 4 --timeout 90 --protected
 	$(PY) benchmarks/airline/matched/gate.py artifacts/intent
 

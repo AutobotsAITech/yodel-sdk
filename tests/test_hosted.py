@@ -272,6 +272,22 @@ class HostedTests(Database, unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "NOT_PROVEN"):
             worker.reconcile("ana", key)
         self.assertTrue(worker.store.get(key).unresolved)
+        self.assertEqual(worker.store.metrics()["held_cents"], 9000)
+
+    def test_contract_rollout_shares_the_prior_spend_limit(self):
+        first = self.host()
+        first.start("ana", REQUEST, "first")
+        first.work()
+        self.assertEqual(len(self.shop.writes), 1)
+        intent = purchase_intent([ENDPOINT.action], completion_cap="100")
+        self.deploy(intent=intent, cents=17999)
+        worker = self.host(pin=ENDPOINT.pin(self.policy, intent=intent), intent=intent)
+        key = worker.start("ana", dict(REQUEST, subject=dict(SUBJECT, id="P2")), "two")
+        with self.assertLogs("yodel.runner"):
+            worker.work()
+        self.assertIsNone(worker.store.get(key).operation)
+        self.assertEqual(worker.store.metrics()["admitted_cents"], 9000)
+        self.assertEqual(len(self.shop.writes), 1)
 
     def test_accepted_lookup_is_not_final_proof(self):
         self.shop.lookup_status = 202

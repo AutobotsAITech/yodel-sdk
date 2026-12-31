@@ -230,29 +230,89 @@ class IntentRunner(Desk):
         self.assertEqual(kept.state["intentPin"], seal(document()).pin)
         self.shop.now = START.replace(minute=2)
         self.shop.pays = True
-        # A worker that forgets the intent cannot claim success.
-        self.runner = Runner(
-            self.policy, self.shop, self.store, clock=lambda: self.shop.now
-        )
-        with self.assertLogs(level="ERROR"):
-            result = self.go(run)
-        self.assertNotEqual(result.status, "DONE")
-        self.assertEqual(result.problem, "INTENT_CHANGED")
-        self.use(document(completion_cap="99"))
-        with self.assertLogs(level="ERROR"):
-            result = self.go(run, minutes=1)
-        self.assertNotEqual(result.status, "DONE")
-        self.assertEqual(result.problem, "INTENT_CHANGED")
+        # Even at the failure limit a mismatched worker cannot stop recovery.
+        for intent in (None, seal(document(completion_cap="99"))):
+            wrong = self.make(intent=intent, max_failures=1)
+            self.assertEqual(wrong.work(), [])
+            wrong._advance(run.id)  # stale delivery after lease acquisition
+            self.assertEqual(self.store.get(run.id), kept)
         self.use()
-        self.assertEqual(self.go(run, minutes=10).status, "DONE")
+        self.assertEqual(self.go(run).status, "DONE")
         self.assertEqual(len(self.shop.sent), 1)
-        # Reusing the key through an unconfigured worker cannot strip the pin.
         with self.assertRaisesRegex(ValueError, "KEY_REUSED"):
-            self.start(
-                runner=Runner(
-                    self.policy, self.shop, self.store, clock=lambda: self.shop.now
-                )
-            )
+            self.start(runner=self.make())
+
+    def test_pre_upgrade_poll_cannot_pick_up_a_protected_refund(self):
+        protected = self.use(document(admission_cap="80"))
+        run = self.start()
+        legacy = self.make(max_failures=1)
+        # The old binary knows only the bare module. Check the store directly
+        # so a new Python-side filter cannot make this regression pass.
+        self.assertEqual(self.store.due(legacy.module, legacy._now()), [])
+        self.assertNotEqual(self.store.get(run.id).module, legacy.module)
+        self.assertEqual(legacy.work(), [])
+        self.assertEqual(self.go(run).status, "STOPPED")
+        self.assertEqual(self.shop.sent, [])
+        self.assertEqual(protected.read(run).reasons[0]["code"], "INTENT_RULE_FAILED")
+
+    def test_mixed_queue_preserves_keys_claims_and_retry_budgets(self):
+        legacy = self.make(max_failures=1)
+        protected = self.use()
+        other = self.make(intent=seal(document(admission_cap="95")), max_failures=1)
+        run = self.start()
+        old = self.start(key="old", line="L2", runner=legacy)
+        before = self.store.get(run.id)
+        with self.assertRaisesRegex(ValueError, "KEY_REUSED"):
+            self.start(runner=legacy)
+        self.assertEqual(other.work(), [])
+        self.assertEqual([r.id for r in legacy.work()], [old.id])
+        self.assertEqual(self.store.get(run.id), before)
+        self.assertEqual(self.go(run).status, "DONE")
+        self.start(key="same-line", runner=legacy)
+        self.assertEqual(legacy.work()[0].reasons[0]["code"], "CLAIM_HELD")
+        self.start(key="other-line", line="L2", runner=protected)
+        self.assertEqual(protected.work()[0].reasons[0]["code"], "CLAIM_HELD")
+        self.assertEqual(len(self.shop.sent), 2)
+
+    def test_misrouted_state_cannot_spend_retries_or_close_a_question(self):
+        self.shop.amount = "150"
+        worker = self.use(document(admission_cap="200", completion_cap="200"))
+        run = self.go(self.start())
+        self.assertEqual(run.waits_for, "answer")
+        row = self.store.get(run.id)
+        row.state["intentPin"] = seal(document()).pin
+        changed = self.store.save(row)
+        self.shop.now = START.replace(day=5)
+        self.assertEqual(worker.work(), [])
+        with self.assertRaisesRegex(ValueError, "INTENT_CHANGED"):
+            worker.answer(run.questions[0], yes=True, by="manager", at=self.shop.now)
+        self.assertEqual(self.store.get(run.id), changed)
+
+    def test_release_requires_the_same_pin_for_done_and_settled(self):
+        for status in ("DONE", "SETTLED"):
+            with self.subTest(status=status):
+                self.store = y.MemoryStore()
+                self.shop.sent.clear()
+                cap = "80" if status == "SETTLED" else "100"
+                worker = self.use(document(completion_cap=cap))
+                original = self.shop.trace
+                self.shop.trace = lambda op: Final(original(op))
+                run = self.go(self.start())
+                self.shop.trace = original
+                if status == "SETTLED":
+                    run = worker.settle(run, run.receipt, by="ops", because="reviewed")
+                self.assertEqual(run.status, status)
+                before = self.store.get(run.id)
+                self.assertTrue(before.claims)
+                for intent in (None, seal(document(completion_cap="99"))):
+                    with self.assertRaisesRegex(ValueError, "INTENT_CHANGED"):
+                        self.make(intent=intent).release(run, by="ops", because="undo")
+                    self.assertEqual(self.store.get(run.id), before)
+                blocked = self.go(self.start(key="retry"))
+                self.assertEqual(blocked.reasons[0]["code"], "CLAIM_HELD")
+                self.assertEqual(len(self.shop.sent), 1)
+                worker.release(run, by="ops", because="reversal confirmed")
+                self.assertFalse(self.store.get(run.id).claims)
 
 
 if __name__ == "__main__":

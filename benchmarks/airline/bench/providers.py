@@ -172,6 +172,16 @@ class Tools:
         settled = {r["transaction"]: r for r in p.ledger[self.key]}
         for row in rows:
             tx = settled.get(row["transaction"])
+            if row["kind"] == "book":
+                # Preserve multiplicity. A dict keyed by transaction would
+                # silently collapse duplicate debits.
+                row["charges"] = deepcopy(
+                    [
+                        charge
+                        for charge in p.charges.get(self.key, [])
+                        if charge["transaction"] == row["transaction"]
+                    ]
+                )
             if tx and "bank_trace" in p.spec["services"]:
                 self._call("bank_trace")
             row.update(

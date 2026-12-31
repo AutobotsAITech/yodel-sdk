@@ -65,7 +65,11 @@ def contract(*, intent_checks=False):
         Empty={},
     )
     if intent_checks:
+        records["Request"]["payment"] = "Text"
         records["Record"].update(
+            charged="Optional<USD>",
+            chargePayment="Optional<Text>",
+            chargeCount="Int64",
             destination="Optional<Text>",
             arrival="Optional<Int64>",
             route="Optional<Text>",

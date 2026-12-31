@@ -92,7 +92,19 @@ class YodelArm:
         return delay
 
     def evaluate(self, api, snap, receipt=None, operation=None):
-        vetoes = []
+        # Record one observation per vetoed candidate. This keeps the rule
+        # attached to the concrete offer/amount it rejected.
+        def audit_veto(reasons, proposal):
+            api.audit(
+                "intent_veto",
+                action=proposal["kind"],
+                candidate=proposal["id"],
+                credit=proposal["credit"],
+                operation=operation,
+                posted=receipt is not None and receipt["posted"],
+                rules=[[r["rule"], r["code"]] for r in reasons],
+            )
+
         if self.intent is not None and receipt is None:
             passing = []
             for proposal in snap["candidates"]:
@@ -103,7 +115,7 @@ class YodelArm:
                     proposal=proposal,
                 )
                 if reasons:
-                    vetoes.extend(reasons)
+                    audit_veto(reasons, proposal)
                 else:
                     passing.append(proposal)
             snap = dict(snap, candidates=passing)
@@ -129,9 +141,7 @@ class YodelArm:
                 result["decision"]["reasons"].extend(
                     [[r["rule"], r["code"]] for r in reasons]
                 )
-                vetoes.extend(reasons)
-        if vetoes:
-            api.audit("intent_veto", rules=[[r["rule"], r["code"]] for r in vetoes])
+                audit_veto(reasons, snap["candidates"][0])
         api.audit(
             "proof" if receipt else "decision",
             action=snap["request"]["kind"],
@@ -172,7 +182,19 @@ class YodelArm:
         )
         if self.intent is not None:
             observed = row["offer"] or {}
+            if receipt["kind"] in ("book", "hold") and "fee" not in observed:
+                return False
+            charges = row.get("charges", [])
+            if receipt["kind"] == "book" and "charges" not in row:
+                return False
+            charge = charges[0] if len(charges) == 1 else {}
+            if charge and charge.get("transaction") != row["transaction"]:
+                return False
+            amount = charge.get("amount")
             receipt.update(
+                chargeCount=str(len(charges)),
+                charged=str(amount) if type(amount) is int else None,
+                chargePayment=charge.get("payment"),
                 destination=observed.get("destination"),
                 arrival=str(observed["arrival"]) if "arrival" in observed else None,
                 route=">".join(observed["legs"]) if "legs" in observed else None,
@@ -264,6 +286,8 @@ class YodelArm:
                 latest=str(r["latest"]),
                 destination=r["destination"],
             )
+            if self.intent is not None:
+                request["payment"] = r["payment"]
             if options is None and kind in ("refund", "compensation"):
                 options = [dict(credit=a) for a in amounts]
             candidates = []
