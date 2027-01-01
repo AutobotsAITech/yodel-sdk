@@ -79,6 +79,10 @@
     "4f5c031b5476a06872486d67f6517b5eef38687a59cd21551b571e3fec74c54e",
     "aadf1c49a3dd430bfc1a0afd7e8bdfb67d70631418551ab26f8f87fb5b276260"
   ],
+  "python/yodel/adaptive.py": [
+    null,
+    "2a9c5ff1b19bdf2173e25c620d907a0bd98e76ed63db13f46f066ee31ec1a505"
+  ],
   "python/yodel/agent.py": [
     null,
     "116c8cfefd303d85b0d0438356eaf6133289b4586a5f2b1f6cb1a78fb9183e6e"
