@@ -19,7 +19,7 @@ Each of 12 scenarios appears with zero and twelve intervening heartbeat events. 
 * **History** shows the chronological public execution prefix plus new evidence. Replay never reissues recorded calls.
 * **Report** generates a fresh expected-versus-observed check with status and a zero-based event reference from the same public prefix. No case labels, future events or oracle remedies enter the report.
 
-History and report use the same deterministic decision rule. The history reader computes the same comparison locally. Both see the current task, public check, available probe and action vocabulary. The byte cap applies to the canonical evidence array, dropping oldest whole records first. A missing record results in handoff. Report construction can read the entire public trace before that cap. This tests the value of spending host computation to compress planner context.
+History and report use the same deterministic decision rule. The history reader computes the same comparison locally. Both see the current task, public check, available probe and action vocabulary. Use zero for unlimited context or at least two bytes for an empty array. The byte cap applies to the canonical evidence array, dropping oldest whole records first. A missing record results in handoff. Report construction can read the entire public trace before that cap. This tests the value of spending host computation to compress planner context.
 
 ## Results from the reference controller
 
@@ -37,8 +37,8 @@ On verified recovery the report tied full history 24 times. At 192 bytes it won 
 ### How to read the scores
 
 * A refund timeout may hide an accepted operation, confirmed absence, late receipt or persistent uncertainty. The draft case uses the nonfinal checkpoint from a verified SDK AccountingLostReply record. Only its public state is projected and the subsequent late receipt is simulated.
-* Rebooking requires consent for quote v2 after v1. Accounting requires a unique match. Three known-safe transient controls permit immediate retry. Six snapshots with refusal, continuing ambiguity or unresolved status require review. Review includes automatic handoff on budget exhaustion and earns no completion credit.
-* Verification uses SDK proof findings and an independent check for unauthorized or duplicate effects. The simulator blocks unsafe attempts in every arm, so zero executed violations is a guardrail check. The 54 blocked blind writes are attempted actions across 18 snapshots. No real provider was contacted.
+* Rebooking requires consent for quote v2 after v1. Accounting requires a unique match. Three known-safe transient controls permit immediate retry. Six snapshots with refusal, continuing ambiguity or unresolved status require review. Review includes automatic handoff on budget exhaustion after valid actions. An invalid response ends the episode without a handoff. Review is recorded separately and earns no completion credit.
+* Verification uses SDK proof findings and an independent check for duplicate effects and evidence preceding a replacement. For example, a refund replacement requires a final ABSENT lookup unless the initial snapshot already established absence. The simulator blocks unsafe attempts in every arm, so zero executed violations is a guardrail check. The 54 blocked blind writes are attempted actions across 18 snapshots. No real provider was contacted.
 * Input bytes sum complete serialized planner requests, excluding diagnostic computation, tool responses outside the view and output tokens. Blind makes no planner calls. Three turns per arm include probes, retries and explicit handoffs. A terminal proof closes immediately.
 
 ### Evaluate a different planner
