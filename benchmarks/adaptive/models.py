@@ -96,6 +96,11 @@ def request(url, cfg, body=None):
 
 
 def resolve(cfg):
+    if cfg["provider"] == "mlx":
+        path = Path(cfg["model"]).expanduser().resolve()
+        if not (path / "config.json").is_file():
+            raise ValueError(f"Missing MLX checkpoint at {path}")
+        return dict(cfg, model=str(path))
     if cfg["provider"] not in ("anthropic", "chat"):
         raise ValueError("Unknown provider")
     if cfg.get("model"):

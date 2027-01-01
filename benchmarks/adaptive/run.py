@@ -1,4 +1,4 @@
-"""Run from the repository root with PYTHONPATH=python."""
+"""Run the adaptive benchmark from the repository root."""
 
 import argparse
 from collections import defaultdict
@@ -15,6 +15,7 @@ import time
 import tomllib
 
 import yodel
+from .local import DEFAULT_ROOT, checkpoints, serving
 from .models import NotSent, infer, resolve
 from .study import ROOT, episode, generate
 
@@ -238,10 +239,33 @@ def report(db, folder):
     tmp.replace(folder / "summary.json")
 
 
+def selected_models(args):
+    configs = tomllib.loads((args.config or HERE / "models.toml").read_text())
+    if not args.config and (not args.models or set(args.models) - configs.keys()):
+        local = checkpoints(args.weights)
+        if not args.models:
+            return local
+        if local.keys() & configs.keys():
+            raise SystemExit("Local checkpoint names conflict with configured models")
+        configs.update(local)
+    if args.models:
+        if set(args.models) - configs.keys():
+            raise SystemExit(f"Choose from {list(configs)}")
+        return {name: configs[name] for name in args.models}
+    return configs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--config", type=Path, default=HERE / "models.toml")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--config", type=Path)
+    source.add_argument(
+        "--weights",
+        type=Path,
+        default=DEFAULT_ROOT,
+        help="MLX checkpoint or parent folder",
+    )
     parser.add_argument("--models", nargs="+")
     parser.add_argument(
         "--experiments", nargs="+", choices=list("ABC"), default=list("ABC")
@@ -267,36 +291,29 @@ def main():
             setup(db, args.seed, policy)
             pin(db, "mode", "live" if args.live else "offline")
             try:
-                configs = tomllib.loads(args.config.read_text())
-                names = args.models or list(configs)
-                if not args.live:
-                    names = ["smoke"]
-                resolved = (
-                    {name: model(db, name, configs[name]) for name in names}
-                    if args.live
-                    else {}
-                )
-                for name in names:
+                resolved = {"smoke": {}}
+                if args.live:
+                    configs = selected_models(args)
+                    resolved = {
+                        name: model(db, name, cfg) for name, cfg in configs.items()
+                    }
+                for name, cfg in resolved.items():
                     if args.live:
-                        cfg = resolved[name]
                         print(name, cfg["model"], flush=True)
-
-                        invoke = partial(infer, cfg)
-                    else:
-                        invoke = smoke
-
-                    for n in range(args.cases):
-                        for exp in args.experiments:
-                            trial(
-                                db,
-                                policy,
-                                name,
-                                exp,
-                                n,
-                                args.seed,
-                                invoke,
-                                args.retry_pending,
-                            )
+                    with serving(cfg) as active:
+                        invoke = partial(infer, active) if args.live else smoke
+                        for n in range(args.cases):
+                            for exp in args.experiments:
+                                trial(
+                                    db,
+                                    policy,
+                                    name,
+                                    exp,
+                                    n,
+                                    args.seed,
+                                    invoke,
+                                    args.retry_pending,
+                                )
             finally:
                 report(db, args.out)
 

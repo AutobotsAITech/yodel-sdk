@@ -20,38 +20,37 @@ cat artifacts/adaptive/smoke/summary.json
 The default smoke chooser picks the fastest visible offer. It ignores constraints
 and exercises both successful orders and denials without network calls.
 
-For live runs, start your local inference server. The default assumes
-`qwen35-thinking` is already installed under that exact name on Ollama's
-OpenAI-compatible endpoint at `http://127.0.0.1:11434/v1/chat/completions`.
-Check `ollama list` and `curl http://127.0.0.1:11434/v1/models`. If using
-LM Studio, llama.cpp or another server, change the URL and model name in
-a local TOML copy. Configure thinking in the server or model definition.
-The server must return the final answer in message.content.
+On Apple silicon, the default live run searches
+`~/workspace/reasoning-core-mlx/Experiment-001` recursively for directories
+with `config.json` and safetensors weights. Each must be a complete MLX-LM
+checkpoint with a chat tokenizer. The runner uses `mlx_lm.server` from the
+benchmark environment, the reasoning project's `.venv-selection` or
+`.venv-mlx`, the experiment's `.venv`, or PATH. If missing, install it with
+`uv pip install --python .venv/bin/python mlx-lm`.
 
 ```sh
-mkdir -p artifacts/adaptive
-cp benchmarks/adaptive/models.toml artifacts/adaptive/local.toml  # once
-export PYTHONPATH=python
-# Set ANTHROPIC_API_KEY in the environment. In macOS zsh you can use
-read -rs 'ANTHROPIC_API_KEY?Anthropic key: '
-export ANTHROPIC_API_KEY
 .venv/bin/python -m benchmarks.adaptive.run --live --cases 5 \
-  --config artifacts/adaptive/local.toml --out artifacts/adaptive/study
+  --out artifacts/adaptive/study-local
 ```
 
-Run only local inference with `--models qwen` and no Anthropic key. Select
-subsets with `--models haiku sonnet` or `--experiments A B`. The first live
-run queries Anthropic's model catalog for the newest non-preview Haiku and
-Sonnet by creation time available to your key. Inspect the IDs printed and
-stored under pins. Set an explicit model instead of family to override.
-Local aliases can change outside the harness. Keep weights and settings fixed.
+The runner prints each checkpoint's relative path, starts a loopback server
+with Hugging Face downloads disabled, and shuts it down before loading the
+next checkpoint. Use `--weights /path/to/checkpoint` to run a single model or
+`--models subfolder/name` to select by relative path. Keep weights fixed
+throughout a campaign. Use a fresh output directory after changing code.
 
-All three experiments use **five inference calls per case per model**.
-Five cases with the defaults mean 50 Claude calls and 25 local calls.
-A 500-case run means 5,000 Claude calls and 2,500 local calls. Check your
-Anthropic spending limits first. Optional `usd_per_million = [input, output]`
-takes your numeric USD prices per million tokens in each model section.
-Missing prices or usage yield null cost. Configure prices before starting.
+Claude requires explicit selection with `--models haiku sonnet` and
+`ANTHROPIC_API_KEY`. You can also include local names in that list.
+The first Claude run resolves the latest non-preview family member available
+to your key. Inspect IDs in the report pins. Passing `--config file.toml`
+replaces discovery and runs the entries in that file unless filtered with
+`--models`. For a named local entry use `provider = "mlx"`, an absolute
+checkpoint path as `model`, and `max_tokens = 8192`.
+
+All three experiments together use five calls per case per model. Five cases
+mean 25 calls per model. Check spending limits before selecting cloud models.
+Optional `usd_per_million = [input, output]` sets numeric USD prices in each
+model section. Missing prices or usage yield null cost.
 
 ## Long runs and recovery
 
@@ -61,7 +60,7 @@ the pilot finishes. Reuse the same seed, source, model settings and directory.
 ```sh
 export PYTHONPATH=python
 nohup .venv/bin/python -m benchmarks.adaptive.run --live --cases 500 \
-  --config artifacts/adaptive/local.toml --out artifacts/adaptive/study \
+  --out artifacts/adaptive/study-local \
   >> artifacts/adaptive/run.log 2>&1 </dev/null &
 echo $!
 tail -f artifacts/adaptive/run.log
@@ -70,7 +69,7 @@ tail -f artifacts/adaptive/run.log
 The runner holds a macOS `caffeinate -i` assertion tied to its process.
 Leave the Mac plugged in with the lid open. The display may sleep. Closing
 the lid, explicit sleep, reboot or power loss can interrupt execution.
-Keep the local server running independently. Only one writer can use a
+Only one writer can use a
 directory. Use Ctrl-C in the foreground or send SIGINT to the background PID.
 
 Rerun the same command to resume. SQLite commits each response and each
@@ -79,7 +78,7 @@ Inspect pending entries in summary.json and add `--retry-pending` only if
 willing to repeat those calls. Rate-limit and overload responses receive
 bounded retries. Other service failures stop the run. Use a new directory
 for a changed study or seed. To regenerate reports after a hard stop, run
-`.venv/bin/python -m benchmarks.adaptive.run --report --out artifacts/adaptive/study`.
+`.venv/bin/python -m benchmarks.adaptive.run --report --out artifacts/adaptive/study-local`.
 Keep run.db on local disk. It contains prompts and normalized answers.
 
 Add another model by appending a named table to the config and selecting
