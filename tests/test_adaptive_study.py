@@ -166,3 +166,27 @@ class Study(unittest.TestCase):
             url="http://localhost",
         )
         self.assertEqual(models.infer(cfg, "prompt")["choice"], "INVALID")
+
+
+@patch("benchmarks.adaptive.models.sys.platform", "darwin")
+@patch.dict("os.environ", {}, clear=True)
+class ModelTLS(unittest.TestCase):
+    @patch.object(Path, "is_file", return_value=True)
+    @patch("benchmarks.adaptive.models.ssl.create_default_context")
+    def test_macos_bundle_respects_overrides(self, create, _exists):
+        context = create.return_value
+        models.tls_context()
+        context.load_verify_locations.assert_called_once_with(cafile=models.MACOS_CA)
+        context.reset_mock()
+        for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+            with patch.dict("os.environ", {key: "/custom"}):
+                models.tls_context()
+        context.load_verify_locations.assert_not_called()
+
+    @patch("benchmarks.adaptive.models.build_opener")
+    def test_untrusted_certificate_is_not_retried(self, build):
+        opener = build.return_value
+        opener.open.side_effect = models.URLError(models.ssl.SSLCertVerificationError())
+        with self.assertRaisesRegex(models.NotSent, "SSL_CERT_FILE"):
+            models.request("https://example.org", {"provider": "chat"}, {})
+        opener.open.assert_called_once()

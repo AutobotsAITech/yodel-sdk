@@ -3,12 +3,22 @@
 import json
 import os
 import re
+import ssl
+import sys
 import time
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import (
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 from urllib.error import HTTPError, URLError
 
 API = "https://api.anthropic.com/v1/"
+MACOS_CA = Path("/etc/ssl/cert.pem")
 
 
 class NotSent(RuntimeError):
@@ -25,6 +35,19 @@ def credential(name):
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
+
+
+def tls_context():
+    context = ssl.create_default_context()
+    # Python.org framework builds can ship without a configured CA bundle.
+    if (
+        sys.platform == "darwin"
+        and "SSL_CERT_FILE" not in os.environ
+        and "SSL_CERT_DIR" not in os.environ
+        and MACOS_CA.is_file()
+    ):
+        context.load_verify_locations(cafile=MACOS_CA)
+    return context
 
 
 def request(url, cfg, body=None):
@@ -45,11 +68,12 @@ def request(url, cfg, body=None):
         headers["Authorization"] = "Bearer " + credential(cfg["key_env"])
     req = Request(url, None if body is None else json.dumps(body).encode(), headers)
     local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
-    opener = (
-        build_opener(NoRedirect, ProxyHandler({}))
-        if local
-        else build_opener(NoRedirect)
-    )
+    handlers = [NoRedirect]
+    if local:
+        handlers.append(ProxyHandler({}))
+    if parts.scheme == "https":
+        handlers.append(HTTPSHandler(context=tls_context()))
+    opener = build_opener(*handlers)
     for attempt in range(6):
         try:
             with opener.open(req, timeout=cfg.get("timeout", 600)) as response:
@@ -60,6 +84,12 @@ def request(url, cfg, body=None):
             delay = e.headers.get("Retry-After", "")
             time.sleep(int(delay) if delay.isdigit() else 2 ** (attempt + 1))
         except URLError as exc:
+            if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise NotSent(
+                    f"Certificate verification failed for {parts.hostname}. "
+                    "Set SSL_CERT_FILE to a trusted CA bundle or run "
+                    "Install Certificates.command for your macOS Python version."
+                ) from exc
             if isinstance(exc.reason, ConnectionRefusedError):
                 raise NotSent("Connection refused. Check the model server.") from exc
             raise
