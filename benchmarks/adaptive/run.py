@@ -15,7 +15,7 @@ import time
 import tomllib
 
 import yodel
-from .local import DEFAULT_ROOT, checkpoints, serving
+from .local import checkpoints, serving
 from .models import NotSent, infer, resolve
 from .study import ROOT, episode, generate
 
@@ -242,6 +242,8 @@ def report(db, folder):
 def selected_models(args):
     configs = tomllib.loads((args.config or HERE / "models.toml").read_text())
     if not args.config and (not args.models or set(args.models) - configs.keys()):
+        if args.weights is None:
+            raise SystemExit("Pass --weights PATH to discover local MLX checkpoints.")
         local = checkpoints(args.weights)
         if not args.models:
             return local
@@ -263,8 +265,7 @@ def main():
     source.add_argument(
         "--weights",
         type=Path,
-        default=DEFAULT_ROOT,
-        help="MLX checkpoint or parent folder",
+        help="Checkpoint or parent folder required for local MLX discovery",
     )
     parser.add_argument("--models", nargs="+")
     parser.add_argument(
@@ -278,6 +279,7 @@ def main():
     args = parser.parse_args()
     if args.cases < 1:
         parser.error("Require at least one case")
+    configs = selected_models(args) if args.live and not args.report else None
     args.out.mkdir(parents=True, exist_ok=True)
     with (
         (args.out / "lock").open("a") as lock,
@@ -292,8 +294,7 @@ def main():
             pin(db, "mode", "live" if args.live else "offline")
             try:
                 resolved = {"smoke": {}}
-                if args.live:
-                    configs = selected_models(args)
+                if configs is not None:
                     resolved = {
                         name: model(db, name, cfg) for name, cfg in configs.items()
                     }

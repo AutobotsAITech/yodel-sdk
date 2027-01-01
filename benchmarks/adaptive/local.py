@@ -12,8 +12,6 @@ from urllib.error import URLError
 
 from .models import NotSent, request
 
-DEFAULT_ROOT = Path.home() / "workspace/reasoning-core-mlx/Experiment-001"
-
 
 def checkpoints(root):
     root = root.expanduser().resolve()
@@ -36,16 +34,9 @@ def checkpoints(root):
 
 
 def server_binary():
-    project = DEFAULT_ROOT.parent
-    for directory in (
-        Path(sys.executable).parent,
-        project / ".venv-selection/bin",
-        project / ".venv-mlx/bin",
-        DEFAULT_ROOT / ".venv/bin",
-    ):
-        binary = directory / "mlx_lm.server"
-        if binary.is_file():
-            return str(binary)
+    binary = Path(sys.executable).with_name("mlx_lm.server")
+    if binary.is_file():
+        return str(binary)
     binary = shutil.which("mlx_lm.server")
     if not binary:
         raise SystemExit(

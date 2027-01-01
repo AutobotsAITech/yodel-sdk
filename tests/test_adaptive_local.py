@@ -14,6 +14,12 @@ class LocalModels(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.args = SimpleNamespace(config=None, weights=self.root, models=None)
 
+    def test_missing_weights(self):
+        with patch("sys.argv", ["run", "--live", "--out", str(self.root / "study")]):
+            with self.assertRaisesRegex(SystemExit, "--weights"):
+                run.main()
+        self.assertFalse((self.root / "study").exists())
+
     def test_discovery(self):
         with self.assertRaisesRegex(SystemExit, "No MLX checkpoints"):
             run.selected_models(self.args)
@@ -31,6 +37,7 @@ class LocalModels(unittest.TestCase):
     @patch.object(run, "checkpoints", side_effect=AssertionError)
     @patch.object(local, "server_binary", side_effect=AssertionError)
     def test_remote_only(self, binary, discover):
+        self.args.weights = None
         self.args.models = ["haiku"]
         cfg = run.selected_models(self.args)["haiku"]
         with local.serving(cfg) as active:

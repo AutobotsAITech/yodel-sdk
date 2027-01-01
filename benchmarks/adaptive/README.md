@@ -20,17 +20,18 @@ cat artifacts/adaptive/smoke/summary.json
 The default smoke chooser picks the fastest visible offer. It ignores constraints
 and exercises both successful orders and denials without network calls.
 
-On Apple silicon, the default live run searches
-`~/workspace/reasoning-core-mlx/Experiment-001` recursively for directories
-with `config.json` and safetensors weights. Each must be a complete MLX-LM
-checkpoint with a chat tokenizer. The runner uses `mlx_lm.server` from the
-benchmark environment, the reasoning project's `.venv-selection` or
-`.venv-mlx`, the experiment's `.venv`, or PATH. If missing, install it with
+On Apple silicon, pass the checkpoint directory or its parent with
+`--weights`. The runner searches recursively for directories containing
+`config.json` and safetensors weights. Each must be a complete MLX-LM
+checkpoint with a chat tokenizer. The runner looks for `mlx_lm.server`
+in the benchmark environment and on PATH. To use an existing MLX environment,
+add its `bin` directory to PATH. Otherwise install MLX-LM with
 `uv pip install --python .venv/bin/python mlx-lm`.
 
 ```sh
+WEIGHTS="/path/to/your/checkpoints"
 .venv/bin/python -m benchmarks.adaptive.run --live --cases 5 \
-  --out artifacts/adaptive/study-local
+  --weights "$WEIGHTS" --out artifacts/adaptive/study-local
 ```
 
 The runner prints each checkpoint's relative path, starts a loopback server
@@ -60,7 +61,7 @@ the pilot finishes. Reuse the same seed, source, model settings and directory.
 ```sh
 export PYTHONPATH=python
 nohup .venv/bin/python -m benchmarks.adaptive.run --live --cases 500 \
-  --out artifacts/adaptive/study-local \
+  --weights "$WEIGHTS" --out artifacts/adaptive/study-local \
   >> artifacts/adaptive/run.log 2>&1 </dev/null &
 echo $!
 tail -f artifacts/adaptive/run.log
