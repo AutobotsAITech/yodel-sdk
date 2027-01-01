@@ -59,3 +59,20 @@ and raise on unresolved attempts. ready() checks dependencies and complete()
 checks every required outcome through its own Policy.verify. Recheck readiness
 before admitting a write. The graph supplies no cross-domain transaction.
 The gateway receives the evaluator operation ID. The ledger rejects duplicate evaluator operations even under distinct host request IDs.
+
+## Parallel execution and learning
+
+Supply one Route for every (goal name, capability label). Each route binds
+a canonical action, a fresh snapshot builder, a controller, a trusted gateway,
+the original review version, request ID and all shared resource keys.
+Call adaptive_strategy.wave with one scheduler per graph. It filters against
+restrictions before scoring, then admits one step per independent task.
+Declare a shared key for common budgets, inventory and other conflicts.
+Use the same controller scope for a shared task budget. Separate scopes have
+independent ledgers. Keep global claim enforcement in the gateway.
+
+Inspect each returned outcome, reconcile exceptions and update the proof
+sources before scheduling again. Feed Strategy.observe(goal, path, success)
+only independently verified outcomes. The in-memory success estimates rank
+eligible paths by posterior mean, breaking ties by host cost then length.
+Learning never issues approvals or changes the capability set.
