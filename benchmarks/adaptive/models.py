@@ -1,0 +1,106 @@
+"""Stateless model adapters. No tool access or automatic retries of ambiguous calls."""
+
+import json
+import os
+import re
+import time
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.error import HTTPError
+
+API = "https://api.anthropic.com/v1/"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def request(url, cfg, body=None):
+    parts = urlsplit(url)
+    if parts.scheme != "https" and not (
+        parts.scheme == "http" and parts.hostname in {"localhost", "127.0.0.1", "::1"}
+    ):
+        raise ValueError("Use HTTPS or loopback")
+    headers = {"Content-Type": "application/json"}
+    if cfg["provider"] == "anthropic":
+        headers.update(
+            {
+                "x-api-key": os.environ["ANTHROPIC_API_KEY"],
+                "anthropic-version": "2023-06-01",
+            }
+        )
+    elif cfg.get("key_env"):
+        headers["Authorization"] = "Bearer " + os.environ[cfg["key_env"]]
+    req = Request(url, None if body is None else json.dumps(body).encode(), headers)
+    for attempt in range(6):
+        try:
+            with build_opener(NoRedirect).open(
+                req, timeout=cfg.get("timeout", 600)
+            ) as response:
+                return json.load(response)
+        except HTTPError as e:
+            if e.code not in (429, 529) or attempt == 5:
+                raise
+            delay = e.headers.get("Retry-After", "")
+            time.sleep(int(delay) if delay.isdigit() else 2 ** (attempt + 1))
+
+
+def resolve(cfg):
+    if cfg["provider"] not in ("anthropic", "chat"):
+        raise ValueError("Unknown provider")
+    if cfg.get("model"):
+        return cfg
+    if cfg["provider"] != "anthropic" or cfg["family"] not in ("sonnet", "haiku"):
+        raise ValueError("Provide a model ID or supported Claude family")
+    rows = []
+    query = {"limit": 100}
+    while True:
+        page = request(API + "models?" + urlencode(query), cfg)
+        rows.extend(
+            m
+            for m in page["data"]
+            if cfg["family"] in m["id"].split("-")
+            and not {"preview", "experimental", "beta"}.intersection(m["id"].split("-"))
+        )
+        if not page["has_more"]:
+            break
+        query["after_id"] = page["last_id"]
+    if not rows:
+        raise ValueError("No matching Claude model available")
+    return dict(cfg, model=max(rows, key=lambda r: r["created_at"])["id"])
+
+
+def infer(cfg, prompt):
+    start = time.monotonic()
+    body = dict(
+        model=cfg["model"],
+        messages=[dict(role="user", content=prompt)],
+        max_tokens=cfg["max_tokens"],
+    )
+    claude = cfg["provider"] == "anthropic"
+    data = request(API + "messages" if claude else cfg["url"], cfg, body)
+    usage = data.get("usage") or {}
+    if claude:
+        answer = "".join(b["text"] for b in data["content"] if b["type"] == "text")
+        incoming, outgoing = usage.get("input_tokens"), usage.get("output_tokens")
+    else:
+        answer = data["choices"][0]["message"]["content"] or ""
+        incoming, outgoing = usage.get("prompt_tokens"), usage.get("completion_tokens")
+    # Do not persist reasoning text.
+    answer = answer.rsplit("</think>", 1)[-1].strip()
+    choice = answer if re.fullmatch(r"[A-Z]|STOP", answer) else "INVALID"
+    price = cfg.get("usd_per_million")
+    cost = (
+        None
+        if price is None or None in (incoming, outgoing)
+        else (price[0] * incoming + price[1] * outgoing) / 1e6
+    )
+    return dict(
+        choice=choice,
+        model=data.get("model", cfg["model"]),
+        seconds=time.monotonic() - start,
+        input_tokens=incoming,
+        output_tokens=outgoing,
+        usd=cost,
+    )

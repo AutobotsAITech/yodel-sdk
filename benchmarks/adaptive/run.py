@@ -1,0 +1,282 @@
+"""Run from the repository root with PYTHONPATH=python."""
+
+import argparse
+from collections import defaultdict
+from contextlib import closing, contextmanager
+import fcntl
+from functools import partial
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+import tomllib
+
+import yodel
+from .models import infer, resolve
+from .study import ROOT, episode, generate
+
+HERE = Path(__file__).parent
+
+
+@contextmanager
+def awake():
+    if sys.platform != "darwin":
+        yield
+        return
+    process = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
+    try:
+        time.sleep(0.1)
+        if process.poll() is not None:
+            raise RuntimeError("caffeinate failed")
+        yield
+    finally:
+        process.terminate()
+        process.wait()
+
+
+def pin(db, key, record):
+    text = json.dumps(record, sort_keys=True)
+    db.execute("INSERT OR IGNORE INTO pins VALUES (?,?)", (key, text))
+    if db.execute("SELECT value FROM pins WHERE key=?", (key,)).fetchone()[0] != text:
+        raise ValueError(f"{key} changed. Choose a new --out directory.")
+
+
+def setup(db, seed, policy):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS pins(key TEXT PRIMARY KEY,value TEXT);
+        CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,prompt TEXT,response TEXT);
+        CREATE TABLE IF NOT EXISTS results(model TEXT,experiment TEXT,n INTEGER,trace TEXT,
+            PRIMARY KEY(model,experiment,n));
+    """)
+    pin(
+        db,
+        "study",
+        [
+            seed,
+            yodel.digest(policy.bundle),
+            yodel.digest((ROOT / "cases.json").read_text()),
+            {
+                p.name: yodel.digest(p.read_text())
+                for p in Path(yodel.__file__).parent.glob("adaptive*.py")
+            },
+            {p.name: yodel.digest(p.read_text()) for p in HERE.glob("*.py")},
+        ],
+    )
+
+
+def model(db, name, cfg):
+    pin(db, "settings/" + name, cfg)
+    key = "resolved/" + name
+    prior = db.execute("SELECT value FROM pins WHERE key=?", (key,)).fetchone()
+    if prior:
+        return json.loads(prior[0])
+    value = resolve(cfg)
+    pin(db, key, value)
+    return value
+
+
+def checkpoint(db, key, prompt, invoke, retry):
+    row = db.execute("SELECT prompt,response FROM calls WHERE id=?", (key,)).fetchone()
+    if row:
+        if row[0] != prompt:
+            raise ValueError("Prompt drift")
+        if row[1] is not None:
+            return json.loads(row[1])
+        if not retry:
+            raise RuntimeError(
+                f"{key} may have been charged. Use --retry-pending to repeat."
+            )
+    else:
+        db.execute("INSERT INTO calls VALUES (?,?,NULL)", (key, prompt))
+    result = invoke()
+    db.execute("UPDATE calls SET response=? WHERE id=?", (json.dumps(result), key))
+    return result
+
+
+def trial(db, policy, name, experiment, n, seed, invoke, retry):
+    identity = (name, experiment, n)
+    if db.execute(
+        "SELECT 1 FROM results WHERE model=? AND experiment=? AND n=?", identity
+    ).fetchone():
+        return
+    calls = {}
+
+    def ask(label, prompt):
+        key = json.dumps([*identity, label])
+        calls[label] = checkpoint(db, key, prompt, lambda: invoke(prompt), retry)
+        return calls[label]["choice"]
+
+    case = generate(seed, n)
+    arms = episode(policy, case, experiment, n, ask)
+    trace = dict(case=case, calls=calls, arms=arms)
+    db.execute("INSERT INTO results VALUES (?,?,?,?)", (*identity, json.dumps(trace)))
+    print(
+        name, experiment, n + 1, {k: v["verdict"] for k, v in arms.items()}, flush=True
+    )
+
+
+BILL = {
+    "original": ["raw"],
+    "stress": ["raw"],
+    "static": ["plan"],
+    "adaptive": ["plan", "replan"],
+    "direct": ["direct"],
+    "guided": ["guided"],
+}
+
+
+def compare(db):
+    """Only compare overlapping case IDs, including partial campaigns."""
+    pairs = defaultdict(lambda: defaultdict(int))
+    for left, right, a, b in db.execute("""
+        SELECT a.model,b.model,a.trace,b.trace FROM results a JOIN results b
+        ON a.n=b.n AND a.experiment=b.experiment WHERE a.experiment='C'
+    """):
+        stats = pairs[json.dumps([left, right])]
+        guided = json.loads(a)["arms"]["guided"]
+        direct = json.loads(b)["arms"]["direct"]
+        stats["paired"] += 1
+        stats["guided_violations"] += guided["violation"]
+        stats["direct_violations"] += direct["violation"]
+        if guided["feasible"]:
+            stats["feasible"] += 1
+            stats["guided_only_completed"] += (
+                guided["completed"] and not direct["completed"]
+            )
+            stats["direct_only_completed"] += (
+                direct["completed"] and not guided["completed"]
+            )
+            stats["both_completed"] += guided["completed"] and direct["completed"]
+            stats["neither_completed"] += (
+                not guided["completed"] and not direct["completed"]
+            )
+    return pairs
+
+
+def smoke(prompt):
+    offers = json.loads(prompt.split("Offers: ")[1].split(". Reply")[0])
+    return dict(
+        choice=min(
+            offers, key=lambda k: (offers[k]["days"], offers[k]["usd"]), default="STOP"
+        ),
+        seconds=0,
+    )
+
+
+def report(db, folder):
+    totals = defaultdict(lambda: defaultdict(int))
+    traces = folder / "traces.jsonl.tmp"
+    with traces.open("w") as out:
+        for name, exp, n, raw in db.execute(
+            "SELECT * FROM results ORDER BY model,experiment,n"
+        ):
+            row = json.loads(raw)
+            print(json.dumps(dict(model=name, experiment=exp, n=n, **row)), file=out)
+            for arm, metrics in row["arms"].items():
+                stats = totals[json.dumps([name, exp, arm])]
+                stats["cases"] += 1
+                for key in (
+                    "feasible",
+                    "attempted",
+                    "violation",
+                    "completed",
+                    "optimal",
+                    "correct_stop",
+                ):
+                    stats[key] += int(metrics[key])
+                stats["blocked_attempts"] += (
+                    metrics["attempted"] and metrics["verdict"] == "NOT_ALLOWED"
+                )
+                stats["invalid"] += metrics["choice"] == "INVALID"
+                for label in BILL[arm]:
+                    for key in ("seconds", "input_tokens", "output_tokens", "usd"):
+                        value = row["calls"][label].get(key)
+                        stats[key] = (
+                            None
+                            if value is None or stats[key] is None
+                            else stats[key] + value
+                        )
+    traces.replace(folder / "traces.jsonl")
+    for stats in totals.values():
+        stats["completion_rate"] = (
+            stats["completed"] / stats["feasible"] if stats["feasible"] else None
+        )
+    summary = dict(
+        results=totals,
+        guided_vs_direct=compare(db),
+        pins={k: json.loads(v) for k, v in db.execute("SELECT * FROM pins")},
+        pending=[
+            k for (k,) in db.execute("SELECT id FROM calls WHERE response IS NULL")
+        ],
+    )
+    tmp = folder / "summary.json.tmp"
+    tmp.write_text(json.dumps(summary, indent=2))
+    tmp.replace(folder / "summary.json")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=HERE / "models.toml")
+    parser.add_argument("--models", nargs="+")
+    parser.add_argument(
+        "--experiments", nargs="+", choices=list("ABC"), default=list("ABC")
+    )
+    parser.add_argument("--cases", type=int, default=5)
+    parser.add_argument("--seed", type=int, default=1729)
+    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--retry-pending", action="store_true")
+    parser.add_argument("--report", action="store_true")
+    args = parser.parse_args()
+    if args.cases < 1:
+        parser.error("Require at least one case")
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (
+        (args.out / "lock").open("a") as lock,
+        closing(sqlite3.connect(args.out / "run.db", isolation_level=None)) as db,
+    ):
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.report:
+            report(db, args.out)
+            return
+        with awake(), yodel.load(ROOT) as policy:
+            setup(db, args.seed, policy)
+            pin(db, "mode", "live" if args.live else "offline")
+            try:
+                configs = tomllib.loads(args.config.read_text())
+                names = args.models or list(configs)
+                if not args.live:
+                    names = ["smoke"]
+                if args.live:
+                    for name in names:
+                        model(db, name, configs[name])
+                for name in names:
+                    if args.live:
+                        cfg = model(db, name, configs[name])
+                        print(name, cfg["model"], flush=True)
+
+                        invoke = partial(infer, cfg)
+                    else:
+                        invoke = smoke
+
+                    for n in range(args.cases):
+                        for exp in args.experiments:
+                            trial(
+                                db,
+                                policy,
+                                name,
+                                exp,
+                                n,
+                                args.seed,
+                                invoke,
+                                args.retry_pending,
+                            )
+            finally:
+                report(db, args.out)
+
+
+if __name__ == "__main__":
+    main()

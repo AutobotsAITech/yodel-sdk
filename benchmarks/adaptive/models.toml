@@ -1,0 +1,16 @@
+# Resolve the newest generally available family member once per campaign.
+[haiku]
+provider = "anthropic"
+family = "haiku"
+max_tokens = 512
+
+[sonnet]
+provider = "anthropic"
+family = "sonnet"
+max_tokens = 512
+
+[qwen]
+provider = "chat"
+url = "http://127.0.0.1:11434/v1/chat/completions"
+model = "qwen35-thinking"
+max_tokens = 8192
