@@ -87,6 +87,10 @@
     null,
     "03da4e6ffc05bd714157671612e7f60800bce0d65d0c225c0a0f24787103ea68"
   ],
+  "python/yodel/adaptive_language.py": [
+    null,
+    "246024cbfa3de082189a611bae286a96d3aa75e717da114c9b091af03df1b76f"
+  ],
   "python/yodel/adaptive_rules.py": [
     null,
     "8f5fe11cdf26b4b905c67afadaad67b0b310ead610c1d45f6c52fb38713a1e86"
