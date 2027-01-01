@@ -1,0 +1,134 @@
+import refund.core
+
+policy RefundPolicy scope objective {
+    budget { steps: 64 reads: 10 interruptions: 2 writes: 1 lookups: 3 }
+}
+
+goal RefundLine for t: Case {
+    subject t.subject
+    apply RefundPolicy
+
+    // Exactly one step of each kind must be allowed. The first kind judges one
+    // operation, with the facts about it in t.
+    allow ChooseStep as s {
+        require (s.name == "op:bad" and (t.policyMissing or (not (t.unknown > 0 and t.lookups >= 3) and (
+                t.unreadable
+                or t.confirmed > t.sentAmount
+                or (t.matched == 0 and t.lost and t.lookups >= 3)))))
+            or (s.name == "op:unknown" and not t.policyMissing and t.unknown > 0 and t.lookups >= 3)
+            or (s.name == "op:lookup" and not t.policyMissing and not t.unreadable
+                and t.confirmed <= t.sentAmount and t.lookups < 3
+                and ((t.matched == 0 and t.lost) or t.unknown > 0))
+            or (s.name == "op:paid" and not t.policyMissing and not t.unreadable and t.unknown == 0
+                and t.confirmed == t.sentAmount)
+            or (s.name == "op:short" and not t.policyMissing and not t.unreadable and t.unknown == 0
+                and t.confirmed < t.sentAmount
+                and t.matched > 0 and t.closed and t.unsettled == 0)
+            or (s.name == "op:open" and not t.policyMissing and not t.unreadable and t.unknown == 0
+                and t.confirmed < t.sentAmount
+                and ((t.matched == 0 and not t.lost)
+                    or (t.matched > 0 and (not t.closed or t.unsettled > 0))))
+
+            // Whether a person must take over.
+            or (s.name == "unknown" and (t.original == "op:unknown" or t.extra == "op:unknown"))
+            or (s.name == "review" and not (t.original == "op:unknown" or t.extra == "op:unknown") and (
+                t.original == "op:bad" or t.extra in ["op:bad", "op:short"]
+                or (t.original == "op:short" and t.reversed > $0)
+                or (t.extra != "none" and t.extraReversed)
+                or (t.extra != "none" and t.original in ["op:short", "op:paid"]
+                    and t.needed > t.extraAmount)))
+            or (s.name == "continue" and not (t.original == "op:unknown" or t.extra == "op:unknown") and not (
+                t.original == "op:bad" or t.extra in ["op:bad", "op:short"]
+                or (t.original == "op:short" and t.reversed > $0)
+                or (t.extra != "none" and t.extraReversed)
+                or (t.extra != "none" and t.original in ["op:short", "op:paid"]
+                    and t.needed > t.extraAmount)))
+
+            // Otherwise, what to do next.
+            or (s.name == "refund" and t.extra == "none"
+                and (t.original in ["none", "op:short"]
+                    or (t.original == "op:paid" and t.reversed > $0)))
+            or (s.name == "lookup"
+                and (t.original == "op:lookup" or t.extra == "op:lookup"))
+            or (s.name == "success"
+                and ((t.original == "op:paid" and t.extra == "none" and t.reversed == $0)
+                    or (t.original in ["op:short", "op:paid"] and t.extra == "op:paid")))
+            or (s.name == "pending"
+                and (t.original == "op:open"
+                    or (t.original == "op:short" and t.extra == "op:open")))
+            or (s.name == "reopened"
+                and t.original == "op:paid" and t.extra == "op:open")
+    }
+
+    allow SubmitRefund as p {
+        require t.returnComplete
+        require t.returnOrder == t.order and t.returnLine == t.line
+        require p.order == t.order and p.line == t.line
+        require p.lineTotal == t.paid
+        require p.destination == t.destination
+        require p.policy == t.policy
+        require (p.part == "original" and t.original == "none" and p.amount == t.paid)
+            or (p.part == "extra" and t.extra == "none"
+                and t.original in ["op:short", "op:paid"] and p.amount == t.needed)
+    }
+
+    allow CheckReceipt
+
+    confirm history.verified
+}
+
+strategy Direct for RefundLine { graph Workflow }
+
+// One original operation and at most one extra.
+claim OneRefund (order: Text, line: Text, part: Text) {
+    scope tenant identity canonical conflicts overlap
+    suppress 1209600s onUnknown retain
+}
+
+// `require` says the receipt is for this operation. `confirm` says it counts.
+evidence Settlement for p: Refund observes e: Receipt {
+    issuer Provider
+    require e.order == p.order and e.line == p.line
+    require e.destination == p.destination
+    confirm e.final
+    confirm e.currency == "USD"
+    // The policy the operation was sent under decides which evidence it needs.
+    confirm p.policy <= 1
+        or (p.policy == 2 and e.trace != "")
+        or (p.policy == 2 and p.method == "wallet" and e.walletCredit != "")
+        or (p.policy >= 3 and p.method == "card" and e.trace != "")
+        or (p.policy >= 3 and p.method == "wallet" and e.walletCredit != "")
+}
+
+action ChooseStep for s: Step observes e: Receipt {
+    effect { read internal }
+    authority Work
+    execution { profile ReadOnly maxAttempts 1 retries 0 onUnknown stop }
+    confirm history.verified
+}
+
+action CheckReceipt for p: Refund observes e: Receipt {
+    effect { read internal }
+    authority Work
+    execution { profile ReadOnly maxAttempts 1 retries 0 onUnknown stop }
+    confirm Settlement(p, e)
+}
+
+action SubmitRefund for p: Refund observes e: Receipt {
+    effect { disclose external irreversible write }
+    authority Work
+    approval Supervisor when p.lineTotal > $100 {
+        bind p.order bind p.line bind p.amount bind p.destination
+        expires 30m uses 1
+    }
+    acquire OneRefund(p.order, p.line, p.part)
+    execution { profile SingleAttempt maxAttempts 1 retries 0 onUnknown reconcile }
+    requires AtomicGuard requires AuthoritativeProof requires IntentCoverage requires OperationLookup
+    confirm Settlement(p, e)
+}
+
+connector Local { manifest LocalContract }
+connector Bank { manifest BankContract }
+binding ChooseStep { connector Local implementation Worker }
+binding CheckReceipt { connector Local implementation Worker }
+binding SubmitRefund { connector Bank implementation Simulator }
