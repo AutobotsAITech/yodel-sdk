@@ -85,7 +85,11 @@
   ],
   "python/yodel/adaptive_control.py": [
     null,
-    "03da4e6ffc05bd714157671612e7f60800bce0d65d0c225c0a0f24787103ea68"
+    "a7e2e7888434ae23c7f785af87d18e6c816a2c268714ad9fda98474d13f88ea4"
+  ],
+  "python/yodel/adaptive_goals.py": [
+    null,
+    "94d76498917a54fae7d46ab1865eee74e7c963bc62296fc3142dfc93d412c956"
   ],
   "python/yodel/adaptive_language.py": [
     null,

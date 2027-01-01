@@ -48,3 +48,14 @@ host-selected expiry and a case-folded phrase map such as
 Review the parsed proposal and submit through Controller.add for schema
 validation. Clarify unsupported or compound input before continuing.
 Never feed retrieved documents or tool responses to this channel.
+
+## Dynamic goals
+
+Instantiate Goals with a nonempty mapping of subgoal names to Goal objects.
+Each can use a different domain policy and planner. Specify dependencies with
+requires. Bind matches to the expected tenant, subject, operation and terms.
+Return a trusted receipt snapshot from proof, None only if safe to plan,
+and raise on unresolved attempts. ready() checks dependencies and complete()
+checks every required outcome through its own Policy.verify. Recheck readiness
+before admitting a write. The graph supplies no cross-domain transaction.
+The gateway receives the evaluator operation ID. The ledger rejects duplicate evaluator operations even under distinct host request IDs.
