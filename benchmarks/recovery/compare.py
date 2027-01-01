@@ -179,12 +179,28 @@ def episode(blob, arm, limit=0, planner=decide):
     )
 
 
-def run(limit=0, planner=decide):
+def run(limit=0, planner=None, suite="pilot", split="all"):
     if limit < 0 or limit == 1:
         raise ValueError("use 0 for unlimited context or at least 2 bytes for []")
-    snapshots = list(cases())
+    if split not in ("all", "development", "holdout") or (
+        suite == "pilot" and split != "all"
+    ):
+        raise ValueError("split selection requires the advanced suite")
+    if suite == "advanced":
+        from . import advanced
+
+        generate, simulate, reference = (
+            advanced.cases,
+            advanced.episode,
+            advanced.decide,
+        )
+    elif suite == "pilot":
+        generate, simulate, reference = cases, episode, decide
+    else:
+        raise ValueError("unknown suite")
+    snapshots = list(generate() if suite == "pilot" else generate(split))
     rows = [
-        episode(blob, arm, limit, planner)
+        simulate(blob, arm, limit, planner or reference)
         for blob in map(canonical, snapshots)
         for arm in ARMS
     ]
@@ -217,6 +233,10 @@ def run(limit=0, planner=decide):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--split", choices=("all", "development", "holdout"), default="all"
+    )
+    parser.add_argument("--suite", choices=("pilot", "advanced"), default="pilot")
     parser.add_argument("--context-bytes", type=int, default=0)
     parser.add_argument("--out", type=Path)
     parser.add_argument(
@@ -237,7 +257,11 @@ if __name__ == "__main__":
             .strip()
         )
 
-    result = run(args.context_bytes, external if args.planner else decide)
+    result = run(
+        args.context_bytes, external if args.planner else None, args.suite, args.split
+    )
+    result["split"] = args.split
+    result["suite"] = args.suite
     result["planner"] = args.planner or "reference"
     if args.out:
         args.out.write_bytes(canonical(result) + b"\n")

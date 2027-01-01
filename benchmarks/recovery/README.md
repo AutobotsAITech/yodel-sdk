@@ -1,5 +1,7 @@
 # Paired failure recovery benchmark
 
+**[Advanced suite and results](ADVANCED.md)** · 12 more failure families, including concurrent recovery, compensation, evidence conflicts and report corruption. The commands below reproduce the original pilot.
+
 [Proposed SDK design](DESIGN.md) · [Checkpoint generator](fixtures.py) · [Evaluator](compare.py)
 
 Run from the YODEL repository root with Python 3.11+. No credentials, model, database or Rust build required.
