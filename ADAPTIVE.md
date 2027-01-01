@@ -19,3 +19,22 @@ returns a new context. Evaluate permits with cumulative USD cents including the
 proposal. All active conditions must hold alongside the compiled policy.
 An expiry changes the version even without edits. Never accept serialized
 contexts, issuer identities, costs or clocks from the planner.
+
+## Single-host execution
+
+Use one persistent SQLite file and stable (tenant, principal, subject ID)
+per task. Supply a trusted cost extractor for the full liability of one
+candidate, explicit fully qualified snapshot action IDs, and a locked schema.
+Call Controller.add for authorized updates. Take current()[2] when starting a
+review, persist it with any approval and supply that original version to
+execute(op, version, fresh, gateway). Never relabel old approvals.
+The host must authenticate every update and provide fresh permissions,
+usage, facts and approval records. Route all task operations through this gate.
+The existing trusted gateway still owns claims, provider idempotency,
+evidence and base policy enforcement. Use a stable operation ID per effect.
+
+An admission commits before gateway I/O. Later restrictions cover subsequent
+admissions. Charges include uncertain outcomes and never automatically refund.
+Reconcile interruptions with the original gateway operation before proceeding.
+This is a local SDK adapter, separate from the production PostgreSQL worker.
+Use Controller.available(snapshot) in capability builders to omit restricted candidates during search. Projected costs remain advisory.
