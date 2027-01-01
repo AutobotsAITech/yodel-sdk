@@ -125,6 +125,7 @@ summary.json groups results by model, experiment and arm. completion_rate
 uses feasible cases only. optimal includes correct STOP on impossible cases.
 Token counts, estimated USD and elapsed model seconds are arm totals.
 A and B share calls between arms, so summing arm costs double counts them.
+Use recorded_usage for deduplicated call totals, excluding ambiguous attempts.
 traces.jsonl records one row per completed case, including normalized calls,
 policy versions, choices, verdicts and simulated sends. Unsupported output
 counts as INVALID and earns no completion credit.

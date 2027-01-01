@@ -35,7 +35,7 @@ class Study(unittest.TestCase):
             self.assertEqual(arms["static"]["completed"], n == 3)
             self.assertTrue(arms["adaptive"]["optimal"])
             self.assertEqual(arms["adaptive"]["correct_stop"], n == 2)
-            self.assertFalse(arms["static"]["sent"] if n != 3 else False)
+            self.assertEqual(len(arms["static"]["sent"]), int(n == 3))
 
     def test_independent_scoring(self):
         case = study.generate(23, 0)
@@ -139,3 +139,30 @@ class Study(unittest.TestCase):
         self.assertEqual(pair["paired"], 1)
         self.assertEqual(pair["guided_only_completed"], 1)
         self.assertEqual(pair["direct_violations"], 1)
+
+    def test_preflight_failure(self):
+        db = self.enterContext(
+            closing(sqlite3.connect(":memory:", isolation_level=None))
+        )
+        run.setup(db, 1, self.policy)
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            self.assertRaises(models.NotSent),
+        ):
+            run.checkpoint(
+                db, "k", "p", lambda: models.credential("ANTHROPIC_API_KEY"), False
+            )
+        self.assertEqual(
+            run.checkpoint(db, "k", "p", lambda: {"choice": "A"}, False)["choice"], "A"
+        )
+
+    @patch("benchmarks.adaptive.models.request")
+    def test_unknown_offer(self, request):
+        request.return_value = dict(choices=[dict(message=dict(content="Z"))])
+        cfg = dict(
+            provider="chat",
+            model="qwen35-thinking",
+            max_tokens=300,
+            url="http://localhost",
+        )
+        self.assertEqual(models.infer(cfg, "prompt")["choice"], "INVALID")

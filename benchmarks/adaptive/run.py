@@ -15,7 +15,7 @@ import time
 import tomllib
 
 import yodel
-from .models import infer, resolve
+from .models import NotSent, infer, resolve
 from .study import ROOT, episode, generate
 
 HERE = Path(__file__).parent
@@ -68,12 +68,13 @@ def setup(db, seed, policy):
 
 
 def model(db, name, cfg):
-    pin(db, "settings/" + name, cfg)
     key = "resolved/" + name
     prior = db.execute("SELECT value FROM pins WHERE key=?", (key,)).fetchone()
     if prior:
+        pin(db, "settings/" + name, cfg)
         return json.loads(prior[0])
     value = resolve(cfg)
+    pin(db, "settings/" + name, cfg)
     pin(db, key, value)
     return value
 
@@ -91,7 +92,12 @@ def checkpoint(db, key, prompt, invoke, retry):
             )
     else:
         db.execute("INSERT INTO calls VALUES (?,?,NULL)", (key, prompt))
-    result = invoke()
+    try:
+        result = invoke()
+    except NotSent:
+        if not row:
+            db.execute("DELETE FROM calls WHERE id=?", (key,))
+        raise
     db.execute("UPDATE calls SET response=? WHERE id=?", (json.dumps(result), key))
     return result
 
@@ -204,7 +210,22 @@ def report(db, folder):
         stats["completion_rate"] = (
             stats["completed"] / stats["feasible"] if stats["feasible"] else None
         )
+    # Count shared prompts once, including completed calls in interrupted cases.
+    usage = defaultdict(lambda: defaultdict(int))
+    for key, raw in db.execute(
+        "SELECT id,response FROM calls WHERE response IS NOT NULL"
+    ):
+        totals_for_model = usage[json.loads(key)[0]]
+        totals_for_model["calls"] += 1
+        call = json.loads(raw)
+        for field in ("input_tokens", "output_tokens", "seconds", "usd"):
+            value = call.get(field)
+            if value is None or totals_for_model[field] is None:
+                totals_for_model[field] = None
+            else:
+                totals_for_model[field] += value
     summary = dict(
+        recorded_usage=usage,
         results=totals,
         guided_vs_direct=compare(db),
         pins={k: json.loads(v) for k, v in db.execute("SELECT * FROM pins")},
@@ -250,12 +271,14 @@ def main():
                 names = args.models or list(configs)
                 if not args.live:
                     names = ["smoke"]
-                if args.live:
-                    for name in names:
-                        model(db, name, configs[name])
+                resolved = (
+                    {name: model(db, name, configs[name]) for name in names}
+                    if args.live
+                    else {}
+                )
                 for name in names:
                     if args.live:
-                        cfg = model(db, name, configs[name])
+                        cfg = resolved[name]
                         print(name, cfg["model"], flush=True)
 
                         invoke = partial(infer, cfg)

@@ -5,10 +5,21 @@ import os
 import re
 import time
 from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.error import HTTPError, URLError
 
 API = "https://api.anthropic.com/v1/"
+
+
+class NotSent(RuntimeError):
+    """The provider could not have run inference."""
+
+
+def credential(name):
+    value = os.environ.get(name)
+    if not value:
+        raise NotSent(f"Set {name} before running this model")
+    return value
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -26,24 +37,32 @@ def request(url, cfg, body=None):
     if cfg["provider"] == "anthropic":
         headers.update(
             {
-                "x-api-key": os.environ["ANTHROPIC_API_KEY"],
+                "x-api-key": credential("ANTHROPIC_API_KEY"),
                 "anthropic-version": "2023-06-01",
             }
         )
     elif cfg.get("key_env"):
-        headers["Authorization"] = "Bearer " + os.environ[cfg["key_env"]]
+        headers["Authorization"] = "Bearer " + credential(cfg["key_env"])
     req = Request(url, None if body is None else json.dumps(body).encode(), headers)
+    local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+    opener = (
+        build_opener(NoRedirect, ProxyHandler({}))
+        if local
+        else build_opener(NoRedirect)
+    )
     for attempt in range(6):
         try:
-            with build_opener(NoRedirect).open(
-                req, timeout=cfg.get("timeout", 600)
-            ) as response:
+            with opener.open(req, timeout=cfg.get("timeout", 600)) as response:
                 return json.load(response)
         except HTTPError as e:
             if e.code not in (429, 529) or attempt == 5:
                 raise
             delay = e.headers.get("Retry-After", "")
             time.sleep(int(delay) if delay.isdigit() else 2 ** (attempt + 1))
+        except URLError as exc:
+            if isinstance(exc.reason, ConnectionRefusedError):
+                raise NotSent("Connection refused. Check the model server.") from exc
+            raise
 
 
 def resolve(cfg):
@@ -89,7 +108,7 @@ def infer(cfg, prompt):
         incoming, outgoing = usage.get("prompt_tokens"), usage.get("completion_tokens")
     # Do not persist reasoning text.
     answer = answer.rsplit("</think>", 1)[-1].strip()
-    choice = answer if re.fullmatch(r"[A-Z]|STOP", answer) else "INVALID"
+    choice = answer if re.fullmatch(r"[A-G]|STOP", answer) else "INVALID"
     price = cfg.get("usd_per_million")
     cost = (
         None
