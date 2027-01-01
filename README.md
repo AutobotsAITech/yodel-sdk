@@ -254,6 +254,8 @@ to check what happens at the limit and one cent above it.
 
 ## Evaluation
 
+[Failure recovery benchmark](benchmarks/recovery/README.md) compares blind retries, execution history and generated discrepancy reports on paired snapshots.
+
 How much does it help to separate planning from enforcement? The
 [draft evaluation report](benchmarks/REPORT.md) compares three approaches
 across 830 eligible objectives in ten simulated airline disruption scenarios
