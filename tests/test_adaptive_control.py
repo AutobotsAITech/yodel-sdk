@@ -62,6 +62,8 @@ class Admission(unittest.TestCase):
             self.c.execute("a", self.version, lambda: self.snap, lost)
         with self.assertRaises(sqlite3.IntegrityError):
             self.send("a")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.send("alias")
         self.assertFalse(self.calls)
 
     def test_base_approval_and_wrong_scope(self):

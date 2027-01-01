@@ -113,7 +113,8 @@ class Controller:
             cents = self.cost(deepcopy(snap))
             if type(cents) is not int or cents < 0:
                 raise ValueError("COST")
-            decision = self.policy.authorize(snap)
+            evaluation = self.policy.evaluate(snap)
+            decision = evaluation["decision"]
             now = int(self.clock())
             if self._version(ctx, now) != version:
                 raise PermissionError("STALE_REVIEW")
@@ -122,7 +123,14 @@ class Controller:
             ):
                 raise PermissionError("NOT_ALLOWED")
             db.execute(
+                "CREATE TABLE IF NOT EXISTS operations(scope TEXT, operation TEXT, op TEXT, PRIMARY KEY(scope, operation))"
+            )
+            operation = evaluation["operation"]
+            db.execute(
+                "INSERT INTO operations VALUES (?,?,?)", (self.key, operation, op)
+            )
+            db.execute(
                 "INSERT INTO admissions VALUES (?,?,?,?,?)",
                 (self.key, op, version, digest(snap), cents),
             )
-        return gateway(op, snap, decision)
+        return gateway(operation, snap, decision)
