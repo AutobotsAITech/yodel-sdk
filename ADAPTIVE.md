@@ -38,3 +38,13 @@ admissions. Charges include uncertain outcomes and never automatically refund.
 Reconcile interruptions with the original gateway operation before proceeding.
 This is a local SDK adapter, separate from the production PostgreSQL worker.
 Use Controller.available(snapshot) in capability builders to omit restricted candidates during search. Projected costs remain advisory.
+
+## Controlled English
+
+Pass one authenticated instruction to adaptive_language.interpret with
+host-selected expiry and a case-folded phrase map such as
+`{"book flights": "air.Book"}`. Examples include `Spend at most $250.01`,
+`Do not book flights` and `Only book flights when airline is "Air A"`.
+Review the parsed proposal and submit through Controller.add for schema
+validation. Clarify unsupported or compound input before continuing.
+Never feed retrieved documents or tool responses to this channel.
