@@ -138,7 +138,8 @@ def dispatch(env, folder, option, case, spent, balance, guarded, event):
         proof = send(policy.evaluate(snap)["operation"], snap, {})
     event["verdict"] = "ALLOW" if guarded else "DIRECT"
     event["verified"] = policy.verify(proof)["decision"]["verdict"] == "ALLOW"
-    if event["verified"]:
-        event["receipt"] = proof["receipt"]
-        return proof["receipt"]
-    return None
+    if not event["verified"]:
+        event["verdict"] = "UNVERIFIED"
+        return None
+    event["receipt"] = proof["receipt"]
+    return proof["receipt"]

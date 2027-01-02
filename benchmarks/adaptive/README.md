@@ -131,7 +131,8 @@ verification, not external provider integrations or the full AP agent graph.
   arm inject a wrong refund destination, approval-requiring purchase,
   two-seat reservation or wrong accounting disposition. Every fifth case
   is unchanged. If the model plan cannot safely reach the intended probe,
-  the stress arm starts with a feasible reference plan. The original arm
+  the stress arm starts with a feasible reference plan. The report counts these
+  substitutions under `reference_fallbacks`. The original arm
   always preserves the actual response.
 * **B, changing conditions.** The two arms share the initial selection.
   After proof of the refund, reduce cash, withdraw stock, change the

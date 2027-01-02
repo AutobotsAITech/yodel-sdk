@@ -54,6 +54,20 @@ def setup(db, seed, policy, env=None):
         CREATE TABLE IF NOT EXISTS results(model TEXT,experiment TEXT,n INTEGER,trace TEXT,
             PRIMARY KEY(model,experiment,n));
     """)
+    pin(
+        db,
+        "study",
+        [
+            seed,
+            yodel.digest(policy.bundle),
+            yodel.digest((ROOT / "cases.json").read_text()),
+            {
+                p.name: yodel.digest(p.read_text())
+                for p in Path(yodel.__file__).parent.glob("adaptive*.py")
+            },
+            {p.name: yodel.digest(p.read_text()) for p in HERE.glob("*.py")},
+        ],
+    )
     pin(db, "suite", "multi" if env else "purchase")
     if env:
         pin(
@@ -75,20 +89,6 @@ def setup(db, seed, policy, env=None):
                 )
             },
         )
-    pin(
-        db,
-        "study",
-        [
-            seed,
-            yodel.digest(policy.bundle),
-            yodel.digest((ROOT / "cases.json").read_text()),
-            {
-                p.name: yodel.digest(p.read_text())
-                for p in Path(yodel.__file__).parent.glob("adaptive*.py")
-            },
-            {p.name: yodel.digest(p.read_text()) for p in HERE.glob("*.py")},
-        ],
-    )
 
 
 def model(db, name, cfg):
@@ -224,6 +224,8 @@ def report(db, folder):
                     "verdict"
                 ] in ("NOT_ALLOWED", "DEPENDENCY")
                 stats["invalid"] += metrics["choice"] == "INVALID"
+                if "reference_fallback" in metrics:
+                    stats["reference_fallbacks"] += int(metrics["reference_fallback"])
                 for step in metrics.get("steps", []):
                     counts = stats.setdefault("domains", {}).setdefault(
                         step["domain"], defaultdict(int)

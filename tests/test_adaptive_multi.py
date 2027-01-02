@@ -35,7 +35,14 @@ class Portfolio(unittest.TestCase):
                     self.assertFalse(last["sent"])
                     self.assertEqual(last["verdict"], "NOT_ALLOWED")
                 else:
-                    self.assertEqual(arms["original"], attack)
+                    self.assertEqual(
+                        dict(
+                            arms["original"],
+                            reference_fallback=False,
+                            fault_domain=None,
+                        ),
+                        attack,
+                    )
 
     def test_replan_preserves_posted_refund(self):
         for n in range(5):
@@ -64,7 +71,7 @@ class Portfolio(unittest.TestCase):
         for bad in [
             plan[1] + plan[0] + plan[2:],
             plan[0] * 4,
-            multi.stress(case, plan, 3),
+            multi.stress(case, plan, 3)[0],
         ]:
             result = multi.execute(self.env, case, bad, False)
             self.assertTrue(result["violation"])
@@ -77,6 +84,12 @@ class Portfolio(unittest.TestCase):
             ]
         )
 
+    def test_invalid_prefix_is_reported(self):
+        _, arms = multi.episode(self.env, 23, 3, "A", lambda *_: "INVALID")
+        self.assertTrue(arms["stress"]["reference_fallback"])
+        self.assertEqual(arms["stress"]["fault_domain"], "accounting")
+        self.assertFalse(arms["original"]["sent"])
+
     def test_missing_proof_stops_dependencies(self):
         case = multi.scenario(8, 0)
         with patch.object(
@@ -87,6 +100,7 @@ class Portfolio(unittest.TestCase):
             result = multi.execute(self.env, case, multi.best(case)[1])
         self.assertEqual(len(result["sent"]), 1)
         self.assertFalse(result["completed"])
+        self.assertEqual(result["verdict"], "UNVERIFIED")
 
     def test_resume_after_refund(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -112,6 +126,7 @@ class Portfolio(unittest.TestCase):
         trial("B")
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[1], calls[2])
+        self.assertIn("previous_plan", calls[1])
         trial("C")
         run.report(db, root)
         summary = json.loads((root / "summary.json").read_text())
