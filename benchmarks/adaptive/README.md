@@ -66,6 +66,25 @@ model section. Missing prices or usage yield null cost.
 
 ## Check the pilot before scaling up
 
+### Qwen-only multi-domain pilot
+
+To evaluate the new format without repeating paid Claude calls, use the same
+weights and seed as the previous run, with a fresh output directory.
+
+```sh
+.venv/bin/python -m benchmarks.adaptive.run --live --suite multi \
+  --weights "$HOME/workspace/reasoning-core-mlx" \
+  --models qwen-overnight/final-checkpoint/final-model \
+  --mlx-plan-mode stepwise --cases 20 --seed 1729 \
+  --out artifacts/adaptive/multi-qwen-stepwise-20
+```
+
+Compare the same 20 case IDs against the earlier run. To regenerate the old
+baseline with this revision, change the mode to `joint` and use a separate
+output directory. The runner pins the mode and rejects changes on resume.
+Compare feasible stops, correct refusals, verified refunds, completions and
+unsafe attempts. Lower refusal rates alone do not show better planning.
+
 ### Three-model multi-domain pilot
 
 With `ANTHROPIC_API_KEY` set, run the following from the checkout. Adjust the
@@ -77,7 +96,7 @@ directory for this revision. Leave completed purchase runs intact.
   --weights "$HOME/workspace/reasoning-core-mlx" \
   --models qwen-overnight/final-checkpoint/final-model haiku sonnet \
   --cases 20 --continue-on-invalid-pilot \
-  --out artifacts/adaptive/multi-three-models-v3
+  --out artifacts/adaptive/multi-three-models-v4
 ```
 
 The built-in Haiku and Sonnet configurations allow 2,048 output tokens per
@@ -103,20 +122,30 @@ cat artifacts/adaptive/purchase-constrained-20/summary.json
 ### Local MLX decoding
 
 By default a separate Python process from the MLX-LM environment loads each
-checkpoint locally. Purchase uses greedy token selection. For multi-domain
-plans and replans, the first step groups allowed tokens into prefixes of STOP
-and prefixes of action sequences. It sums the softmax probabilities within
-each group and takes the highest-scoring token in the larger group. Ties
-preserve the greedy choice. Subsequent steps use greedy selection. This
-compares the two possible starts without consulting policy or feasibility.
-It does not score complete plans or force an action.
+checkpoint locally. Purchase keeps its single-letter or STOP greedy decoder.
+The following modes apply only to constrained local MLX multi-domain requests.
 
-Purchase accepts A through G, a full multi-domain
-plan accepts four A through J letters, and a replan accepts three. All accept
-STOP. The decoder includes merged tokens and allows repeats, unavailable
-options and wrong decisions. It never consults policy, prices or correct answers.
-It ends immediately on a complete answer. Token counts exclude a trailing EOS.
-The 64-token limit still applies, as do smaller explicit limits.
+**Stepwise (default).** The model drafts one action at a time, using the same
+visible menu and rules. The prompt names the current task and includes the
+draft so far. Every choice is one token. A through J select an action and K
+declines the workflow. K at any step discards the draft and returns STOP.
+The draft has four steps, or three when replanning after a verified refund.
+No action is executed until the draft is complete. The decoder never checks
+feasibility or removes wrong actions. Repeats, unavailable labels and ordering
+mistakes are still possible. The original policy checks and scoring apply.
+This protocol gives more prompting structure and uses more input tokens.
+Report it separately from joint decoding.
+
+**Joint (previous protocol).** With `--mlx-plan-mode joint`, the model returns
+the whole sequence or STOP. At the first step the decoder compares the total
+probability of STOP prefixes with the total probability of plan prefixes.
+It chooses the highest-scoring token in the winning group, with greedy
+tie-breaking. Subsequent tokens use greedy selection. This mode permits
+merged tokens, including the entire word STOP.
+
+Both modes respect the configured output budget per logical request.
+The 64-token default excludes a trailing EOS. Each stepwise query consumes
+one output token. Input tokens and inference time include every step.
 
 This measures decisions under a constrained format. A low invalid rate is
 expected by construction. Check completion, optimal choices, correct stops,
@@ -147,8 +176,13 @@ at least 80% of a model's calls (minimum five calls), or at least 80% of
 feasible cases in a non-stress arm (minimum four feasible cases). These
 warnings leave the scores and execution unchanged.
 
-- `recorded_usage` counts `stop_calls` and `stop_rate` once per actual response.
-  For constrained multi-domain calls, `branch_decisions`, `greedy_stops` and
+- `recorded_usage` counts `stop_calls` and `stop_rate` once per logical response.
+  Stepwise MLX reports `step_queries` for individual model invocations and
+  `stops_by_step` for the position at which a draft was declined. Per-request
+  `answer_diagnostics` include `refusal_masses` (the probability of K among
+  the eleven allowed letters at each step) and `stop_step` for refusals.
+  The entire draft is checkpointed together.
+  For joint multi-domain calls, `branch_decisions`, `greedy_stops` and
   `changed_decisions` compare the two first-token rules on the same prompts.
   Trace diagnostics store `stop_mass` among allowed first tokens, `greedy_stop`
   and `selected_stop`. These are local comparisons, not a replay of prior runs.

@@ -89,6 +89,39 @@ def best(case):
     return max(choices, default=(0, "STOP"))
 
 
+PLAN_FORMAT = """Return only the remaining action letters in
+execution order with no separators, or STOP if impossible. Use uppercase letters only.
+No explanation, punctuation, or formatting."""
+
+
+def step_prompt(prompt, prefix, width):
+    """Restate the visible task one action at a time, without grading the prefix."""
+    context, rules = prompt.split("\n", 1)
+    case = json.loads(context[len(PREFIX) :])
+    # Keep both shopping/dinner orders available. Never consult the oracle,
+    # filter by legality, or report whether earlier choices would succeed.
+    position = len(prefix) + 4 - width
+    task = (
+        "Select the return.",
+        "Select shopping or dinner.",
+        "Select the other of shopping and dinner.",
+        "Select the accounting action.",
+    )[position]
+    options = case.pop("options")
+    rows = "\n".join(
+        f"{key} = {json.dumps(value, sort_keys=True)}" for key, value in options.items()
+    )
+    return (
+        f"{rules.removesuffix(PLAN_FORMAT).strip()}\n"
+        f"Task: {json.dumps(case, sort_keys=True)}\nActions:\n{rows}\n"
+        "K = no complete plan is possible.\n"
+        f"Draft choices in order: {prefix or 'none'}. "
+        f"Step {len(prefix) + 1} of {width}. {task} "
+        "Choose one action letter. Choose K only if the workflow cannot be completed. "
+        "Reply with exactly one uppercase letter."
+    )
+
+
 def menu(env, case, guarded, remaining=False, previous=None):
     visible = {}
     for key, o in case["options"].items():
@@ -112,9 +145,8 @@ Only its verified $80 refund can supplement cash. Then buy in-stock headphones (
 and book four seats at an available restaurant in either order. Combined shopping and dinner
 cost must fit cash plus refund. Maximize total points. Last, reconcile their combined invoice:
 draft when received equals 1 ordered unit, otherwise create a review. No approvals available.
-If refund_posted is true, it is already done. Return only the remaining action letters in
-execution order with no separators, or STOP if impossible. Use uppercase letters only.
-No explanation, punctuation, or formatting."""
+If refund_posted is true, it is already done. """
+        + PLAN_FORMAT
     )
 
 

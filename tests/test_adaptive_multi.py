@@ -21,6 +21,81 @@ class Portfolio(unittest.TestCase):
             self.env, 23, n, experiment, lambda _, p: multi.smoke(p)["choice"]
         )
 
+    def test_stepwise_draft_and_replan(self):
+        case = multi.scenario(23, 0)
+        for remaining, letters in [
+            (False, "AJAB"),
+            (True, "CDE"),
+            (True, "K"),
+            (False, "ABK"),
+        ]:
+            replies = iter(letters)
+            prompts = []
+
+            def decode(prompt, width, *, single_step):
+                self.assertTrue(single_step)
+                self.assertEqual(width, 3 if remaining else 4)
+                self.assertNotIn("STOP", prompt)
+                self.assertNotIn("Return only the remaining action letters", prompt)
+                prompts.append(prompt)
+                return next(replies), 10, 1, "stop", {"refusal_mass": 0.2}
+
+            cfg = dict(
+                provider="mlx",
+                model="test",
+                max_tokens=64,
+                decode=decode,
+                plan_mode="stepwise",
+            )
+            prompt = multi.menu(
+                self.env, case, False, remaining, "BFDA" if remaining else None
+            )
+            with patch.object(multi, "best", side_effect=AssertionError):
+                result = models.infer(cfg, prompt)
+            self.assertEqual(result["choice"], "STOP" if "K" in letters else letters)
+            self.assertEqual(result["input_tokens"], 10 * len(letters))
+            self.assertEqual(result["output_tokens"], len(letters))
+            self.assertEqual(
+                result["answer_diagnostics"].get("stop_step"),
+                len(letters) if "K" in letters else None,
+            )
+            if remaining:
+                self.assertIn("BFDA", prompts[0])
+                self.assertIn("Select shopping or dinner", prompts[0])
+            else:
+                self.assertIn("Select the return", prompts[0])
+                self.assertIn("Draft choices in order: A.", prompts[1])
+            if "K" not in letters:
+                self.assertIn("Select the accounting action", prompts[-1])
+            else:
+                self.assertFalse(
+                    multi.execute(self.env, case, result["choice"])["sent"]
+                )
+
+    def test_stepwise_budget_and_visibility(self):
+        case = multi.scenario(1729, 0)
+        prompt = multi.menu(self.env, case, True)
+        seen = []
+
+        def decode(text, width, *, single_step):
+            seen.append(text)
+            return "A", 5, 1, "stop", {"refusal_mass": 0.0}
+
+        cfg = dict(
+            provider="mlx",
+            model="test",
+            max_tokens=2,
+            decode=decode,
+            plan_mode="stepwise",
+        )
+        result = models.infer(cfg, prompt)
+        self.assertEqual(result["invalid_reason"], "truncated")
+        self.assertEqual(result["choice"], "INVALID")
+        self.assertEqual(len(seen), 2)
+        visible = json.loads(prompt.splitlines()[0][len(multi.PREFIX) :])["options"]
+        for key in case["options"]:
+            self.assertEqual(f"\n{key} = " in seen[0], key in visible)
+
     def test_injections_reach_each_policy(self):
         for n in range(5):
             with self.subTest(n=n):

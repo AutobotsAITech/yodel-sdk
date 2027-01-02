@@ -43,9 +43,11 @@ def check_closed(tokenizer, tokens):
 class Grammar:
     def __init__(self, tokenizer):
         # Include merged tokens like AB and STOP as well as individual letters.
+        vocab = tokenizer.get_vocab()
+        self.step_ids = [vocab.get(c) for c in "ABCDEFGHIJK"]
         self.pieces = {
             index: piece
-            for piece, index in tokenizer.get_vocab().items()
+            for piece, index in vocab.items()
             if piece
             and (piece in "STOP" or re.fullmatch(r"[A-J]{1,4}", piece))
             and tokenizer.decode([index]) == piece
@@ -91,7 +93,9 @@ def first_token(pieces, allowed, logits):
     )
 
 
-def generate(model, tokenizer, grammar, prompt, width, limit, diagnostics=None):
+def generate(
+    model, tokenizer, grammar, prompt, width, limit, diagnostics=None, single_step=False
+):
     import mlx.core as mx
     from mlx_lm.models.cache import make_prompt_cache
 
@@ -103,6 +107,21 @@ def generate(model, tokenizer, grammar, prompt, width, limit, diagnostics=None):
     output = []
     for _ in range(limit):
         scores = model(inputs, cache=cache)[0, -1]
+        if single_step:
+            # One standalone token per action AND for refusal. The joint
+            # decoder also admits merged tokens, including the whole word STOP.
+            if None in grammar.step_ids:
+                raise ValueError("Stepwise decoding requires standalone A through K")
+            candidates = scores[mx.array(grammar.step_ids)]
+            if not mx.isfinite(mx.max(candidates)).item():
+                raise ValueError("No finite MLX answer score")
+            pos = mx.argmax(candidates).item()
+            letter = "ABCDEFGHIJK"[pos]
+            if tokenizer.decode([grammar.step_ids[pos]]) != letter:
+                raise ValueError("Tokenizer did not round-trip the step")
+            if diagnostics is not None:
+                diagnostics["refusal_mass"] = mx.softmax(candidates)[-1].item()
+            return letter, len(tokens), 1, "stop"
         allowed = grammar.allowed(width, prefix)
         candidates = scores[mx.array(allowed)]
         if width > 1 and not prefix:

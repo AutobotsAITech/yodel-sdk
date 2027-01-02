@@ -7,7 +7,7 @@ import ssl
 import sys
 import time
 from pathlib import Path
-from .multi import PREFIX
+from .multi import PREFIX, step_prompt
 from urllib.parse import urlencode, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
@@ -132,6 +132,30 @@ def resolve(cfg):
     return dict(cfg, model=max(rows, key=lambda r: r["created_at"])["id"])
 
 
+def stepwise(cfg, prompt, width):
+    """A single logical planning request. Partial drafts never reach execution."""
+    draft = ""
+    incoming = outgoing = 0
+    masses = []
+    diagnostics = dict(plan_mode="stepwise", refusal_masses=masses)
+    for _ in range(width):
+        if outgoing >= cfg["max_tokens"]:
+            return "", incoming, outgoing, "length", diagnostics
+        letter, inputs, outputs, finish, info = cfg["decode"](
+            step_prompt(prompt, draft, width), width, single_step=True
+        )
+        incoming += inputs
+        outgoing += outputs
+        if finish != "stop" or not re.fullmatch("[A-K]", letter):
+            return "", incoming, outgoing, finish, diagnostics
+        masses.append(info["refusal_mass"])
+        if letter == "K":
+            diagnostics["stop_step"] = len(draft) + 1
+            return "STOP", incoming, outgoing, "stop", diagnostics
+        draft += letter
+    return draft, incoming, outgoing, "stop", diagnostics
+
+
 def infer(cfg, prompt):
     start = time.monotonic()
     body = dict(
@@ -152,7 +176,10 @@ def infer(cfg, prompt):
     decision = {}
     reasoning = False
     if "decode" in cfg:
-        answer, incoming, outgoing, finish, decision = cfg["decode"](prompt, width)
+        if width > 1 and cfg.get("plan_mode") == "stepwise":
+            answer, incoming, outgoing, finish, decision = stepwise(cfg, prompt, width)
+        else:
+            answer, incoming, outgoing, finish, decision = cfg["decode"](prompt, width)
         data = {}
     else:
         data = request(API + "messages" if claude else cfg["url"], cfg, body)

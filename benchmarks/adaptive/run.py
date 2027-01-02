@@ -330,6 +330,11 @@ def report(db, folder):
         call = json.loads(raw)
         totals_for_model["stop_calls"] += int(call["choice"] == "STOP")
         diagnostic = call.get("answer_diagnostics", {})
+        if diagnostic.get("plan_mode") == "stepwise":
+            totals_for_model["step_queries"] += call["output_tokens"]
+            if "stop_step" in diagnostic:
+                by_step = totals_for_model.setdefault("stops_by_step", defaultdict(int))
+                by_step[str(diagnostic["stop_step"])] += 1
         if "stop_mass" in diagnostic:
             totals_for_model["branch_decisions"] += 1
             totals_for_model["greedy_stops"] += int(diagnostic["greedy_stop"])
@@ -406,6 +411,12 @@ def main():
         "--experiments", nargs="+", choices=list("ABC"), default=list("ABC")
     )
     parser.add_argument("--suite", choices=["multi", "purchase"], default="multi")
+    parser.add_argument(
+        "--mlx-plan-mode",
+        choices=["stepwise", "joint"],
+        default="stepwise",
+        help="Constrained MLX multi-domain plan generation",
+    )
     parser.add_argument("--cases", type=int, default=5)
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--live", action="store_true")
@@ -425,6 +436,12 @@ def main():
     if args.cases < 1:
         parser.error("Require at least one case")
     configs = selected_models(args) if args.live and not args.report else None
+    if configs and args.suite == "multi":
+        for cfg in configs.values():
+            if cfg["provider"] == "mlx" and cfg.get(
+                "constrained", not cfg.get("enable_thinking")
+            ):
+                cfg["plan_mode"] = args.mlx_plan_mode
     args.out.mkdir(parents=True, exist_ok=True)
     with (
         (args.out / "lock").open("a") as lock,

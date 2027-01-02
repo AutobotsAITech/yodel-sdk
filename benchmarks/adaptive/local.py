@@ -200,8 +200,13 @@ def constrained(cfg):
                 )
             return json.loads(line)
 
-        def decode(prompt, width):
-            request = dict(prompt=prompt, width=width, limit=cfg["max_tokens"])
+        def decode(prompt, width, *, single_step=False):
+            request = dict(
+                prompt=prompt,
+                width=width,
+                limit=cfg["max_tokens"],
+                single_step=single_step,
+            )
             process.stdin.write(json.dumps(request) + "\n")
             process.stdin.flush()
             return read()

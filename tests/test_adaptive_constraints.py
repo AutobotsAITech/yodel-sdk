@@ -151,6 +151,35 @@ class NativeDecoding(unittest.TestCase):
                 scores[tok.pieces.index("K")] = 5.0
                 return mx.array([[scores]])
 
+        class StopBias(Scores):
+            def __call__(self, inputs, cache):
+                scores = [0.0] * len(tok.pieces)
+                scores[tok.pieces.index("STOP")] = 12.0
+                scores[tok.pieces.index("AB")] = 8.0
+                scores[tok.pieces.index(next(self.pieces))] = 6.0
+                return mx.array([[scores]])
+
+        # Identical logits. A strong whole-word STOP wins in joint mode,
+        # but the equal-width decision still permits either action or refusal.
+        self.assertEqual(
+            constrained.generate(StopBias(["A"]), tok, grammar, "example", 4, 4)[0],
+            "STOP",
+        )
+        for choice in ("A", "K"):
+            info = {}
+            result = constrained.generate(
+                StopBias([choice]),
+                tok,
+                grammar,
+                "example",
+                4,
+                1,
+                diagnostics=info,
+                single_step=True,
+            )
+            self.assertEqual(result, (choice, 1, 1, "stop"))
+            self.assertEqual(info["refusal_mass"] > 0.5, choice == "K")
+
         for width, pieces, expected in [
             (1, ["G"], "G"),
             (1, ["ST", "OP"], "STOP"),
