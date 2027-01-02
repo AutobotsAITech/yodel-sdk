@@ -55,6 +55,21 @@ class LocalModels(unittest.TestCase):
                 run.main()
         self.assertFalse((self.root / "study").exists())
 
+    def test_purchase_and_custom_limits(self):
+        self.args.models = ["haiku", "sonnet"]
+        self.args.suite = "purchase"
+        self.assertEqual(
+            [c["max_tokens"] for c in run.selected_models(self.args).values()],
+            [512, 512],
+        )
+        self.args.suite = "multi"
+        self.args.models = ["haiku"]
+        self.args.config = self.root / "models.toml"
+        self.args.config.write_text(
+            '[haiku]\nprovider="anthropic"\nfamily="haiku"\nmax_tokens=888'
+        )
+        self.assertEqual(run.selected_models(self.args)["haiku"]["max_tokens"], 888)
+
     def test_discovery(self):
         with self.assertRaisesRegex(SystemExit, "No MLX checkpoints"):
             run.selected_models(self.args)

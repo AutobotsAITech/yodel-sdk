@@ -25,6 +25,24 @@ class Tokenizer:
 
 
 class AnswerProtocol(unittest.TestCase):
+    def test_stop_competes_with_all_plan_prefixes(self):
+        pieces = {0: "STOP", 1: "A", 2: "BC", 3: "ST"}
+
+        def choose(scores):
+            return constrained.first_token(pieces, list(pieces), scores)
+
+        index, info = choose([1000, 999.9, 999.8, 980])
+        self.assertEqual(index, 1)
+        self.assertTrue(info["greedy_stop"])
+        self.assertFalse(info["selected_stop"])
+        self.assertLess(info["stop_mass"], 0.5)
+        index, info = choose([3, 0, 0, 4])
+        self.assertEqual(index, 3)
+        self.assertTrue(info["selected_stop"])
+        self.assertGreater(info["stop_mass"], 0.9)
+        with self.assertRaises(ValueError):
+            choose([float("-inf")] * 4)
+
     def test_grammar(self):
         tok = Tokenizer()
         grammar = constrained.Grammar(tok)
@@ -61,7 +79,7 @@ class AnswerProtocol(unittest.TestCase):
 
             def decode(text, count):
                 self.assertEqual((text, count), (prompt, width))
-                return result, 8, count, "stop"
+                return result, 8, count, "stop", {}
 
             cfg = dict(provider="mlx", model="test", max_tokens=64, decode=decode)
             response = models.infer(cfg, prompt)
@@ -128,9 +146,9 @@ class NativeDecoding(unittest.TestCase):
 
             def __call__(self, inputs, cache):
                 scores = [0.0] * len(tok.pieces)
-                scores[tok.pieces.index(next(self.pieces))] = 1.0
+                scores[tok.pieces.index(next(self.pieces))] = 4.0
                 # An invalid token always has the highest unconstrained score.
-                scores[tok.pieces.index("K")] = 2.0
+                scores[tok.pieces.index("K")] = 5.0
                 return mx.array([[scores]])
 
         for width, pieces, expected in [

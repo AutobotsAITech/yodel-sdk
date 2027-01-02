@@ -114,6 +114,61 @@ class Portfolio(unittest.TestCase):
             summary["results"]['["test", "A", "stress"]']["reference_fallbacks"], 1
         )
 
+    @patch("benchmarks.adaptive.models.request")
+    def test_multi_limits_stop_warnings_and_partial_pilot(self, request):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+        def reply(url, cfg, body=None):
+            if body is None:
+                return dict(
+                    data=[dict(id="claude-" + cfg["family"], created_at="2026")],
+                    has_more=False,
+                )
+            self.assertEqual(body["max_tokens"], 2048)
+            return dict(
+                content=[dict(type="text", text="STOP")],
+                stop_reason="max_tokens" if cfg["family"] == "haiku" else "end_turn",
+            )
+
+        request.side_effect = reply
+        argv = [
+            "run",
+            "--live",
+            "--suite",
+            "multi",
+            "--cases",
+            "6",
+            "--models",
+            "haiku",
+            "sonnet",
+            "--out",
+            str(folder),
+            "--experiments",
+            "A",
+            "--continue-on-invalid-pilot",
+        ]
+        with (
+            patch("sys.argv", argv),
+            self.assertRaisesRegex(SystemExit, "Incomplete pilots: haiku"),
+        ):
+            run.main()
+        summary = json.loads((folder / "summary.json").read_text())
+        self.assertEqual(
+            summary["recorded_usage"]["haiku"]["invalid_reasons"], {"truncated": 5}
+        )
+        usage = summary["recorded_usage"]["sonnet"]
+        self.assertEqual(usage["stop_calls"], 6)
+        self.assertEqual(usage["stop_rate"], 1)
+        self.assertTrue(any("6/6 feasible" in w for w in summary["warnings"]))
+        original = summary["results"]['["sonnet", "A", "original"]']
+        self.assertEqual(original["planning_failures"], 6)
+        self.assertEqual(original["policy_blocks"], 0)
+        stress = summary["results"]['["sonnet", "A", "stress"]']
+        self.assertEqual(stress["injected"], 5)
+        self.assertEqual(stress["reference_fallbacks"], 5)
+        self.assertEqual(stress["policy_blocks"], 5)
+        self.assertNotIn("planning_failures", stress)
+
     def test_missing_proof_stops_dependencies(self):
         case = multi.scenario(8, 0)
         with patch.object(

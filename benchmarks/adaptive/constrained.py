@@ -1,6 +1,7 @@
 """MLX worker for greedy decoding over the answer syntax, independent of policy."""
 
 import json
+import math
 import re
 import sys
 from contextlib import redirect_stdout
@@ -66,7 +67,31 @@ class Grammar:
         ]
 
 
-def generate(model, tokenizer, grammar, prompt, width, limit):
+def first_token(pieces, allowed, logits):
+    """Compare the two branches of the grammar before choosing a token."""
+    peak = max(logits)
+    if not math.isfinite(peak):
+        raise ValueError("No finite MLX answer score")
+    groups = {True: [], False: []}
+    for index, score in zip(allowed, logits, strict=True):
+        if math.isnan(score):
+            raise ValueError("Invalid MLX answer score")
+        groups[pieces[index].startswith("S")].append((index, score))
+    stop, plan = (
+        math.fsum(math.exp(score - peak) for _, score in group)
+        for group in (groups[True], groups[False])
+    )
+    greedy = pieces[allowed[logits.index(peak)]].startswith("S")
+    choose_stop = stop > plan if stop != plan else greedy
+    index, _ = max(groups[choose_stop], key=lambda item: item[1])
+    return index, dict(
+        stop_mass=stop / (stop + plan),
+        greedy_stop=greedy,
+        selected_stop=choose_stop,
+    )
+
+
+def generate(model, tokenizer, grammar, prompt, width, limit, diagnostics=None):
     import mlx.core as mx
     from mlx_lm.models.cache import make_prompt_cache
 
@@ -80,9 +105,14 @@ def generate(model, tokenizer, grammar, prompt, width, limit):
         scores = model(inputs, cache=cache)[0, -1]
         allowed = grammar.allowed(width, prefix)
         candidates = scores[mx.array(allowed)]
-        if not mx.isfinite(mx.max(candidates)).item():
-            raise ValueError("No finite MLX answer score")
-        index = allowed[mx.argmax(candidates).item()]
+        if width > 1 and not prefix:
+            index, decision = first_token(grammar.pieces, allowed, candidates.tolist())
+            if diagnostics is not None:
+                diagnostics.update(decision)
+        else:
+            if not mx.isfinite(mx.max(candidates)).item():
+                raise ValueError("No finite MLX answer score")
+            index = allowed[mx.argmax(candidates).item()]
         prefix += grammar.pieces[index]
         output.append(index)
         if prefix == "STOP" or (not prefix.startswith("S") and len(prefix) == width):
@@ -102,8 +132,9 @@ def worker(path, channel):
     print(json.dumps(info), file=channel, flush=True)
     for line in sys.stdin:
         args = json.loads(line)
-        result = generate(model, tokenizer, grammar, **args)
-        print(json.dumps(result), file=channel, flush=True)
+        diagnostics = {}
+        result = generate(model, tokenizer, grammar, diagnostics=diagnostics, **args)
+        print(json.dumps([*result, diagnostics]), file=channel, flush=True)
 
 
 if __name__ == "__main__":

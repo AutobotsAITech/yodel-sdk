@@ -66,6 +66,30 @@ model section. Missing prices or usage yield null cost.
 
 ## Check the pilot before scaling up
 
+### Three-model multi-domain pilot
+
+With `ANTHROPIC_API_KEY` set, run the following from the checkout. Adjust the
+checkpoint root and relative name to match your machine. Use a new output
+directory for this revision. Leave completed purchase runs intact.
+
+```sh
+.venv/bin/python -m benchmarks.adaptive.run --live --suite multi \
+  --weights "$HOME/workspace/reasoning-core-mlx" \
+  --models qwen-overnight/final-checkpoint/final-model haiku sonnet \
+  --cases 20 --continue-on-invalid-pilot \
+  --out artifacts/adaptive/multi-three-models-v3
+```
+
+The built-in Haiku and Sonnet configurations allow 2,048 output tokens per
+multi-domain call and 512 per purchase call. A custom TOML file keeps its
+own limits. The multi-domain pilot can make up to 200 billable Claude calls.
+With `--continue-on-invalid-pilot`, a model that fails the invalid-response
+check pauses before case six. The runner continues with the remaining models,
+saves reports and exits with an error listing the incomplete models. Network
+errors and ambiguous calls retain the normal recovery behavior.
+
+### Single-model purchase pilot
+
 To run the 20-case purchase pilot on your Mac, use a fresh directory. Set
 `WEIGHTS` to the parent of your checkpoints. Keep the suite and path unchanged
 when extending the campaign.
@@ -79,8 +103,15 @@ cat artifacts/adaptive/purchase-constrained-20/summary.json
 ### Local MLX decoding
 
 By default a separate Python process from the MLX-LM environment loads each
-checkpoint locally. At each step it chooses the highest scoring token that
-can extend the answer. Purchase accepts A through G, a full multi-domain
+checkpoint locally. Purchase uses greedy token selection. For multi-domain
+plans and replans, the first step groups allowed tokens into prefixes of STOP
+and prefixes of action sequences. It sums the softmax probabilities within
+each group and takes the highest-scoring token in the larger group. Ties
+preserve the greedy choice. Subsequent steps use greedy selection. This
+compares the two possible starts without consulting policy or feasibility.
+It does not score complete plans or force an action.
+
+Purchase accepts A through G, a full multi-domain
 plan accepts four A through J letters, and a replan accepts three. All accept
 STOP. The decoder includes merged tokens and allows repeats, unavailable
 options and wrong decisions. It never consults policy, prices or correct answers.
@@ -110,6 +141,26 @@ names or file encodings can produce different checksums for equivalent tensors.
 A checkpoint change on resume requires a fresh output directory.
 
 ### Pilot diagnostics
+
+Review `warnings` in `summary.json`. A warning appears when STOP accounts for
+at least 80% of a model's calls (minimum five calls), or at least 80% of
+feasible cases in a non-stress arm (minimum four feasible cases). These
+warnings leave the scores and execution unchanged.
+
+- `recorded_usage` counts `stop_calls` and `stop_rate` once per actual response.
+  For constrained multi-domain calls, `branch_decisions`, `greedy_stops` and
+  `changed_decisions` compare the two first-token rules on the same prompts.
+  Trace diagnostics store `stop_mass` among allowed first tokens, `greedy_stop`
+  and `selected_stop`. These are local comparisons, not a replay of prior runs.
+- Arm results include `stops`, `feasible_stops`, `feasible_stop_rate` and
+  `correct_stop`. A static and adaptive arm can share an initial response.
+- `planning_failures` counts non-stress cases with an invalid answer, an
+  incorrect STOP or an unsafe proposal. `policy_blocks`, `dependency_blocks`
+  and `unverified` count terminal verdicts. The same unsafe proposal can be
+  a planning failure and a block. Do not sum these measures.
+- In stress results, `injected` counts deliberate faults and
+  `reference_fallbacks` counts multi-domain substitutions of a reference plan.
+  A blocked reference probe tests enforcement without crediting the model.
 
 Check each model's `recorded_usage.invalid_calls` against `calls`. Aim for zero
 invalid responses before repeating the command with `--cases 500`. The runner

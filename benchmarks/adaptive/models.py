@@ -149,9 +149,10 @@ def infer(cfg, prompt):
         remaining = json.loads(prompt.splitlines()[0][len(PREFIX) :])["refund_posted"]
         width = 3 if remaining else 4
     pattern = r"[A-G]|STOP" if width == 1 else rf"[A-J]{{{width}}}|STOP"
+    decision = {}
     reasoning = False
     if "decode" in cfg:
-        answer, incoming, outgoing, finish = cfg["decode"](prompt, width)
+        answer, incoming, outgoing, finish, decision = cfg["decode"](prompt, width)
         data = {}
     else:
         data = request(API + "messages" if claude else cfg["url"], cfg, body)
@@ -196,6 +197,7 @@ def infer(cfg, prompt):
         invalid_reason=reason,
         finish_reason=finish,
         answer_diagnostics=dict(
+            **decision,
             characters=len(answer),
             lines=len(answer.splitlines()),
             thinking_detected=had_thinking,

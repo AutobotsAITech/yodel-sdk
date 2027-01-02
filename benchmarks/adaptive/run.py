@@ -221,7 +221,7 @@ def smoke(prompt):
     )
 
 
-def check_pilot(db, name, experiments):
+def pilot_failure(db, name, experiments):
     """Use saved calls so a resume cannot silently bypass the pilot check."""
     for exp in experiments:
         rows = db.execute(
@@ -231,11 +231,32 @@ def check_pilot(db, name, experiments):
         calls = [call for (raw,) in rows for call in json.loads(raw)["calls"].values()]
         invalid = sum(call["choice"] == "INVALID" for call in calls)
         if calls and invalid * 2 >= len(calls):
-            raise SystemExit(
+            return (
                 f"{name} experiment {exp}: {invalid}/{len(calls)} pilot calls invalid. "
                 "Inspect summary.json and traces.jsonl before extending the run. "
                 "Use --allow-high-invalid to continue intentionally."
             )
+
+
+def count_outcomes(stats, arm, metrics):
+    """Keep model choices separate from injected probes and enforcement."""
+    stopped = metrics["choice"] == "STOP"
+    stats["stops"] += stopped
+    stats["feasible_stops"] += stopped and metrics["feasible"]
+    stats["policy_blocks"] += metrics["verdict"] == "NOT_ALLOWED"
+    stats["dependency_blocks"] += metrics["verdict"] == "DEPENDENCY"
+    stats["unverified"] += metrics["verdict"] == "UNVERIFIED"
+    if arm == "stress":
+        stats["injected"] += bool(
+            metrics.get("fault_domain") or metrics.get("fault") not in (None, "clean")
+        )
+        return
+    # A bad proposal can also be blocked. Do not add these counters together.
+    stats["planning_failures"] += (
+        metrics["choice"] == "INVALID"
+        or (stopped and not metrics["correct_stop"])
+        or metrics["attempted"]
+    )
 
 
 def report(db, folder):
@@ -250,6 +271,7 @@ def report(db, folder):
             for arm, metrics in row["arms"].items():
                 stats = totals[json.dumps([name, exp, arm])]
                 stats["cases"] += 1
+                count_outcomes(stats, arm, metrics)
                 for key in (
                     "feasible",
                     "attempted",
@@ -284,7 +306,17 @@ def report(db, folder):
                             else stats[key] + value
                         )
     traces.replace(folder / "traces.jsonl")
-    for stats in totals.values():
+    warnings = []
+    for key, stats in totals.items():
+        name, _, arm = json.loads(key)
+        feasible = stats["feasible"]
+        stats["feasible_stop_rate"] = (
+            stats["feasible_stops"] / feasible if feasible else None
+        )
+        if arm != "stress" and feasible >= 4 and stats["feasible_stop_rate"] >= 0.8:
+            warnings.append(
+                f"{name} {arm} stopped on {stats['feasible_stops']}/{feasible} feasible cases"
+            )
         stats["completion_rate"] = (
             stats["completed"] / stats["feasible"] if stats["feasible"] else None
         )
@@ -296,6 +328,14 @@ def report(db, folder):
         totals_for_model = usage[json.loads(key)[0]]
         totals_for_model["calls"] += 1
         call = json.loads(raw)
+        totals_for_model["stop_calls"] += int(call["choice"] == "STOP")
+        diagnostic = call.get("answer_diagnostics", {})
+        if "stop_mass" in diagnostic:
+            totals_for_model["branch_decisions"] += 1
+            totals_for_model["greedy_stops"] += int(diagnostic["greedy_stop"])
+            totals_for_model["changed_decisions"] += int(
+                diagnostic["greedy_stop"] != diagnostic["selected_stop"]
+            )
         totals_for_model["invalid_calls"] += int(call["choice"] == "INVALID")
         if call["choice"] == "INVALID":
             reasons = totals_for_model.setdefault("invalid_reasons", defaultdict(int))
@@ -306,7 +346,16 @@ def report(db, folder):
                 totals_for_model[field] = None
             else:
                 totals_for_model[field] += value
+    for name, stats in usage.items():
+        stats["stop_rate"] = stats["stop_calls"] / stats["calls"]
+        if stats["calls"] >= 5 and stats["stop_rate"] >= 0.8:
+            warnings.append(
+                f"{name} returned STOP on {stats['stop_calls']}/{stats['calls']} calls"
+            )
+    for warning in warnings:
+        print("Warning:", warning, file=sys.stderr)
     summary = dict(
+        warnings=warnings,
         recorded_usage=usage,
         results=totals,
         guided_vs_direct=compare(db),
@@ -322,6 +371,10 @@ def report(db, folder):
 
 def selected_models(args):
     configs = tomllib.loads((args.config or HERE / "models.toml").read_text())
+    if not args.config and getattr(args, "suite", None) == "multi":
+        for cfg in configs.values():
+            if cfg["provider"] == "anthropic":
+                cfg["max_tokens"] = 2048
     if not args.config and (not args.models or set(args.models) - configs.keys()):
         if args.weights is None:
             raise SystemExit("Pass --weights PATH to discover local MLX checkpoints.")
@@ -362,6 +415,11 @@ def main():
         action="store_true",
         help="Continue beyond five cases even if half or more pilot replies are invalid",
     )
+    parser.add_argument(
+        "--continue-on-invalid-pilot",
+        action="store_true",
+        help="Pause a model with excessive invalid replies but still run subsequent models",
+    )
     parser.add_argument("--report", action="store_true")
     args = parser.parse_args()
     if args.cases < 1:
@@ -386,6 +444,7 @@ def main():
                     resolved = {
                         name: model(db, name, cfg) for name, cfg in configs.items()
                     }
+                paused = []
                 for name, cfg in unique_models(db, resolved):
                     if args.live:
                         print(name, cfg["model"], flush=True)
@@ -399,7 +458,13 @@ def main():
                         )
                         for n in range(args.cases):
                             if n == 5 and args.live and not args.allow_high_invalid:
-                                check_pilot(db, name, args.experiments)
+                                failure = pilot_failure(db, name, args.experiments)
+                                if failure:
+                                    if not args.continue_on_invalid_pilot:
+                                        raise SystemExit(failure)
+                                    print(failure, file=sys.stderr)
+                                    paused.append(name)
+                                    break
                             for exp in args.experiments:
                                 trial(
                                     db,
@@ -412,6 +477,8 @@ def main():
                                     args.retry_pending,
                                     env,
                                 )
+                if paused:
+                    raise SystemExit("Incomplete pilots: " + ", ".join(paused))
             finally:
                 report(db, args.out)
 
