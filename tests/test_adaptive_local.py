@@ -60,3 +60,52 @@ class LocalModels(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         process.terminate.assert_called_once()
         process.wait.assert_called_once()
+
+
+class ShortAnswers(unittest.TestCase):
+    @patch("benchmarks.adaptive.models.request")
+    def test_mlx_request(self, request):
+        from benchmarks.adaptive import models
+
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "config.json").write_text("{}")
+            (Path(root) / "weights.safetensors").touch()
+            cfg = models.resolve(next(iter(local.checkpoints(Path(root)).values())))
+            active = dict(cfg, provider="chat", url="http://localhost")
+            request.return_value = dict(choices=[dict(message=dict(content="A"))])
+            self.assertEqual(models.infer(active, "prompt")["choice"], "A")
+            body = request.call_args.args[2]
+            self.assertEqual(body["max_tokens"], 64)
+            self.assertEqual(body["temperature"], 0)
+            self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
+            models.infer(dict(active, enable_thinking=True), "prompt")
+            body = request.call_args.args[2]
+            self.assertTrue(body["chat_template_kwargs"]["enable_thinking"])
+            self.assertNotIn("temperature", body)
+
+    @patch("benchmarks.adaptive.models.request")
+    def test_invalid_diagnostics(self, request):
+        from benchmarks.adaptive import models
+
+        cfg = dict(provider="chat", url="http://localhost", model="test", max_tokens=64)
+        for content, finish, reason in [
+            ("A", "length", "truncated"),
+            ("<think>private A", "stop", "unfinished_thinking"),
+            (None, "stop", "reasoning_only"),
+            ("A or B", "stop", "format"),
+            ("Option A", "stop", "format"),
+        ]:
+            request.return_value = dict(
+                choices=[
+                    dict(
+                        message=dict(content=content, reasoning="private"),
+                        finish_reason=finish,
+                    )
+                ]
+            )
+            result = models.infer(cfg, "prompt")
+            self.assertEqual(result["choice"], "INVALID")
+            self.assertEqual(result["invalid_reason"], reason)
+            self.assertEqual(result["finish_reason"], finish)
+            self.assertNotIn("private", str(result))
+            self.assertNotIn("chat_template_kwargs", request.call_args.args[2])

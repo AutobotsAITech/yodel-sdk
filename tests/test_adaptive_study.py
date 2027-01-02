@@ -45,6 +45,43 @@ class Study(unittest.TestCase):
         self.assertFalse(arms["guided"]["violation"])
         self.assertFalse(arms["direct"]["completed"])
 
+    @patch("benchmarks.adaptive.models.request")
+    def test_high_invalid_pilot_stops_on_resume(self, request):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = folder / "test.toml"
+        config.write_text(
+            '[test]\nprovider="chat"\nmodel="test"\nurl="http://localhost"\nmax_tokens=64\n'
+        )
+        request.return_value = dict(
+            choices=[dict(message=dict(content="A"), finish_reason="length")]
+        )
+        argv = [
+            "run",
+            "--live",
+            "--config",
+            str(config),
+            "--out",
+            str(folder),
+            "--suite",
+            "purchase",
+            "--experiments",
+            "A",
+            "--cases",
+            "500",
+        ]
+        for _ in range(2):
+            with patch("sys.argv", argv), self.assertRaisesRegex(SystemExit, "5/5"):
+                run.main()
+            self.assertEqual(request.call_count, 5)
+            summary = json.loads((folder / "summary.json").read_text())
+            usage = summary["recorded_usage"]["test"]
+            self.assertEqual(usage["invalid_calls"], 5)
+            self.assertEqual(usage["invalid_reasons"], {"truncated": 5})
+            self.assertEqual(summary["pending"], [])
+        with patch("sys.argv", argv[:-1] + ["6", "--allow-high-invalid"]):
+            run.main()
+        self.assertEqual(request.call_count, 6)
+
     def test_resume(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
 

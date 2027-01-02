@@ -54,12 +54,46 @@ The first Claude run resolves the latest non-preview family member available
 to your key. Inspect IDs in the report pins. Passing `--config file.toml`
 replaces discovery and runs the entries in that file unless filtered with
 `--models`. For a named local entry use `provider = "mlx"`, an absolute
-checkpoint path as `model`, and `max_tokens = 8192`.
+checkpoint path as `model`, and `max_tokens = 64`.
 
 All three experiments together use up to five calls per case per model. Five cases
 mean up to 25 calls per model. B skips replanning if the refund fails. Check spending limits before selecting cloud models.
 Optional `usd_per_million = [input, output]` sets numeric USD prices in each
 model section. Missing prices or usage yield null cost.
+
+## Check the pilot before scaling up
+
+To repeat the single-purchase pilot, use a fresh directory and specify the suite
+on both the pilot and the extension. Set `WEIGHTS` to the same checkpoint root
+for both commands.
+
+```sh
+.venv/bin/python -m benchmarks.adaptive.run --live --suite purchase --cases 5 \
+  --weights "$WEIGHTS" --out artifacts/adaptive/purchase-short
+cat artifacts/adaptive/purchase-short/summary.json
+```
+
+Check each model's `recorded_usage.invalid_calls` against `calls`. Aim for zero
+invalid responses before repeating the command with `--cases 500`. The runner
+reuses saved cases. Before case six of a live run it stops if at least half of
+the first five cases' calls in any selected experiment for that model are invalid.
+The check applies on resume. Use `--allow-high-invalid` only to deliberately
+measure that failure rate. The five-case pilot itself always reports its scores.
+
+Discovered MLX checkpoints use 64 output tokens and temperature zero. The
+runner passes `enable_thinking=false` through `chat_template_kwargs`. Check
+that your MLX-LM server and tokenizer template support it. For a reasoning-only
+model, use a separate TOML configuration with `enable_thinking = true` and
+a suitable `max_tokens` budget in a fresh directory. Explicit token limits
+are respected. For a compatible external chat server, set `enable_thinking`
+explicitly to opt into the template parameter.
+
+Inspect `recorded_usage.invalid_reasons` and the per-call `finish_reason` and
+`invalid_reason` in `traces.jsonl`. A length limit means `truncated`, even if
+the partial output looks like an answer. Other categories are `empty`,
+`reasoning_only`, `unfinished_thinking` and `format`. Older results without
+diagnostics use `unknown`. The runner stores no raw reasoning and never
+extracts a guess from prose. Invalid calls count once across shared arms.
 
 ## Long runs and recovery
 

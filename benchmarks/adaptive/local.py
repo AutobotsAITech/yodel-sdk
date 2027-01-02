@@ -24,7 +24,7 @@ def checkpoints(root):
             continue
         path = Path(directory)
         name = str(path.relative_to(root)) if path != root else root.name
-        found[name] = dict(provider="mlx", model=str(path), max_tokens=8192)
+        found[name] = dict(provider="mlx", model=str(path), max_tokens=64)
     if not found:
         raise SystemExit(
             f"No MLX checkpoints under {root}. Use --weights to select a folder "

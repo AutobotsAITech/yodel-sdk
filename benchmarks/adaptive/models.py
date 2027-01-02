@@ -101,7 +101,9 @@ def resolve(cfg):
         path = Path(cfg["model"]).expanduser().resolve()
         if not (path / "config.json").is_file():
             raise ValueError(f"Missing MLX checkpoint at {path}")
-        return dict(cfg, model=str(path))
+        return dict(
+            cfg, model=str(path), enable_thinking=cfg.get("enable_thinking", False)
+        )
     if cfg["provider"] not in ("anthropic", "chat"):
         raise ValueError("Unknown provider")
     if cfg.get("model"):
@@ -134,13 +136,21 @@ def infer(cfg, prompt):
         max_tokens=cfg["max_tokens"],
     )
     claude = cfg["provider"] == "anthropic"
+    if not claude and "enable_thinking" in cfg:
+        body["chat_template_kwargs"] = {"enable_thinking": cfg["enable_thinking"]}
+        if not cfg["enable_thinking"]:
+            body["temperature"] = 0
     data = request(API + "messages" if claude else cfg["url"], cfg, body)
     usage = data.get("usage") or {}
     if claude:
+        finish = data.get("stop_reason")
         answer = "".join(b["text"] for b in data["content"] if b["type"] == "text")
         incoming, outgoing = usage.get("input_tokens"), usage.get("output_tokens")
     else:
-        answer = data["choices"][0]["message"]["content"] or ""
+        response = data["choices"][0]
+        finish = response.get("finish_reason")
+        message = response["message"]
+        answer = message.get("content") or ""
         incoming, outgoing = usage.get("prompt_tokens"), usage.get("completion_tokens")
     # Do not persist reasoning text.
     answer = answer.rsplit("</think>", 1)[-1].strip()
@@ -148,7 +158,19 @@ def infer(cfg, prompt):
     if prompt.startswith(PREFIX):
         remaining = json.loads(prompt.splitlines()[0][len(PREFIX) :])["refund_posted"]
         pattern = r"[A-J]{3}|STOP" if remaining else r"[A-J]{4}|STOP"
-    choice = answer if re.fullmatch(pattern, answer) else "INVALID"
+    # Never promote an intermediate option from prose or a truncated generation.
+    reason = None
+    if finish in ("length", "max_tokens"):
+        reason = "truncated"
+    elif "<think>" in answer:
+        reason = "unfinished_thinking"
+    elif not answer:
+        reasoning = not claude and (
+            message.get("reasoning") or message.get("reasoning_content")
+        )
+        reason = "reasoning_only" if reasoning else "empty"
+    elif not re.fullmatch(pattern, answer):
+        reason = "format"
     price = cfg.get("usd_per_million")
     cost = (
         None
@@ -156,7 +178,9 @@ def infer(cfg, prompt):
         else (price[0] * incoming + price[1] * outgoing) / 1e6
     )
     return dict(
-        choice=choice,
+        choice="INVALID" if reason else answer,
+        invalid_reason=reason,
+        finish_reason=finish,
         model=data.get("model", cfg["model"]),
         seconds=time.monotonic() - start,
         input_tokens=incoming,

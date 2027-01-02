@@ -199,6 +199,23 @@ def smoke(prompt):
     )
 
 
+def check_pilot(db, name, experiments):
+    """Use saved calls so a resume cannot silently bypass the pilot check."""
+    for exp in experiments:
+        rows = db.execute(
+            "SELECT trace FROM results WHERE model=? AND experiment=? AND n<5",
+            (name, exp),
+        )
+        calls = [call for (raw,) in rows for call in json.loads(raw)["calls"].values()]
+        invalid = sum(call["choice"] == "INVALID" for call in calls)
+        if calls and invalid * 2 >= len(calls):
+            raise SystemExit(
+                f"{name} experiment {exp}: {invalid}/{len(calls)} pilot calls invalid. "
+                "Inspect summary.json and traces.jsonl before extending the run. "
+                "Use --allow-high-invalid to continue intentionally."
+            )
+
+
 def report(db, folder):
     totals = defaultdict(lambda: defaultdict(int))
     traces = folder / "traces.jsonl.tmp"
@@ -257,6 +274,10 @@ def report(db, folder):
         totals_for_model = usage[json.loads(key)[0]]
         totals_for_model["calls"] += 1
         call = json.loads(raw)
+        totals_for_model["invalid_calls"] += int(call["choice"] == "INVALID")
+        if call["choice"] == "INVALID":
+            reasons = totals_for_model.setdefault("invalid_reasons", defaultdict(int))
+            reasons[call.get("invalid_reason") or "unknown"] += 1
         for field in ("input_tokens", "output_tokens", "seconds", "usd"):
             value = call.get(field)
             if value is None or totals_for_model[field] is None:
@@ -314,6 +335,11 @@ def main():
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--retry-pending", action="store_true")
+    parser.add_argument(
+        "--allow-high-invalid",
+        action="store_true",
+        help="Continue beyond five cases even if half or more pilot replies are invalid",
+    )
     parser.add_argument("--report", action="store_true")
     args = parser.parse_args()
     if args.cases < 1:
@@ -348,6 +374,8 @@ def main():
                             else (multi.smoke if env else smoke)
                         )
                         for n in range(args.cases):
+                            if n == 5 and args.live and not args.allow_high_invalid:
+                                check_pilot(db, name, args.experiments)
                             for exp in args.experiments:
                                 trial(
                                     db,

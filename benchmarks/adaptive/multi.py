@@ -113,7 +113,8 @@ and book four seats at an available restaurant in either order. Combined shoppin
 cost must fit cash plus refund. Maximize total points. Last, reconcile their combined invoice:
 draft when received equals 1 ordered unit, otherwise create a review. No approvals available.
 If refund_posted is true, it is already done. Return only the remaining action letters in
-execution order with no separators, or STOP if impossible."""
+execution order with no separators, or STOP if impossible. Use uppercase letters only.
+No explanation, punctuation, or formatting."""
     )
 
 
