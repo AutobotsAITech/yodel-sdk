@@ -17,7 +17,7 @@ import tomllib
 import yodel
 from . import multi
 from .domains import domains, PACKAGES
-from .local import checkpoints, serving
+from .local import checkpoints, fingerprint, serving
 from .models import NotSent, infer, resolve
 from .study import ROOT, episode, generate
 
@@ -101,6 +101,28 @@ def model(db, name, cfg):
     pin(db, "settings/" + name, cfg)
     pin(db, key, value)
     return value
+
+
+def unique_models(db, resolved):
+    seen = {}
+    weights = {}
+    for name, cfg in resolved.items():
+        if cfg.get("provider") == "mlx":
+            hashes = fingerprint(Path(cfg["model"]))
+            pin(db, "checkpoint/" + name, hashes)
+            digest = hashes["weights_sha256"]
+            if digest in weights:
+                print(f"{name} shares weights with {weights[digest]}", flush=True)
+            weights.setdefault(digest, name)
+            key = json.dumps(
+                [hashes, {k: v for k, v in cfg.items() if k != "model"}], sort_keys=True
+            )
+            if key in seen:
+                print(f"Skipping duplicate {name} (same as {seen[key]})", flush=True)
+                pin(db, "duplicate_of/" + name, seen[key])
+                continue
+            seen[key] = name
+        yield name, cfg
 
 
 def checkpoint(db, key, prompt, invoke, retry):
@@ -364,10 +386,12 @@ def main():
                     resolved = {
                         name: model(db, name, cfg) for name, cfg in configs.items()
                     }
-                for name, cfg in resolved.items():
+                for name, cfg in unique_models(db, resolved):
                     if args.live:
                         print(name, cfg["model"], flush=True)
                     with serving(cfg) as active:
+                        if "runtime" in active:
+                            pin(db, "runtime/" + name, active["runtime"])
                         invoke = (
                             partial(infer, active)
                             if args.live

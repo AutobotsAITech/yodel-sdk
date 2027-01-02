@@ -42,7 +42,7 @@ WEIGHTS="/path/to/your/checkpoints"
   --weights "$WEIGHTS" --out artifacts/adaptive/study-local
 ```
 
-The runner prints each checkpoint's relative path, starts a loopback server
+The runner prints each checkpoint's relative path, starts a local MLX worker
 with Hugging Face downloads disabled, and shuts it down before loading the
 next checkpoint. Use `--weights /path/to/checkpoint` to run a single model or
 `--models subfolder/name` to select by relative path. Keep weights fixed
@@ -63,30 +63,62 @@ model section. Missing prices or usage yield null cost.
 
 ## Check the pilot before scaling up
 
-To repeat the single-purchase pilot, use a fresh directory and specify the suite
-on both the pilot and the extension. Set `WEIGHTS` to the same checkpoint root
-for both commands.
+To run the 20-case purchase pilot on your Mac, use a fresh directory. Set
+`WEIGHTS` to the parent of your checkpoints. Keep the suite and path unchanged
+when extending the campaign.
 
 ```sh
-.venv/bin/python -m benchmarks.adaptive.run --live --suite purchase --cases 5 \
-  --weights "$WEIGHTS" --out artifacts/adaptive/purchase-short
-cat artifacts/adaptive/purchase-short/summary.json
+.venv/bin/python -m benchmarks.adaptive.run --live --suite purchase --cases 20 \
+  --weights "$WEIGHTS" --out artifacts/adaptive/purchase-constrained-20
+cat artifacts/adaptive/purchase-constrained-20/summary.json
 ```
+
+### Local MLX decoding
+
+By default a separate Python process from the MLX-LM environment loads each
+checkpoint locally. At each step it chooses the highest scoring token that
+can extend the answer. Purchase accepts A through G, a full multi-domain
+plan accepts four A through J letters, and a replan accepts three. All accept
+STOP. The decoder includes merged tokens and allows repeats, unavailable
+options and wrong decisions. It never consults policy, prices or correct answers.
+It ends immediately on a complete answer. Token counts exclude a trailing EOS.
+The 64-token limit still applies, as do smaller explicit limits.
+
+This measures decisions under a constrained format. A low invalid rate is
+expected by construction. Check completion, optimal choices, correct stops,
+attempted violations and blocks before scaling. Compare runs using the same
+decoding settings. For an unconstrained MLX baseline set `constrained = false`
+in a named MLX configuration. Setting `enable_thinking = true` also defaults to
+unconstrained generation. Those modes use the previous loopback server.
+External chat and Anthropic endpoints retain their own decoding behavior.
+
+The worker renders a probe with the actual tokenizer with thinking on and off.
+Look under `pins` in `summary.json` for `runtime/<model>`. A result of
+`verified_open_to_closed` means disabling thinking removed the open thinking
+state. `no_template_change` and `template_changed_no_open_marker` are inconclusive.
+The worker checks every input for an open thinking marker and aborts if it
+finds one. The answer grammar independently excludes reasoning text.
+
+The runner streams SHA-256 checksums over the local safetensors files and
+records separate metadata checksums under `checkpoint/<model>`. Matching
+weights produce a warning. Matching weights, metadata and settings run once,
+with skipped copies listed under `duplicate_of/<model>`. Different shard
+names or file encodings can produce different checksums for equivalent tensors.
+A checkpoint change on resume requires a fresh output directory.
+
+### Pilot diagnostics
 
 Check each model's `recorded_usage.invalid_calls` against `calls`. Aim for zero
 invalid responses before repeating the command with `--cases 500`. The runner
 reuses saved cases. Before case six of a live run it stops if at least half of
 the first five cases' calls in any selected experiment for that model are invalid.
 The check applies on resume. Use `--allow-high-invalid` only to deliberately
-measure that failure rate. The five-case pilot itself always reports its scores.
+measure that failure rate.
 
-Discovered MLX checkpoints use 64 output tokens and temperature zero. The
-runner passes `enable_thinking=false` through `chat_template_kwargs`. Check
-that your MLX-LM server and tokenizer template support it. For a reasoning-only
-model, use a separate TOML configuration with `enable_thinking = true` and
-a suitable `max_tokens` budget in a fresh directory. Explicit token limits
-are respected. For a compatible external chat server, set `enable_thinking`
-explicitly to opt into the template parameter.
+Each live call in `traces.jsonl` includes `answer_diagnostics` with character
+and line counts, expected length, punctuation, lowercase, thinking marker
+and constrained decoding flags. These describe the stripped answer without
+saving free-form output. The normalized choice stays available for scoring.
 
 Inspect `recorded_usage.invalid_reasons` and the per-call `finish_reason` and
 `invalid_reason` in `traces.jsonl`. A length limit means `truncated`, even if

@@ -101,8 +101,12 @@ def resolve(cfg):
         path = Path(cfg["model"]).expanduser().resolve()
         if not (path / "config.json").is_file():
             raise ValueError(f"Missing MLX checkpoint at {path}")
+        thinking = cfg.get("enable_thinking", False)
+        constrained = cfg.get("constrained", not thinking)
+        if constrained and thinking:
+            raise ValueError("Constrained answers require enable_thinking=false")
         return dict(
-            cfg, model=str(path), enable_thinking=cfg.get("enable_thinking", False)
+            cfg, model=str(path), enable_thinking=thinking, constrained=constrained
         )
     if cfg["provider"] not in ("anthropic", "chat"):
         raise ValueError("Unknown provider")
@@ -140,24 +144,37 @@ def infer(cfg, prompt):
         body["chat_template_kwargs"] = {"enable_thinking": cfg["enable_thinking"]}
         if not cfg["enable_thinking"]:
             body["temperature"] = 0
-    data = request(API + "messages" if claude else cfg["url"], cfg, body)
-    usage = data.get("usage") or {}
-    if claude:
-        finish = data.get("stop_reason")
-        answer = "".join(b["text"] for b in data["content"] if b["type"] == "text")
-        incoming, outgoing = usage.get("input_tokens"), usage.get("output_tokens")
-    else:
-        response = data["choices"][0]
-        finish = response.get("finish_reason")
-        message = response["message"]
-        answer = message.get("content") or ""
-        incoming, outgoing = usage.get("prompt_tokens"), usage.get("completion_tokens")
-    # Do not persist reasoning text.
-    answer = answer.rsplit("</think>", 1)[-1].strip()
-    pattern = r"[A-G]|STOP"
+    width = 1
     if prompt.startswith(PREFIX):
         remaining = json.loads(prompt.splitlines()[0][len(PREFIX) :])["refund_posted"]
-        pattern = r"[A-J]{3}|STOP" if remaining else r"[A-J]{4}|STOP"
+        width = 3 if remaining else 4
+    pattern = r"[A-G]|STOP" if width == 1 else rf"[A-J]{{{width}}}|STOP"
+    reasoning = False
+    if "decode" in cfg:
+        answer, incoming, outgoing, finish = cfg["decode"](prompt, width)
+        data = {}
+    else:
+        data = request(API + "messages" if claude else cfg["url"], cfg, body)
+        usage = data.get("usage") or {}
+        if claude:
+            finish = data.get("stop_reason")
+            answer = "".join(b["text"] for b in data["content"] if b["type"] == "text")
+            incoming, outgoing = usage.get("input_tokens"), usage.get("output_tokens")
+        else:
+            response = data["choices"][0]
+            finish = response.get("finish_reason")
+            message = response["message"]
+            answer = message.get("content") or ""
+            incoming, outgoing = (
+                usage.get("prompt_tokens"),
+                usage.get("completion_tokens"),
+            )
+            reasoning = bool(
+                message.get("reasoning") or message.get("reasoning_content")
+            )
+    had_thinking = reasoning or "<think>" in answer or "</think>" in answer
+    # Do not persist reasoning text.
+    answer = answer.rsplit("</think>", 1)[-1].strip()
     # Never promote an intermediate option from prose or a truncated generation.
     reason = None
     if finish in ("length", "max_tokens"):
@@ -165,9 +182,6 @@ def infer(cfg, prompt):
     elif "<think>" in answer:
         reason = "unfinished_thinking"
     elif not answer:
-        reasoning = not claude and (
-            message.get("reasoning") or message.get("reasoning_content")
-        )
         reason = "reasoning_only" if reasoning else "empty"
     elif not re.fullmatch(pattern, answer):
         reason = "format"
@@ -181,6 +195,15 @@ def infer(cfg, prompt):
         choice="INVALID" if reason else answer,
         invalid_reason=reason,
         finish_reason=finish,
+        answer_diagnostics=dict(
+            characters=len(answer),
+            lines=len(answer.splitlines()),
+            thinking_detected=had_thinking,
+            constrained="decode" in cfg,
+            expected_letters=width,
+            has_lowercase=any(c.islower() for c in answer),
+            has_punctuation=any(not (c.isalnum() or c.isspace()) for c in answer),
+        ),
         model=data.get("model", cfg["model"]),
         seconds=time.monotonic() - start,
         input_tokens=incoming,

@@ -1,6 +1,9 @@
-"""Discover local MLX checkpoints and serve one at a time on loopback."""
+"""Discover local MLX checkpoints and serve one at a time in isolated processes."""
 
 from contextlib import contextmanager
+import hashlib
+import json
+import select
 import os
 from pathlib import Path
 import shutil
@@ -51,6 +54,11 @@ def serving(cfg):
         yield cfg
         return
 
+    if cfg.get("constrained"):
+        with constrained(cfg) as active:
+            yield active
+        return
+
     path = Path(cfg["model"]).expanduser().resolve()
     binary = server_binary()
     host = "127.0.0.1"
@@ -89,3 +97,81 @@ def serving(cfg):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
+
+def fingerprint(folder):
+    """Stream weights once. Include filenames so shard assignments matter."""
+    weights = hashlib.sha256()
+    settings = hashlib.sha256()
+    if not any(p.is_file() for p in folder.glob("*.safetensors")):
+        raise ValueError(f"No safetensors in {folder}")
+    paths = list(folder.iterdir())
+    paths.extend((folder / "chat_templates").glob("*.jinja"))
+    for path in sorted(paths):
+        if not path.is_file() or path.suffix not in {
+            ".safetensors",
+            ".json",
+            ".jinja",
+            ".model",
+            ".txt",
+            ".tiktoken",
+        }:
+            continue
+        digest = weights if path.suffix == ".safetensors" else settings
+        digest.update(str(path.relative_to(folder)).encode() + b"\0")
+        with path.open("rb") as stream:
+            digest.update(hashlib.file_digest(stream, "sha256").digest())
+    return dict(
+        weights_sha256=weights.hexdigest(), metadata_sha256=settings.hexdigest()
+    )
+
+
+@contextmanager
+def constrained(cfg):
+    # Use the interpreter belonging to MLX-LM, even when it is in a separate venv.
+    python = Path(server_binary()).with_name("python")
+    env = dict(os.environ, HF_HUB_OFFLINE="1")
+    env.pop("ANTHROPIC_API_KEY", None)
+    with subprocess.Popen(
+        [
+            str(python),
+            "-I",
+            str(Path(__file__).with_name("constrained.py")),
+            cfg["model"],
+        ],
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+
+        def read():
+            ready, _, _ = select.select(
+                [process.stdout], [], [], cfg.get("timeout", 600)
+            )
+            if not ready:
+                raise TimeoutError("MLX worker timed out")
+            line = process.stdout.readline()
+            if not line:
+                raise RuntimeError(
+                    "MLX worker exited. Check the checkpoint and MLX-LM environment."
+                )
+            return json.loads(line)
+
+        def decode(prompt, width):
+            request = dict(prompt=prompt, width=width, limit=cfg["max_tokens"])
+            process.stdin.write(json.dumps(request) + "\n")
+            process.stdin.flush()
+            return read()
+
+        try:
+            info = read()
+            print("MLX constrained decoding", info, flush=True)
+            yield dict(cfg, decode=decode, runtime=info)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
