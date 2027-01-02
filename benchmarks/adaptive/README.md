@@ -33,7 +33,10 @@ On Apple silicon, pass the checkpoint directory or its parent with
 `config.json` and safetensors weights. Each must be a complete MLX-LM
 checkpoint with a chat tokenizer. The runner looks for `mlx_lm.server`
 in the benchmark environment and on PATH. To use an existing MLX environment,
-add its `bin` directory to PATH. Otherwise install MLX-LM with
+add its `bin` directory to PATH. For a macOS user installation, the runner
+checks the Python interpreter named in the launcher and enables its user
+site when needed. No Python symlink in `~/Library/Python/3.12/bin` is required.
+Otherwise install MLX-LM with
 `uv pip install --python .venv/bin/python mlx-lm`.
 
 ```sh

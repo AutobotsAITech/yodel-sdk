@@ -14,6 +14,41 @@ class LocalModels(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.args = SimpleNamespace(config=None, weights=self.root, models=None)
 
+    @patch.object(local.subprocess, "run")
+    def test_user_site_launcher(self, probe):
+        launcher = self.root / "Library/Python/3.12/bin/mlx_lm.server"
+        launcher.parent.mkdir(parents=True)
+        python = self.root / "Frameworks/Python.framework/Versions/3.12/bin/python3.12"
+        python.parent.mkdir(parents=True)
+        python.touch(mode=0o755)
+        launcher.write_text(f"#!{python}\n")
+        probe.side_effect = [
+            SimpleNamespace(returncode=1),
+            SimpleNamespace(returncode=0),
+        ]
+        command = local.worker_python(launcher, {})
+        self.assertEqual(command, [str(python), "-E", "-P"])
+        self.assertEqual(probe.call_args_list[0].args[0][:2], [str(python), "-I"])
+        self.assertEqual(probe.call_args_list[1].args[0][:3], command)
+
+    @patch.object(local.subprocess, "run")
+    def test_venv_launcher_keeps_isolation(self, probe):
+        launcher = self.root / "mlx_lm.server"
+        launcher.write_text("#!/bin/sh\n")
+        python = self.root / "python"
+        python.touch(mode=0o755)
+        probe.return_value = SimpleNamespace(returncode=0)
+        self.assertEqual(local.worker_python(launcher, {}), [str(python), "-I"])
+        probe.assert_called_once()
+
+    @patch.object(local.subprocess, "run")
+    def test_missing_worker_dependencies(self, probe):
+        launcher = self.root / "mlx_lm.server"
+        launcher.write_text("#!/usr/bin/env python3\n")
+        probe.return_value = SimpleNamespace(returncode=1)
+        with self.assertRaisesRegex(SystemExit, "uv pip install"):
+            local.worker_python(launcher, {})
+
     def test_missing_weights(self):
         with patch("sys.argv", ["run", "--live", "--out", str(self.root / "study")]):
             with self.assertRaisesRegex(SystemExit, "--weights"):

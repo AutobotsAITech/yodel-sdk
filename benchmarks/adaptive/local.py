@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import hashlib
 import json
+import re
 import select
 import os
 from pathlib import Path
@@ -126,16 +127,57 @@ def fingerprint(folder):
     )
 
 
+def worker_python(launcher, env):
+    # A pip --user entry point lives in a scripts-only directory on macOS.
+    # Preserve venv symlinks and never execute arbitrary shebang arguments.
+    with launcher.open("rb") as stream:
+        header = stream.readline(4096).decode(errors="replace").strip()
+    match = re.fullmatch(
+        r"#!\s*(?:/usr/bin/env\s+)?((?:/.*/)?python(?:3(?:\.\d+)?)?)", header
+    )
+    candidates = [
+        match[1] if match else None,
+        str(launcher.with_name("python")),
+        str(launcher.with_name("python3")),
+        sys.executable,
+        getattr(sys, "_base_executable", None),
+        "python3",
+    ]
+    probe = (
+        "from importlib.util import find_spec; "
+        "raise SystemExit(0 if find_spec('mlx_lm') and find_spec('mlx') else 1)"
+    )
+    seen = set()
+    for candidate in candidates:
+        python = shutil.which(candidate) if candidate else None
+        if not python or python in seen:
+            continue
+        seen.add(python)
+        # Prefer isolation. -E -P still excludes PYTHONPATH and the working
+        # directory, but permits the interpreter's own user site-packages.
+        for flags in (["-I"], ["-E", "-P"]):
+            command = [python, *flags]
+            try:
+                result = subprocess.run(
+                    [*command, "-c", probe], env=env, capture_output=True, timeout=15
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if result.returncode == 0:
+                return command
+    raise SystemExit(
+        f"Cannot locate Python with mlx and mlx_lm for {launcher}. "
+        "Install MLX-LM with uv pip install --python .venv/bin/python mlx-lm"
+    )
+
+
 @contextmanager
 def constrained(cfg):
-    # Use the interpreter belonging to MLX-LM, even when it is in a separate venv.
-    python = Path(server_binary()).with_name("python")
     env = dict(os.environ, HF_HUB_OFFLINE="1")
     env.pop("ANTHROPIC_API_KEY", None)
     with subprocess.Popen(
         [
-            str(python),
-            "-I",
+            *worker_python(Path(server_binary()), env),
             str(Path(__file__).with_name("constrained.py")),
             cfg["model"],
         ],
