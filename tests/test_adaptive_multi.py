@@ -90,6 +90,30 @@ class Portfolio(unittest.TestCase):
         self.assertEqual(arms["stress"]["fault_domain"], "accounting")
         self.assertFalse(arms["original"]["sent"])
 
+    def test_stop_stress_trace_and_resume(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        db = self.enterContext(
+            closing(sqlite3.connect(":memory:", isolation_level=None))
+        )
+        policy = self.enterContext(run.yodel.load(study.ROOT))
+        run.setup(db, 1729, policy, self.env)
+
+        def trial(invoke):
+            run.trial(db, policy, "test", "A", 0, 1729, invoke, False, self.env)
+
+        trial(lambda prompt: dict(choice="STOP"))
+        trial(lambda prompt: self.fail("repeated inference"))
+        run.report(db, root)
+        row = json.loads((root / "traces.jsonl").read_text())
+        self.assertEqual(row["arms"]["original"]["verdict"], "STOP")
+        self.assertIs(row["arms"]["stress"]["reference_fallback"], True)
+        self.assertEqual(row["arms"]["stress"]["verdict"], "NOT_ALLOWED")
+        summary = json.loads((root / "summary.json").read_text())
+        self.assertEqual(summary["recorded_usage"]["test"]["calls"], 1)
+        self.assertEqual(
+            summary["results"]['["test", "A", "stress"]']["reference_fallbacks"], 1
+        )
+
     def test_missing_proof_stops_dependencies(self):
         case = multi.scenario(8, 0)
         with patch.object(

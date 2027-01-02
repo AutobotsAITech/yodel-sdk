@@ -136,7 +136,7 @@ def stress(case, plan, n):
     options = case["options"]
     fallback = (
         len(plan) != 4
-        or set(plan) - options.keys()
+        or not set(plan).issubset(options)
         or [options[k]["domain"] for k in plan]
         not in (list(ORDER), [ORDER[0], ORDER[2], ORDER[1], ORDER[3]])
         or not all(legal(case, options[k]) for k in plan)
