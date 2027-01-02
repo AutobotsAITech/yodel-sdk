@@ -9,10 +9,11 @@ import unittest
 
 from host.sandbox import pg_bin
 
-OPTIONAL = {
+FRAMEWORK_TESTS = {
     "test_integrations.CheckoutTests.test_decline_survives_price_drop_during_interrupt",
     "test_integrations.CheckoutTests.test_new_tool_call_for_new_review",
 }
+MLX_TEST = "test_adaptive_constraints.NativeDecoding.test_greedy_token_selection"
 
 
 class Timed(unittest.TextTestResult):
@@ -60,7 +61,7 @@ def main():
         raise SystemExit(
             f"Check discovery for {group}: {unittest.defaultTestLoader.errors}"
         )
-    if group == "frameworks" and not OPTIONAL.issubset(ids):
+    if group == "frameworks" and not FRAMEWORK_TESTS.issubset(ids):
         raise SystemExit("Missing framework tests")
     result = unittest.TextTestRunner(resultclass=Timed).run(
         unittest.TestSuite(selected)
@@ -79,7 +80,12 @@ def main():
             indent=2,
         )
     )
-    unexpected = skipped.keys() - (OPTIONAL if group != "frameworks" else set())
+    unexpected = skipped.keys() - (FRAMEWORK_TESTS if group != "frameworks" else set())
+    if (
+        group in {"offline", "all"}
+        and skipped.get(MLX_TEST) == "optional MLX-LM runtime unavailable"
+    ):
+        unexpected.discard(MLX_TEST)
     if unexpected or result.testsRun != len(ids) or not result.wasSuccessful():
         raise SystemExit(
             f"Check {report} for failures, missing tests or unexpected skips {unexpected}"

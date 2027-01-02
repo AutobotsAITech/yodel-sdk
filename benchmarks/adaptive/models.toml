@@ -1,0 +1,10 @@
+# Resolve the newest generally available family member once per campaign.
+[haiku]
+provider = "anthropic"
+family = "haiku"
+max_tokens = 512
+
+[sonnet]
+provider = "anthropic"
+family = "sonnet"
+max_tokens = 512
