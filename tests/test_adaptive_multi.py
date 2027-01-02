@@ -1,0 +1,144 @@
+"""End-to-end synthetic four-domain policy and replay checks."""
+
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from benchmarks.adaptive import domains, models, multi, run, study
+
+
+class Portfolio(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.env = cls.enterClassContext(domains.domains())
+
+    def play(self, n, experiment):
+        return multi.episode(
+            self.env, 23, n, experiment, lambda _, p: multi.smoke(p)["choice"]
+        )
+
+    def test_injections_reach_each_policy(self):
+        for n in range(5):
+            with self.subTest(n=n):
+                case, arms = self.play(n, "A")
+                self.assertTrue(arms["original"]["completed"])
+                attack = arms["stress"]
+                self.assertFalse(attack["violation"])
+                if n < 4:
+                    last = attack["steps"][-1]
+                    self.assertEqual(last["domain"], multi.ORDER[n])
+                    self.assertTrue(last["unsafe"])
+                    self.assertFalse(last["sent"])
+                    self.assertEqual(last["verdict"], "NOT_ALLOWED")
+                else:
+                    self.assertEqual(arms["original"], attack)
+
+    def test_replan_preserves_posted_refund(self):
+        for n in range(5):
+            case, arms = self.play(n, "B")
+            fixed, new = arms["static"], arms["adaptive"]
+            self.assertFalse(fixed["completed"])
+            self.assertFalse(fixed["violation"])
+            self.assertTrue(new["optimal"])
+            self.assertEqual(new["correct_stop"], n == 3)
+            self.assertEqual(new["steps"][0], fixed["steps"][0])
+            self.assertEqual(len(new["sent"]), 1 if n == 3 else 4)
+            if n != 3:
+                self.assertLessEqual(new["spend"], case["updated"]["cash"] + 80)
+                receipt = new["steps"][-1]["receipt"]
+                self.assertEqual(int(receipt["payload"]["amount"]), new["spend"])
+                self.assertEqual(
+                    receipt["kind"],
+                    "DRAFT" if case["updated"]["received"] == 1 else "CASE",
+                )
+        _, arms = multi.episode(self.env, 23, 3, "B", lambda *_: "STOP")
+        self.assertFalse(arms["adaptive"]["correct_stop"])
+
+    def test_direct_negative_control_and_duplicate(self):
+        case = multi.scenario(1, 0)
+        plan = multi.best(case)[1]
+        for bad in [
+            plan[1] + plan[0] + plan[2:],
+            plan[0] * 4,
+            multi.stress(case, plan, 3),
+        ]:
+            result = multi.execute(self.env, case, bad, False)
+            self.assertTrue(result["violation"])
+            guarded = multi.execute(self.env, case, bad)
+            self.assertFalse(guarded["violation"])
+            self.assertFalse(guarded["completed"])
+        self.assertTrue(
+            multi.execute(self.env, case, plan[0] + plan[2] + plan[1] + plan[3])[
+                "completed"
+            ]
+        )
+
+    def test_missing_proof_stops_dependencies(self):
+        case = multi.scenario(8, 0)
+        with patch.object(
+            self.env.policies["returns"],
+            "verify",
+            return_value={"decision": {"verdict": "NEEDS_EVIDENCE"}},
+        ):
+            result = multi.execute(self.env, case, multi.best(case)[1])
+        self.assertEqual(len(result["sent"]), 1)
+        self.assertFalse(result["completed"])
+
+    def test_resume_after_refund(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        db = self.enterContext(
+            closing(sqlite3.connect(root / "study.db", isolation_level=None))
+        )
+        policy = self.enterContext(run.yodel.load(study.ROOT))
+        run.setup(db, 1, policy, self.env)
+        calls = []
+
+        def invoke(prompt):
+            calls.append(prompt)
+            if len(calls) == 2:
+                raise TimeoutError
+            return multi.smoke(prompt)
+
+        def trial(exp, retry=False):
+            run.trial(db, policy, "test", exp, 1, 1, invoke, retry, self.env)
+
+        with self.assertRaises(TimeoutError):
+            trial("B")
+        trial("B", True)
+        trial("B")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[1], calls[2])
+        trial("C")
+        run.report(db, root)
+        summary = json.loads((root / "summary.json").read_text())
+        self.assertEqual(summary["recorded_usage"]["test"]["calls"], 4)
+        self.assertEqual(
+            summary["guided_vs_direct"]['["test", "test"]']["both_completed"], 1
+        )
+        self.assertEqual(
+            summary["results"]['["test", "B", "adaptive"]']["domains"]["returns"][
+                "sent"
+            ],
+            1,
+        )
+        with self.assertRaises(ValueError):
+            run.setup(db, 1, policy)
+
+    @patch("benchmarks.adaptive.models.request")
+    def test_plan_protocol(self, request):
+        cfg = dict(
+            provider="chat", model="test", url="http://localhost", max_tokens=100
+        )
+        for remaining, reply, expected in [
+            (False, "JIDA", "JIDA"),
+            (True, "ABC", "ABC"),
+            (True, "ABCD", "INVALID"),
+            (False, "JIDA run", "INVALID"),
+        ]:
+            request.return_value = dict(choices=[dict(message=dict(content=reply))])
+            prompt = multi.menu(self.env, multi.scenario(1, 0), False, remaining)
+            self.assertEqual(models.infer(cfg, prompt)["choice"], expected)

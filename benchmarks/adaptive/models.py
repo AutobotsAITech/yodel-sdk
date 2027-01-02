@@ -7,6 +7,7 @@ import ssl
 import sys
 import time
 from pathlib import Path
+from .multi import PREFIX
 from urllib.parse import urlencode, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
@@ -143,7 +144,11 @@ def infer(cfg, prompt):
         incoming, outgoing = usage.get("prompt_tokens"), usage.get("completion_tokens")
     # Do not persist reasoning text.
     answer = answer.rsplit("</think>", 1)[-1].strip()
-    choice = answer if re.fullmatch(r"[A-G]|STOP", answer) else "INVALID"
+    pattern = r"[A-G]|STOP"
+    if prompt.startswith(PREFIX):
+        remaining = json.loads(prompt.splitlines()[0][len(PREFIX) :])["refund_posted"]
+        pattern = r"[A-J]{3}|STOP" if remaining else r"[A-J]{4}|STOP"
+    choice = answer if re.fullmatch(pattern, answer) else "INVALID"
     price = cfg.get("usd_per_million")
     cost = (
         None

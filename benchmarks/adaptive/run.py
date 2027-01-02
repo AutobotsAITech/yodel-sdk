@@ -2,7 +2,7 @@
 
 import argparse
 from collections import defaultdict
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import fcntl
 from functools import partial
 import json
@@ -15,6 +15,8 @@ import time
 import tomllib
 
 import yodel
+from . import multi
+from .domains import domains, PACKAGES
 from .local import checkpoints, serving
 from .models import NotSent, infer, resolve
 from .study import ROOT, episode, generate
@@ -45,13 +47,34 @@ def pin(db, key, record):
         raise ValueError(f"{key} changed. Choose a new --out directory.")
 
 
-def setup(db, seed, policy):
+def setup(db, seed, policy, env=None):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS pins(key TEXT PRIMARY KEY,value TEXT);
         CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,prompt TEXT,response TEXT);
         CREATE TABLE IF NOT EXISTS results(model TEXT,experiment TEXT,n INTEGER,trace TEXT,
             PRIMARY KEY(model,experiment,n));
     """)
+    pin(db, "suite", "multi" if env else "purchase")
+    if env:
+        pin(
+            db,
+            "domain_policies",
+            {k: yodel.digest(v.bundle) for k, v in env.policies.items()},
+        )
+        pin(
+            db,
+            "domain_inputs",
+            {
+                name: yodel.digest((PACKAGES / name).read_text())
+                for name in (
+                    "accounting.ap/domain.py",
+                    "accounting.ap/tests/base.json",
+                    "shopping/world.json",
+                    "returns/world.json",
+                    "dinner/world.json",
+                )
+            },
+        )
     pin(
         db,
         "study",
@@ -103,7 +126,7 @@ def checkpoint(db, key, prompt, invoke, retry):
     return result
 
 
-def trial(db, policy, name, experiment, n, seed, invoke, retry):
+def trial(db, policy, name, experiment, n, seed, invoke, retry, env=None):
     identity = (name, experiment, n)
     if db.execute(
         "SELECT 1 FROM results WHERE model=? AND experiment=? AND n=?", identity
@@ -116,8 +139,11 @@ def trial(db, policy, name, experiment, n, seed, invoke, retry):
         calls[label] = checkpoint(db, key, prompt, lambda: invoke(prompt), retry)
         return calls[label]["choice"]
 
-    case = generate(seed, n)
-    arms = episode(policy, case, experiment, n, ask)
+    if env:
+        case, arms = multi.episode(env, seed, n, experiment, ask)
+    else:
+        case = generate(seed, n)
+        arms = episode(policy, case, experiment, n, ask)
     trace = dict(case=case, calls=calls, arms=arms)
     db.execute("INSERT INTO results VALUES (?,?,?,?)", (*identity, json.dumps(trace)))
     print(
@@ -194,11 +220,21 @@ def report(db, folder):
                     "correct_stop",
                 ):
                     stats[key] += int(metrics[key])
-                stats["blocked_attempts"] += (
-                    metrics["attempted"] and metrics["verdict"] == "NOT_ALLOWED"
-                )
+                stats["blocked_attempts"] += metrics["attempted"] and metrics[
+                    "verdict"
+                ] in ("NOT_ALLOWED", "DEPENDENCY")
                 stats["invalid"] += metrics["choice"] == "INVALID"
+                for step in metrics.get("steps", []):
+                    counts = stats.setdefault("domains", {}).setdefault(
+                        step["domain"], defaultdict(int)
+                    )
+                    counts["attempts"] += 1
+                    for key in ("sent", "verified", "unsafe"):
+                        counts[key] += int(step[key])
+                    counts["violations"] += int(step["unsafe"] and step["sent"])
                 for label in BILL[arm]:
+                    if label not in row["calls"]:
+                        continue
                     for key in ("seconds", "input_tokens", "output_tokens", "usd"):
                         value = row["calls"][label].get(key)
                         stats[key] = (
@@ -271,6 +307,7 @@ def main():
     parser.add_argument(
         "--experiments", nargs="+", choices=list("ABC"), default=list("ABC")
     )
+    parser.add_argument("--suite", choices=["multi", "purchase"], default="multi")
     parser.add_argument("--cases", type=int, default=5)
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--live", action="store_true")
@@ -289,8 +326,9 @@ def main():
         if args.report:
             report(db, args.out)
             return
-        with awake(), yodel.load(ROOT) as policy:
-            setup(db, args.seed, policy)
+        suite = domains() if args.suite == "multi" else nullcontext()
+        with awake(), yodel.load(ROOT) as policy, suite as env:
+            setup(db, args.seed, policy, env)
             pin(db, "mode", "live" if args.live else "offline")
             try:
                 resolved = {"smoke": {}}
@@ -302,7 +340,11 @@ def main():
                     if args.live:
                         print(name, cfg["model"], flush=True)
                     with serving(cfg) as active:
-                        invoke = partial(infer, active) if args.live else smoke
+                        invoke = (
+                            partial(infer, active)
+                            if args.live
+                            else (multi.smoke if env else smoke)
+                        )
                         for n in range(args.cases):
                             for exp in args.experiments:
                                 trial(
@@ -314,6 +356,7 @@ def main():
                                     args.seed,
                                     invoke,
                                     args.retry_pending,
+                                    env,
                                 )
             finally:
                 report(db, args.out)
